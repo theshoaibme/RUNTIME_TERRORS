@@ -102,6 +102,17 @@ export function OpsShell() {
 
   const [guideOpen, setGuideOpen] = useState(false)
   const [guideStep, setGuideStep] = useState(0)
+  const [showBreadcrumb, setShowBreadcrumb] = useState(() => {
+    if (typeof window === "undefined") return true
+    return localStorage.getItem("chabagan-ops-show-breadcrumb") !== "false"
+  })
+  const handleToggleBreadcrumb = (checked: boolean) => {
+    setShowBreadcrumb(checked)
+    if (typeof window !== "undefined") {
+      localStorage.setItem("chabagan-ops-show-breadcrumb", String(checked))
+    }
+  }
+
   const [completedByRole, setCompletedByRole] = useState<Record<string, string[]>>(() => {
     try {
       const raw = localStorage.getItem("chabagan_guide_done_map")
@@ -284,7 +295,10 @@ export function OpsShell() {
             </Tooltip>
           </div>
 
-          <SidebarUserMenu />
+          <SidebarUserMenu
+            showBreadcrumb={showBreadcrumb}
+            onShowBreadcrumbChange={handleToggleBreadcrumb}
+          />
         </SidebarFooter>
       </Sidebar>
 
@@ -292,18 +306,22 @@ export function OpsShell() {
         <header className="flex flex-wrap items-center justify-between gap-2 bg-card px-4 py-3">
           <div className="flex items-center gap-3">
             <SidebarTrigger />
-            <Separator orientation="vertical" className="h-5" />
-            <Breadcrumb>
-              <BreadcrumbList>
-                <BreadcrumbItem className="hidden sm:inline-flex">
-                  <span>{t(UI_TEXT.appTitle)}</span>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator className="hidden sm:inline-flex" />
-                <BreadcrumbItem>
-                  <BreadcrumbPage>{t(UI_TEXT[activeNavItem.labelKey])}</BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
+            {showBreadcrumb && (
+              <>
+                <Separator orientation="vertical" className="h-5" />
+                <Breadcrumb>
+                  <BreadcrumbList>
+                    <BreadcrumbItem className="hidden sm:inline-flex">
+                      <span>{t(UI_TEXT.appTitle)}</span>
+                    </BreadcrumbItem>
+                    <BreadcrumbSeparator className="hidden sm:inline-flex" />
+                    <BreadcrumbItem>
+                      <BreadcrumbPage>{t(UI_TEXT[activeNavItem.labelKey])}</BreadcrumbPage>
+                    </BreadcrumbItem>
+                  </BreadcrumbList>
+                </Breadcrumb>
+              </>
+            )}
           </div>
 
           <div data-tour="header-controls" className="flex flex-wrap items-center gap-2">

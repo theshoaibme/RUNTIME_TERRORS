@@ -193,6 +193,10 @@ export const UI_TEXT = {
     bn: "পুনরায় লোড করুন",
     en: "Reload App",
   },
+  showBreadcrumbLabel: {
+    bn: "হেডার ব্রেডক্রাম্ব দেখান",
+    en: "Show Header Breadcrumb",
+  },
   // Overview 3 core questions
   q1Title: {
     bn: "১. গ্রাহকরা কি সমস্যায় আছেন?",

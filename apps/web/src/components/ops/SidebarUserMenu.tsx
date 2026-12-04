@@ -17,7 +17,15 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar"
 
-export function SidebarUserMenu() {
+interface SidebarUserMenuProps {
+  showBreadcrumb?: boolean
+  onShowBreadcrumbChange?: (checked: boolean) => void
+}
+
+export function SidebarUserMenu({
+  showBreadcrumb = true,
+  onShowBreadcrumbChange,
+}: SidebarUserMenuProps) {
   const { t } = useLanguage()
   const { currentUser, role, degradedMode, setDegradedMode, resetDemo, logout } = useOps()
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -107,6 +115,8 @@ export function SidebarUserMenu() {
       <SidebarSettingsDialog
         degradedMode={degradedMode}
         onDegradedModeChange={setDegradedMode}
+        showBreadcrumb={showBreadcrumb}
+        onShowBreadcrumbChange={onShowBreadcrumbChange}
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         showTrigger={false}

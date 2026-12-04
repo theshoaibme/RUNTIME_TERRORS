@@ -58,6 +58,8 @@ const FONT_SIZES: Record<FontSizeKey, string> = {
 interface SidebarSettingsDialogProps {
   degradedMode: boolean
   onDegradedModeChange: (checked: boolean) => void
+  showBreadcrumb?: boolean
+  onShowBreadcrumbChange?: (checked: boolean) => void
   open?: boolean
   onOpenChange?: (open: boolean) => void
   showTrigger?: boolean
@@ -66,6 +68,8 @@ interface SidebarSettingsDialogProps {
 export function SidebarSettingsDialog({
   degradedMode,
   onDegradedModeChange,
+  showBreadcrumb = true,
+  onShowBreadcrumbChange,
   open,
   onOpenChange,
   showTrigger = true,
@@ -356,6 +360,19 @@ export function SidebarSettingsDialog({
               onCheckedChange={onDegradedModeChange}
             />
           </div>
+
+          {onShowBreadcrumbChange && (
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="sidebar-show-breadcrumb" className="text-sm font-normal">
+                {t(UI_TEXT.showBreadcrumbLabel)}
+              </Label>
+              <Switch
+                id="sidebar-show-breadcrumb"
+                checked={showBreadcrumb}
+                onCheckedChange={onShowBreadcrumbChange}
+              />
+            </div>
+          )}
 
           {/* Client-Side Dynamic AI / LLM Configuration */}
           <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3.5">
