@@ -40,6 +40,7 @@ export function RecoveryPage() {
   const { t, lang } = useLanguage()
   const {
     activeScenario,
+    role,
     approveAction,
     executeAction,
     replayAction,
@@ -48,6 +49,9 @@ export function RecoveryPage() {
     verifyRecovery,
     closeIncident,
   } = useOps()
+
+  const canApprove = role === "sre" || role === "platform" || role === "owner"
+  const canExecute = role === "sre" || role === "platform"
 
   return (
     <div className="flex flex-col gap-6">
@@ -69,6 +73,25 @@ export function RecoveryPage() {
           </Badge>
         </div>
       </div>
+
+      {/* Role permission notice for non-executing roles */}
+      {!canExecute && (
+        <Alert>
+          <ShieldAlertIcon />
+          <AlertTitle>
+            {lang === "bn" ? "ভূমিকা অনুযায়ী সীমিত অনুমতি" : "Role Permission Notice"}
+          </AlertTitle>
+          <AlertDescription>
+            {role === "manager"
+              ? lang === "bn"
+                ? "ম্যানেজার শুধু অবস্থা দেখতে পারবেন। সমাধান চালাতে এসআরই বা প্ল্যাটফর্ম ইঞ্জিনিয়ার বেছে নিন।"
+                : "Manager role is read-only. Switch to SRE or Platform Engineer to run fixes."
+              : lang === "bn"
+                ? "সার্ভিস মালিক অনুমোদন দিতে পারবেন, তবে সমাধান চালাবেন এসআরই বা প্ল্যাটফর্ম ইঞ্জিনিয়ার।"
+                : "Service Owner can approve/reject, while SRE or Platform Engineer executes fixes."}
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* Recovery Actions Table */}
       <Card>
@@ -106,19 +129,33 @@ export function RecoveryPage() {
                   <TableCell>
                     <div className="flex flex-wrap gap-2">
                       {act.requiresApproval && act.status === "pending" && (
-                        <Button size="sm" variant="outline" onClick={() => approveAction(act.id)}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={!canApprove}
+                          onClick={() => approveAction(act.id)}
+                        >
                           <CheckCircle2Icon data-icon="inline-start" />
                           {t(UI_TEXT.approveBtn)}
                         </Button>
                       )}
                       {act.status !== "executed" && act.status !== "refused" && (
-                        <Button size="sm" onClick={() => executeAction(act.id)}>
+                        <Button
+                          size="sm"
+                          disabled={!canExecute}
+                          onClick={() => executeAction(act.id)}
+                        >
                           <PlayIcon data-icon="inline-start" />
                           {t(UI_TEXT.executeBtn)}
                         </Button>
                       )}
                       {act.status === "executed" && (
-                        <Button size="sm" variant="secondary" onClick={() => replayAction(act.id)}>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={!canExecute}
+                          onClick={() => replayAction(act.id)}
+                        >
                           <RepeatIcon data-icon="inline-start" />
                           {t(UI_TEXT.replayBtn)}
                         </Button>
@@ -132,11 +169,11 @@ export function RecoveryPage() {
         </CardContent>
         <CardFooter className="flex flex-wrap justify-between gap-2">
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={rejectToReview}>
+            <Button variant="outline" size="sm" disabled={!canApprove} onClick={rejectToReview}>
               <XCircleIcon data-icon="inline-start" />
               {t(UI_TEXT.rejectBtn)}
             </Button>
-            <Button variant="outline" size="sm" onClick={escalateIncident}>
+            <Button variant="outline" size="sm" disabled={!canApprove} onClick={escalateIncident}>
               <ShieldAlertIcon data-icon="inline-start" />
               {t(UI_TEXT.escalateBtn)}
             </Button>
@@ -146,12 +183,12 @@ export function RecoveryPage() {
               variant="secondary"
               size="sm"
               onClick={verifyRecovery}
-              disabled={activeScenario.verifiedRecovered}
+              disabled={!canExecute || activeScenario.verifiedRecovered}
             >
               <ShieldCheckIcon data-icon="inline-start" />
               {t(UI_TEXT.verifyBtn)}
             </Button>
-            <Button size="sm" onClick={closeIncident}>
+            <Button size="sm" disabled={!canExecute} onClick={closeIncident}>
               <LockIcon data-icon="inline-start" />
               {t(UI_TEXT.closeIncidentBtn)}
             </Button>

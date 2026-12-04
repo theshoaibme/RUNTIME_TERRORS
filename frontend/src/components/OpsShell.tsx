@@ -142,9 +142,14 @@ export function OpsShell() {
 
           <div className="flex flex-wrap items-center gap-3">
             {/* Role Selector */}
-            <Select value={role} onValueChange={(v) => setRole(v as RoleId)}>
+            <Select
+              value={role}
+              onValueChange={(v) => {
+                if (v) setRole(v as RoleId)
+              }}
+            >
               <SelectTrigger className="w-48">
-                <SelectValue />
+                <SelectValue>{t(ROLE_LABELS[role].label)}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
@@ -172,6 +177,13 @@ export function OpsShell() {
         </header>
 
         <main className="flex flex-col gap-6 p-4 md:p-6">
+          <Alert>
+            <ShieldCheckIcon />
+            <AlertTitle>
+              {t(UI_TEXT.roleLabel)}: {t(ROLE_LABELS[role].label)}
+            </AlertTitle>
+            <AlertDescription>{t(ROLE_LABELS[role].desc)}</AlertDescription>
+          </Alert>
           {degradedMode && (
             <Alert variant="destructive">
               <AlertTriangleIcon />

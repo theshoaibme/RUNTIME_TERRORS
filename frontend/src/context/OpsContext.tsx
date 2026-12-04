@@ -193,7 +193,20 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   }
 
   const setActiveNav = (activeNav: NavSection) => setState((p) => ({ ...p, activeNav }))
-  const setRole = (role: RoleId) => setState((p) => ({ ...p, role }))
+  const setRole = (role: RoleId) => {
+    setState((p) => ({ ...p, role }))
+    const roleMap: Record<RoleId, { bn: string; en: string }> = {
+      sre: { bn: "এসআরই অন-কল", en: "SRE On-Call" },
+      platform: { bn: "প্ল্যাটফর্ম ইঞ্জিনিয়ার", en: "Platform Engineer" },
+      owner: { bn: "সার্ভিস মালিক", en: "Service Owner" },
+      manager: { bn: "ম্যানেজার", en: "Manager" },
+    }
+    notify(
+      `ভূমিকা পরিবর্তন হয়েছে: ${roleMap[role].bn}`,
+      `Switched role to: ${roleMap[role].en}`,
+      "info"
+    )
+  }
   const setAutonomy = (autonomy: AutonomyLevel) => {
     setState((p) => ({ ...p, autonomy }))
     notify(
