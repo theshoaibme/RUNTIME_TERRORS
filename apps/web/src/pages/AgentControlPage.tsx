@@ -219,6 +219,14 @@ export function AgentControlPage() {
             <p className="text-xs text-muted-foreground">
               {t(AUTONOMY_LABELS[autonomy].plain)}
             </p>
+            <ul className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+              {AUTONOMY_LABELS[autonomy].features.map((feat) => (
+                <li key={feat.en} className="flex items-start gap-2">
+                  <span aria-hidden="true" className="text-foreground">•</span>
+                  <span>{t(feat)}</span>
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
         </TourTarget>

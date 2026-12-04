@@ -1232,6 +1232,18 @@ export const UI_TEXT = {
     bn: "AI কনফিগার ও টেস্ট",
     en: "Configure & Test AI",
   },
+  historyFilterHuman: {
+    bn: "মানুষ",
+    en: "Human",
+  },
+  alertWindowLabel: {
+    bn: "উইন্ডো",
+    en: "Window",
+  },
+  alertSummaryLabel: {
+    bn: "বিবরণ",
+    en: "Summary",
+  },
   aiConfigDialogTitle: {
     bn: "এআই কনফিগারেশন",
     en: "AI Configuration",
@@ -2052,6 +2064,62 @@ export const UI_TEXT = {
     bn: "ইউজার-ভিজিবল এরর",
     en: "User-Visible Errors",
   },
+  apiDocsNav: {
+    bn: "API ডকুমেন্টেশন",
+    en: "API Docs",
+  },
+  apiDocsTitle: {
+    bn: "পাবলিক API ডকুমেন্টেশন",
+    en: "Public API Documentation",
+  },
+  apiDocsSubtitle: {
+    bn: "OpenAPI 3.1.0 স্পেসিফিকেশন ও লাইভ এন্ডপয়েন্ট টেস্টার",
+    en: "OpenAPI 3.1.0 specification and interactive endpoint reference",
+  },
+  apiDocsPublicBadge: {
+    bn: "পাবলিক • OpenAPI 3.1",
+    en: "Public • OpenAPI 3.1",
+  },
+  apiDocsDownloadSpec: {
+    bn: "OpenAPI JSON",
+    en: "OpenAPI JSON",
+  },
+  apiDocsBackHome: {
+    bn: "ড্যাশবোর্ডে ফিরুন",
+    en: "Back to App",
+  },
+  apiDocsAllTags: {
+    bn: "সব এন্ডপয়েন্ট",
+    en: "All Endpoints",
+  },
+  apiDocsTryBtn: {
+    bn: "লাইভ টেস্ট",
+    en: "Try Live",
+  },
+  apiDocsTestingBtn: {
+    bn: "চলছে...",
+    en: "Running...",
+  },
+  apiDocsParamsLabel: {
+    bn: "প্যারামিটার",
+    en: "Parameters",
+  },
+  apiDocsResponsesLabel: {
+    bn: "রেসপন্স",
+    en: "Responses",
+  },
+  apiDocsLiveResponseLabel: {
+    bn: "লাইভ রেসপন্স",
+    en: "Live Response",
+  },
+  apiDocsEmptyTitle: {
+    bn: "কোনো এন্ডপয়েন্ট পাওয়া যায়নি",
+    en: "No matching endpoints",
+  },
+  apiDocsEmptyDesc: {
+    bn: "সার্চ বা ক্যাটাগরি ফিল্টার পরিবর্তন করে আবার চেষ্টা করুন।",
+    en: "Adjust your search query or tag filter.",
+  },
 }
 
 export const SCENARIO_LABELS: Record<string, LocalizedText> = {
@@ -2108,7 +2176,7 @@ export const ROLE_LABELS: Record<RoleId, { label: LocalizedText; desc: Localized
 
 export const AUTONOMY_LABELS: Record<
   AutonomyLevel,
-  { short: LocalizedText; plain: LocalizedText }
+  { short: LocalizedText; plain: LocalizedText; features: LocalizedText[] }
 > = {
   L0: {
     short: { bn: "L0: শুধু দেখবে", en: "L0: Watch Only" },
@@ -2116,6 +2184,11 @@ export const AUTONOMY_LABELS: Record<
       bn: "এআই কোনো পরিবর্তন করবে না।",
       en: "AI only watches and takes no action.",
     },
+    features: [
+      { bn: "টেলিমেট্রি ও SLO পর্যবেক্ষণ চালু", en: "Telemetry & SLO monitoring enabled" },
+      { bn: "কোনো রিকভারি বা কনফিগ পরিবর্তন নয়", en: "No remediation or config changes" },
+      { bn: "কিল সুইচ চালু হলে স্বয়ংক্রিয়ভাবে L0 হয়", en: "Kill switch drops directly to L0" },
+    ],
   },
   L1: {
     short: { bn: "L1: পরামর্শ দেবে", en: "L1: Suggest" },
@@ -2123,6 +2196,11 @@ export const AUTONOMY_LABELS: Record<
       bn: "এআই শুধু সমাধানের পরামর্শ দেবে।",
       en: "AI suggests a fix; human runs it.",
     },
+    features: [
+      { bn: "মূল কারণ বিশ্লেষণ ও প্রমাণ সংগ্রহ", en: "Root cause analysis & evidence lookup" },
+      { bn: "রিকভারি ল্যাডার ধাপ প্রস্তাব করে", en: "Proposes recovery ladder steps" },
+      { bn: "মানুষের অনুমোদন ও চালানো বাধ্যতামূলক", en: "Human approval & execution required" },
+    ],
   },
   L2: {
     short: { bn: "L2: অনুমতি নেবে", en: "L2: Ask First" },
@@ -2130,6 +2208,11 @@ export const AUTONOMY_LABELS: Record<
       bn: "মানুষের অনুমোদন পেলে কাজ করবে।",
       en: "Waits for your approval before acting.",
     },
+    features: [
+      { bn: "রিড-অনলি টুল ও ডায়াগনস্টিক চালায়", en: "Runs read-only diagnostic tools" },
+      { bn: "অনুমোদিত হলে রিকভারি অ্যাকশন চালায়", en: "Executes remediation after human approval" },
+      { bn: "৮-ধাপের সেফটি গেট ও গার্ডরেল সক্রিয়", en: "8-step safety gates & guardrails enforced" },
+    ],
   },
   L3: {
     short: { bn: "L3: নিরাপদ হলে করবে", en: "L3: Auto-Safe" },
@@ -2137,6 +2220,11 @@ export const AUTONOMY_LABELS: Record<
       bn: "শুধু নিরাপদ কাজ নিজে করবে।",
       en: "Runs safe fixes automatically.",
     },
+    features: [
+      { bn: "আইডেমপোটেন্ট ও রিভার্সিবল ফিক্স অটো-রান", en: "Auto-runs idempotent & reversible fixes" },
+      { bn: "ছোট স্কোপের পরিবর্তন অনুমোদন ছাড়াই চলে", en: "Non-broad scope changes run without wait" },
+      { bn: "ঝুঁকিপূর্ণ বা মেশ-ওয়াইড কাজে অনুমতি লাগে", en: "High-risk or mesh-wide changes ask approval" },
+    ],
   },
 }
 

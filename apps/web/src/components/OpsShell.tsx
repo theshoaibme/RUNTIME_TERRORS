@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { Link } from "react-router-dom"
 import { Navigate } from "react-router-dom"
 import {
   ActivityIcon,
@@ -342,6 +343,10 @@ export function OpsShell() {
               onClick={() => setTheme(isDark ? "light" : "dark")}
             >
               {isDark ? <SunIcon /> : <MoonIcon />}
+            </Button>
+            {/* Public API Docs Shortcut */}
+            <Button nativeButton={false} variant="outline" size="sm" render={<Link to="/docs" />}>
+              {t(UI_TEXT.apiDocsNav)}
             </Button>
           </div>
         </header>

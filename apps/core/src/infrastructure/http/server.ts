@@ -9,6 +9,7 @@ import { computeCalibrationSummary } from '../../domain/agent/bounded-agent';
 import { exportOpenSloYaml, exportPrometheusRulesYaml } from '../../domain/slo/burn-rate';
 import type { AutonomyLevel, OperatorRole, Severity, SloSystemConfig } from '../../domain/types/services';
 import type { AppContainer } from '../container';
+import { buildOpenApiSpec } from './openapi';
 
 function getLocale(header?: string, queryLang?: string): Locale {
   if (isLocale(queryLang)) return queryLang;
@@ -54,7 +55,28 @@ export function createHttpApp(container: AppContainer): Hono {
     );
   });
 
-  // Health & Readiness (R17)
+  // Health & Readiness (R17) + Public OpenAPI Docs
+  app.get('/openapi.json', (c) => {
+    const base = c.req.query('base') || '';
+    return c.json(buildOpenApiSpec(base || '/'));
+  });
+
+  app.get('/docs', (c) => {
+    const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CHA-BAGAN OPS AI — API Reference</title>
+  </head>
+  <body>
+    <script id="api-reference" data-url="/openapi.json"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
+  </body>
+</html>`;
+    return c.html(html);
+  });
+
   app.get('/healthz', (c) =>
     c.json({ status: 'ok', instanceId: container.env.instanceId })
   );

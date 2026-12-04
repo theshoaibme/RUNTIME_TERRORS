@@ -129,8 +129,11 @@ export function pathToNav(pathname: string): { nav: NavSection; known: boolean }
   return { nav: "overview", known: false }
 }
 
+const STANDALONE_PUBLIC_PATHS = new Set(["/docs", "/api-docs"])
+
 export function syncUrlPath(path: string, replace = false): void {
   if (typeof window === "undefined") return
+  if (replace && STANDALONE_PUBLIC_PATHS.has(window.location.pathname)) return
   if (window.location.pathname === path) return
   if (replace) {
     window.history.replaceState(null, "", path)
