@@ -44,4 +44,4 @@ services:
         fromService:
           type: web
           name: cha-bagan-core
-          property: url
+          property: host

@@ -9,6 +9,7 @@ import type {
   RemediationAction,
   RemediationPlan,
   VerificationRecord,
+  WorkerLogEntry,
 } from '../types/incident';
 import type { AutonomyLevel, OperatorRole, Severity, SloSystemConfig } from '../types/services';
 import type {
@@ -167,6 +168,7 @@ export interface RemediationResult {
   revertedBySelfHeal: boolean;
   prNumber?: string;
   prStatus?: 'open' | 'merged' | 'closed' | 'conflict';
+  prUrl?: string;
   message: string;
   beforeValue?: string;
   afterValue?: string;
@@ -247,7 +249,18 @@ export interface AuditStore {
   enqueueOutbox(entry: OutboxEntry): Promise<void>;
   claimNextOutbox(workerId: string): Promise<OutboxEntry | null>;
   completeOutbox(id: string, status: 'completed' | 'failed'): Promise<void>;
+  retryOutbox(id: string): Promise<OutboxEntry | null>;
   listOutbox(): Promise<OutboxEntry[]>;
+  appendWorkerLog(entry: WorkerLogEntry): Promise<void>;
+  listWorkerLogs(filters?: {
+    level?: string;
+    eventType?: string;
+    incidentId?: string;
+    q?: string;
+    limit?: number;
+  }): Promise<WorkerLogEntry[]>;
+  listAllHistory(limit?: number): Promise<HistoryEvent[]>;
+  listAllTrajectories(limit?: number): Promise<AgentTrajectoryStep[]>;
   appendTrajectoryStep(step: AgentTrajectoryStep): Promise<void>;
   getTrajectory(incidentId: string): Promise<AgentTrajectoryStep[]>;
   saveCalibration(record: CalibrationRecord): Promise<void>;

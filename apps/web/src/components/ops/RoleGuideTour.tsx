@@ -36,6 +36,10 @@ const NAV_LABEL_KEYS: Record<NavSection, keyof typeof UI_TEXT> = {
   attribution: "navAttribution",
   recovery: "navRecovery",
   agent: "navAgent",
+  workers: "navWorkers",
+  logs: "navLogs",
+  observability: "navObservability",
+  pir: "navPir",
   alerts: "navAlerts",
   profile: "navProfile",
 }

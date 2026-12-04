@@ -12,11 +12,12 @@ import { createContainer } from '../src/infrastructure/container';
 import { createHttpApp } from '../src/infrastructure/http/server';
 
 function makeTestApp(overrides?: {
+  databasePath?: string;
   remediationExecutionMode?: 'sync' | 'async';
   otelExporterOtlpEndpoint?: string;
 }) {
   const { env, sloConfig, platformConfig } = loadAppConfig();
-  env.databasePath = ':memory:';
+  env.databasePath = overrides?.databasePath ?? ':memory:';
   env.adapters.reasoning = 'rules';
   if (overrides?.remediationExecutionMode) {
     env.remediationExecutionMode = overrides.remediationExecutionMode;
@@ -362,5 +363,135 @@ describe('Backend Workstreams Verification (RBAC, SLO R8, Agent, Saga R11, OTel 
     st.emitOtelMetric('test.metric', 1);
     expect(st.getMetricsSnapshot().otlpExportedSpans).toBe(1);
     expect(st.getMetricsSnapshot().otlpExportedMetrics).toBe(1);
+  });
+
+  it('persists encrypted LLM config in SQLite, masks API key, enforces SSRF/RBAC, and supports POST /config/llm/test', async () => {
+    const dbPath = `/tmp/chabagan-llm-test-${Date.now()}.db`;
+    try {
+      const { app } = makeTestApp({ databasePath: dbPath });
+
+      // Unauthorized role -> 403
+      const forbiddenRes = await app.request('/config/llm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Actor-Role': 'engineering-manager' },
+        body: JSON.stringify({ enabled: true, baseUrl: 'https://agentrouter.org/v1', model: 'deepseek-v4.1-flash', apiKey: 'sk-test1234567890' }),
+      });
+      expect(forbiddenRes.status).toBe(403);
+
+      // Unsafe SSRF baseUrl -> 400
+      const ssrfRes = await app.request('/config/llm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Actor-Role': 'sre-on-call' },
+        body: JSON.stringify({ enabled: true, baseUrl: 'http://169.254.169.254/latest', model: 'm', apiKey: 'sk-test1234567890' }),
+      });
+      expect(ssrfRes.status).toBe(400);
+
+      // Valid save -> 200, masks key, never returns raw key
+      const saveRes = await app.request('/config/llm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Actor-Role': 'sre-on-call' },
+        body: JSON.stringify({
+          enabled: true,
+          baseUrl: 'https://agentrouter.org/v1',
+          model: 'deepseek-v4.1-flash',
+          apiKey: 'sk-secret9876543210abcd',
+        }),
+      });
+      expect(saveRes.status).toBe(200);
+      const saveBody = (await saveRes.json()) as {
+        llm: { enabled: boolean; baseUrl: string; model: string; hasApiKey: boolean; apiKeyMasked: string; apiKey?: string };
+      };
+      expect(saveBody.llm.hasApiKey).toBe(true);
+      expect(saveBody.llm.apiKeyMasked).toBe('sk-sec...abcd');
+      expect(saveBody.llm.apiKey).toBeUndefined();
+
+      // Hydrates across new container instance using same SQLite DB
+      const { app: app2, container: c2 } = makeTestApp({ databasePath: dbPath });
+      const getRes = await app2.request('/config/llm');
+      expect(getRes.status).toBe(200);
+      const getBody = (await getRes.json()) as {
+        llm: { enabled: boolean; baseUrl: string; model: string; hasApiKey: boolean; apiKeyMasked: string };
+      };
+      expect(getBody.llm.enabled).toBe(true);
+      expect(getBody.llm.baseUrl).toBe('https://agentrouter.org/v1');
+      expect(getBody.llm.model).toBe('deepseek-v4.1-flash');
+      expect(getBody.llm.apiKeyMasked).toBe('sk-sec...abcd');
+      expect(c2.getActiveAdapters().reasoning).toBe('llm');
+
+      // Test endpoint validates missing fields cleanly
+      const testEmptyRes = await app2.request('/config/llm/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Actor-Role': 'sre-on-call' },
+        body: JSON.stringify({ baseUrl: 'https://agentrouter.org/v1', model: '' }),
+      });
+      expect(testEmptyRes.status).toBe(200);
+
+      // GitHub config RBAC, encryption, masking & test
+      const ghForbidden = await app2.request('/config/github', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Actor-Role': 'engineering-manager' },
+        body: JSON.stringify({ enabled: true, owner: 'org', repo: 'mesh', token: 'ghp_1234567890' }),
+      });
+      expect(ghForbidden.status).toBe(403);
+
+      const ghSave = await app2.request('/config/github', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Actor-Role': 'platform-engineer' },
+        body: JSON.stringify({
+          enabled: true,
+          owner: 'kolapata',
+          repo: 'infra-mesh',
+          baseBranch: 'main',
+          token: 'ghp_secret9876543210wxyz',
+        }),
+      });
+      expect(ghSave.status).toBe(200);
+      const ghBody = (await ghSave.json()) as {
+        github: { enabled: boolean; owner: string; repo: string; hasToken: boolean; tokenMasked: string; token?: string };
+      };
+      expect(ghBody.github.hasToken).toBe(true);
+      expect(ghBody.github.tokenMasked).toBe('ghp_se...wxyz');
+      expect(ghBody.github.token).toBeUndefined();
+
+      const { app: app3 } = makeTestApp({ databasePath: dbPath });
+      const ghGet = await app3.request('/config/github');
+      expect(ghGet.status).toBe(200);
+      const ghGetBody = (await ghGet.json()) as {
+        github: { enabled: boolean; owner: string; repo: string; tokenMasked: string };
+      };
+      expect(ghGetBody.github.enabled).toBe(true);
+      expect(ghGetBody.github.owner).toBe('kolapata');
+      expect(ghGetBody.github.tokenMasked).toBe('ghp_se...wxyz');
+
+      // Multi-provider Git (GitLab) + SSRF validation on /config/git & /auth/git
+      const gitSsrf = await app3.request('/config/git', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Actor-Role': 'platform-engineer' },
+        body: JSON.stringify({ provider: 'gitlab', baseUrl: 'http://169.254.169.254/api/v4', owner: 'o', repo: 'r', token: 'glpat-1234567890' }),
+      });
+      expect(gitSsrf.status).toBe(400);
+
+      const glSave = await app3.request('/config/git', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Actor-Role': 'platform-engineer' },
+        body: JSON.stringify({ provider: 'gitlab', baseUrl: 'https://gitlab.com/api/v4', enabled: true, owner: 'kolapata', repo: 'mesh', token: 'glpat-1234567890abcd' }),
+      });
+      expect(glSave.status).toBe(200);
+      const glBody = (await glSave.json()) as { git: { provider: string; tokenMasked: string } };
+      expect(glBody.git.provider).toBe('gitlab');
+      expect(glBody.git.tokenMasked).toBe('glpat-...abcd');
+
+      const gitAuthBad = await app3.request('/auth/git', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'github', token: '' }),
+      });
+      expect(gitAuthBad.status).toBe(401);
+    } finally {
+      const { rmSync } = await import('node:fs');
+      rmSync(dbPath, { force: true });
+      rmSync(`${dbPath}-wal`, { force: true });
+      rmSync(`${dbPath}-shm`, { force: true });
+    }
   });
 });

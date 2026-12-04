@@ -31,13 +31,96 @@ export class LlmReasoningAdapter implements Reasoning {
     baseUrl: string;
     model: string;
     hasApiKey: boolean;
+    apiKeyMasked: string;
   } {
+    const hasKey = Boolean(this.config.apiKey && this.config.apiKey !== 'placeholder-key');
+    const key = this.config.apiKey ?? '';
+    const apiKeyMasked =
+      hasKey && key.length >= 10 ? `${key.slice(0, 6)}...${key.slice(-4)}` : hasKey ? '****' : '';
     return {
       enabled: this.config.enabled,
       baseUrl: this.config.baseUrl,
       model: this.config.model,
-      hasApiKey: Boolean(this.config.apiKey && this.config.apiKey !== 'placeholder-key'),
+      hasApiKey: hasKey,
+      apiKeyMasked,
     };
+  }
+
+  public getInternalConfig(): LlmAdapterConfig {
+    return { ...this.config };
+  }
+
+  public async testConnection(override?: {
+    baseUrl?: string;
+    model?: string;
+    apiKey?: string;
+  }): Promise<{
+    ok: boolean;
+    status: number;
+    model: string;
+    latencyMs: number;
+    message: string;
+  }> {
+    const baseUrl = (override?.baseUrl?.trim() || this.config.baseUrl).replace(/\/$/, '');
+    const model = override?.model?.trim() || this.config.model;
+    const apiKey = override?.apiKey?.trim() || this.config.apiKey;
+    if (!baseUrl || !model || !apiKey) {
+      return {
+        ok: false,
+        status: 400,
+        model: model || '',
+        latencyMs: 0,
+        message: 'Base URL, model name, and API token are required.',
+      };
+    }
+    const start = Date.now();
+    try {
+      const response = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0,
+          max_tokens: 16,
+          messages: [{ role: 'user', content: 'Reply with OK' }],
+        }),
+        signal: AbortSignal.timeout(this.config.timeoutMs),
+      });
+      const latencyMs = Math.max(1, Date.now() - start);
+      if (!response.ok) {
+        const errText = await response.text().catch(() => '');
+        return {
+          ok: false,
+          status: response.status,
+          model,
+          latencyMs,
+          message: errText.slice(0, 180) || `HTTP ${response.status}`,
+        };
+      }
+      const data = (await response.json()) as {
+        model?: string;
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const reply = data.choices?.[0]?.message?.content?.trim() || 'OK';
+      return {
+        ok: true,
+        status: response.status,
+        model: data.model || model,
+        latencyMs,
+        message: reply.slice(0, 120),
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        status: 502,
+        model,
+        latencyMs: Math.max(1, Date.now() - start),
+        message: err instanceof Error ? err.message : 'Connection failed',
+      };
+    }
   }
 
   public updateConfig(patch: Partial<Pick<LlmAdapterConfig, 'enabled' | 'baseUrl' | 'apiKey' | 'model'>>): void {
@@ -103,7 +186,11 @@ export class LlmReasoningAdapter implements Reasoning {
         usage?: { total_tokens?: number };
       };
       this.failures = 0;
-      const content = json.choices?.[0]?.message?.content ?? '{}';
+      const rawContent = json.choices?.[0]?.message?.content ?? '{}';
+      const content = rawContent
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
       const validEvidenceIds = new Set<string>([
         ...input.metrics.map((m) => m.id),
         ...input.logs.map((l) => l.id),

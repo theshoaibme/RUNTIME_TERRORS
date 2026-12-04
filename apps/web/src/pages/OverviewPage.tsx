@@ -99,12 +99,14 @@ export function OverviewPage() {
         </TourTarget>
       </div>
 
-      {/* Role 1: SRE On-Call — War-room KPIs + Quick Actions + Incident Grid */}
-      {role === "sre" && (
-        <>
-          <TourTarget tourId="kpi-grid">
+      {/* Live KPI Stats Grid (shown for all 4 roles) */}
+      <TourTarget tourId="kpi-grid">
         <KpiSparklineGrid />
       </TourTarget>
+
+      {/* Role 1: SRE On-Call — War-room Quick Actions + Incident Grid */}
+      {role === "sre" && (
+        <>
           <Card>
             <CardHeader>
               <CardTitle className="text-base">{t(UI_TEXT.srePanelTitle)}</CardTitle>
@@ -218,9 +220,6 @@ export function OverviewPage() {
       {/* Role 4: Engineering Manager — Executive Error Budget & Service Health Table */}
       {role === "manager" && (
         <>
-          <TourTarget tourId="kpi-grid">
-        <KpiSparklineGrid />
-      </TourTarget>
           <TourTarget tourId="manager-budgets">
           <Card>
             <CardHeader>
