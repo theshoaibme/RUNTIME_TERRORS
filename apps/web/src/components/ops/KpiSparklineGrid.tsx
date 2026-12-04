@@ -110,7 +110,7 @@ export function KpiSparklineGrid() {
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
               <CardDescription className="truncate">{item.label}</CardDescription>
-              <Badge variant={item.badgeVariant}>
+              <Badge variant={item.badgeVariant} className="shrink-0">
                 {item.badge}
               </Badge>
             </div>

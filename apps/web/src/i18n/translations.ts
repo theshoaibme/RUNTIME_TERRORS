@@ -309,20 +309,20 @@ export const UI_TEXT = {
   },
   // ReUI Upgrade keys (100% en + bn parity)
   kpiEdgeSli: {
-    bn: "এজ এসএলআই (SLI)",
-    en: "Edge SLI",
+    bn: "সফলতার হার",
+    en: "Success Rate",
   },
   kpiBudgetLeft: {
-    bn: "৩০ দিনের বাজেট বাকি",
-    en: "30-Day Budget Left",
+    bn: "বাকি বাজেট",
+    en: "Budget Left",
   },
   kpiBurnRate: {
-    bn: "বার্ন রেট (১ ঘন্টা / ৫ মি.)",
-    en: "Burn Rate (1h / 5m)",
+    bn: "খরচের গতি",
+    en: "Burn Rate",
   },
   kpiActiveIncidents: {
-    bn: "সক্রিয় ঘটনা",
-    en: "Active Incidents",
+    bn: "চলমান সমস্যা",
+    en: "Open Issues",
   },
   exclusionsTitle: {
     bn: "এক্সক্লুশন বিশ্লেষণ",
