@@ -1,3 +1,4 @@
+import type { LocalizedMessage } from '../types/incident';
 import type { LogLine, MetricSeries, ResponseFlag, SpanReporter, TraceSpan } from '../types/telemetry';
 
 export type MeshFailureMode =
@@ -20,6 +21,7 @@ export interface ClassificationResult {
   reporter: SpanReporter | 'both' | 'unknown';
   isMeshSidecarCaused: boolean;
   summary: string;
+  summaryMessage: LocalizedMessage;
 }
 
 export function classifyFailureMode(
@@ -86,7 +88,8 @@ export function classifyFailureMode(
       responseFlag: 'UO',
       reporter: reporterSummary === 'unknown' ? 'source' : reporterSummary,
       isMeshSidecarCaused: true,
-      summary: 'Envoy upstream connection/pending-request pool overflow (UO) at caller sidecar/waypoint',
+      summary: 'attribution.classifier.uo',
+      summaryMessage: { key: 'attribution.classifier.uo' },
     };
   }
   if (dominantFlag === 'RL') {
@@ -95,7 +98,8 @@ export function classifyFailureMode(
       responseFlag: 'RL',
       reporter: 'source',
       isMeshSidecarCaused: true,
-      summary: 'Mesh local rate-limiter shedding (429 RL)',
+      summary: 'attribution.classifier.rl',
+      summaryMessage: { key: 'attribution.classifier.rl' },
     };
   }
   if (dominantFlag === 'UT') {
@@ -104,7 +108,8 @@ export function classifyFailureMode(
       responseFlag: 'UT',
       reporter: reporterSummary,
       isMeshSidecarCaused: true,
-      summary: 'Upstream request timeout / deadline exceeded (504 UT)',
+      summary: 'attribution.classifier.ut',
+      summaryMessage: { key: 'attribution.classifier.ut' },
     };
   }
   if (dominantFlag === 'UH' || hasOutlierEjection) {
@@ -113,7 +118,8 @@ export function classifyFailureMode(
       responseFlag: 'UH',
       reporter: 'source',
       isMeshSidecarCaused: true,
-      summary: 'Outlier detection host ejection (503 UH)',
+      summary: 'attribution.classifier.uh',
+      summaryMessage: { key: 'attribution.classifier.uh' },
     };
   }
   if (dominantFlag === 'URX' || hasRetryOverflow) {
@@ -122,7 +128,8 @@ export function classifyFailureMode(
       responseFlag: 'URX',
       reporter: 'source',
       isMeshSidecarCaused: true,
-      summary: 'Maximum retry attempts / retry budget exceeded (URX)',
+      summary: 'attribution.classifier.urx',
+      summaryMessage: { key: 'attribution.classifier.urx' },
     };
   }
   if (dominantFlag === 'UC') {
@@ -131,7 +138,8 @@ export function classifyFailureMode(
       responseFlag: 'UC',
       reporter: reporterSummary,
       isMeshSidecarCaused: false,
-      summary: 'Upstream connection termination (UC)',
+      summary: 'attribution.classifier.uc',
+      summaryMessage: { key: 'attribution.classifier.uc' },
     };
   }
   if (hasPodCrash) {
@@ -140,7 +148,8 @@ export function classifyFailureMode(
       responseFlag: dominantFlag,
       reporter: reporterSummary,
       isMeshSidecarCaused: false,
-      summary: 'Single replica / pod CrashLoopBackOff subset degradation',
+      summary: 'attribution.classifier.podCrash',
+      summaryMessage: { key: 'attribution.classifier.podCrash' },
     };
   }
   if (hasCanaryFailure) {
@@ -149,7 +158,8 @@ export function classifyFailureMode(
       responseFlag: dominantFlag,
       reporter: reporterSummary,
       isMeshSidecarCaused: false,
-      summary: 'Canary rollout route failing without impacting stable user-visible SLO',
+      summary: 'attribution.classifier.canary',
+      summaryMessage: { key: 'attribution.classifier.canary' },
     };
   }
   if (hasLatencyGrayFailure) {
@@ -158,7 +168,8 @@ export function classifyFailureMode(
       responseFlag: dominantFlag,
       reporter: reporterSummary,
       isMeshSidecarCaused: false,
-      summary: 'Tail-latency gray failure on subset of routes while health probes remain green',
+      summary: 'attribution.classifier.latencyGray',
+      summaryMessage: { key: 'attribution.classifier.latencyGray' },
     };
   }
   if (reporterSummary === 'both' || spans.some((s) => s.span_kind === 'SERVER' && s.status_code >= 500)) {
@@ -167,7 +178,8 @@ export function classifyFailureMode(
       responseFlag: dominantFlag,
       reporter: reporterSummary,
       isMeshSidecarCaused: false,
-      summary: 'Genuine upstream application 503 observed at both source and destination reporters',
+      summary: 'attribution.classifier.upstreamError',
+      summaryMessage: { key: 'attribution.classifier.upstreamError' },
     };
   }
 
@@ -176,6 +188,7 @@ export function classifyFailureMode(
     responseFlag: dominantFlag,
     reporter: reporterSummary,
     isMeshSidecarCaused: false,
-    summary: 'Insufficient signal to classify failure mode definitively',
+    summary: 'attribution.classifier.unknown',
+    summaryMessage: { key: 'attribution.classifier.unknown' },
   };
 }

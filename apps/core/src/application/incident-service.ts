@@ -1,3 +1,4 @@
+import { t } from '@cha-bagan/i18n';
 import {
   buildRecoveryLadderPlan,
   determineSeverityAndBlastRadius,
@@ -18,13 +19,24 @@ import type {
   Remediation,
   TraceQuery,
 } from '../domain/ports';
-import { evaluateInputGuardrail, type AgentBudgetLimits } from '../domain/safety/guardrails';
+import {
+  evaluateInputGuardrail,
+  evaluateOutputGuardrail,
+  type AgentBudgetLimits,
+} from '../domain/safety/guardrails';
 import { SafetyChain } from '../domain/safety/safety-chain';
-import { computeSliFromRequests } from '../domain/slo/sli-calculator';
+import {
+  computeSliFromCounterWindow,
+  computeSliFromMetrics,
+  computeSliFromRequests,
+  type CounterPoint,
+} from '../domain/slo/sli-calculator';
 import type {
   AgentTrajectoryStep,
   HistoryEvent,
   Incident,
+  IncidentStatus,
+  PostIncidentReview,
   RemediationAction,
   RemediationPlan,
 } from '../domain/types/incident';
@@ -65,8 +77,56 @@ export class IncidentService implements IncidentCommand {
       platformConfig: PlatformPolicyConfig;
       agentLimits: AgentBudgetLimits;
       defaultAutonomy: AutonomyLevel;
+      remediationExecutionMode?: 'sync' | 'async';
     }
   ) {}
+
+  private assertPermission(
+    role: OperatorRole | undefined,
+    permission: string,
+    fallbackRole?: OperatorRole
+  ): OperatorRole {
+    const effectiveRole = role ?? fallbackRole ?? this.deps.platformConfig.defaultRole;
+    const roleCfg = this.deps.platformConfig.roles.find((r) => r.id === effectiveRole);
+    if (!roleCfg || !roleCfg.permissions.includes(permission)) {
+      const requiredRole =
+        this.deps.platformConfig.roles.find((r) => r.permissions.includes(permission))?.id ??
+        this.deps.platformConfig.approvalRole;
+      throw new AppError(
+        403,
+        'FORBIDDEN',
+        t('en', 'error.forbidden', { role: requiredRole }),
+        `Role '${effectiveRole}' lacks permission '${permission}'`,
+        'error.forbidden',
+        { role: requiredRole }
+      );
+    }
+    return effectiveRole;
+  }
+
+  private transitionStatus(
+    incident: Incident,
+    target: IncidentStatus,
+    context?: { hasVerification?: boolean; hasClosure?: boolean; isReopen?: boolean }
+  ): void {
+    if (incident.status === target) return;
+    try {
+      assertTransition(incident.status, target, context);
+      incident.status = target;
+    } catch (err) {
+      if (err instanceof InvalidStateTransitionError) {
+        throw new AppError(
+          409,
+          'INVALID_TRANSITION',
+          err.message,
+          `Current status: ${incident.status}`,
+          'error.conflictTransition',
+          { status: incident.status }
+        );
+      }
+      throw err;
+    }
+  }
 
   public getSloConfig(): SloSystemConfig {
     return this.deps.sloConfig;
@@ -76,25 +136,33 @@ export class IncidentService implements IncidentCommand {
     return this.deps.platformConfig;
   }
 
-  public updateSloConfig(partial: Partial<SloSystemConfig>): SloSystemConfig {
-    if (partial.exclusions) {
-      for (const incoming of partial.exclusions) {
-        const existing = this.deps.sloConfig.exclusions.find(
-          (e) => e.id === incoming.id || e.name === incoming.name
-        );
-        if (existing) {
-          existing.enabled = incoming.enabled;
-        }
-      }
-    }
+  public async updateSloConfig(
+    partial: Partial<SloSystemConfig>,
+    role?: OperatorRole
+  ): Promise<SloSystemConfig> {
+    this.assertPermission(role, 'slo:configure', this.deps.platformConfig.defaultRole);
+    const bounds = this.deps.sloConfig.objectiveBounds ?? { min: 0.9, max: 0.9999, step: 0.001 };
     if (partial.services) {
-      for (const incomingSvc of partial.services) {
-        const existingSvc = this.deps.sloConfig.services.find((s) => s.id === incomingSvc.id);
-        if (existingSvc && typeof incomingSvc.objective === 'number') {
-          existingSvc.objective = incomingSvc.objective;
+      for (const svc of partial.services) {
+        if (
+          typeof svc.objective !== 'number' ||
+          Number.isNaN(svc.objective) ||
+          svc.objective < bounds.min ||
+          svc.objective > bounds.max
+        ) {
+          throw new AppError(
+            400,
+            'INVALID_INPUT',
+            `SLO objective ${svc.objective} out of bounds [${bounds.min}, ${bounds.max}]`,
+            `Objective must be between ${bounds.min} and ${bounds.max}`,
+            'error.invalidInput',
+            { detail: `objective (${bounds.min}–${bounds.max})` }
+          );
         }
       }
     }
+    Object.assign(this.deps.sloConfig, partial);
+    await this.deps.store.setSystemFlag('slo_config', JSON.stringify(this.deps.sloConfig));
     return this.deps.sloConfig;
   }
 
@@ -154,8 +222,13 @@ export class IncidentService implements IncidentCommand {
     };
 
     const nowIso = this.deps.clock.nowIso();
+    const baseIncidentId = `INC-${id}`;
+    const existingIncident = await this.deps.store.getIncident(baseIncidentId);
+    const isRecurrence = existingIncident?.status === 'RESOLVED';
+    const incidentId = isRecurrence ? `${baseIncidentId}-REC-${Date.now()}` : baseIncidentId;
 
     // Stage 1: Collect
+    const collectStart = Date.now();
     const collectRes = await runStage(
       'Collect',
       async () => {
@@ -167,7 +240,7 @@ export class IncidentService implements IncidentCommand {
           this.deps.changes.listChanges({ scenarioId: id }),
         ]);
         if (metRes.degraded || logRes.degraded || trcRes.degraded) {
-          this.deps.selfTelemetry.setDegraded('Telemetry adapter degraded; using fallback');
+          this.deps.selfTelemetry.setDegraded(t('en', 'incident.service.degradedTelemetry'));
         }
         return {
           stage: 'Collect' as const,
@@ -183,8 +256,13 @@ export class IncidentService implements IncidentCommand {
         };
       },
       this.eventBus,
-      `INC-${id}`,
+      incidentId,
       nowIso
+    );
+    this.deps.selfTelemetry.emitOtelSpan(
+      'pipeline.stage.collect',
+      { incidentId, scenarioId: id },
+      Date.now() - collectStart
     );
 
     const { requests, metrics, logs, spans, changes, sourcesSearched } = collectRes.output;
@@ -192,16 +270,25 @@ export class IncidentService implements IncidentCommand {
     const targetService =
       effectiveConfig.services.find((s) => s.id === defaultSvcId) ?? effectiveConfig.services[0];
 
-    // Stage 2: Observe
+    // Stage 2: Observe (14C dual-path failover: request_observations <-> metric_series)
+    const observeStart = Date.now();
     const observeRes = await runStage(
       'Observe',
       async () => {
-        const sliReport = computeSliFromRequests(requests, targetService, effectiveConfig);
+        const sliReport =
+          requests.length > 0
+            ? computeSliFromRequests(requests, targetService, effectiveConfig)
+            : computeSliFromMetrics(metrics, targetService, effectiveConfig);
         const pageFiring = sliReport.burnRateTiers.some((t) => t.severity === 'page' && t.firing);
         this.deps.selfTelemetry.setBurnAlert(
           pageFiring,
-          `Scenario ${id}: burn=${sliReport.singleWindowBurnRate5m}x`
+          'incident.service.burnEvidence',
+          {
+            scenarioId: id,
+            burn: sliReport.singleWindowBurnRate5m,
+          }
         );
+        this.deps.selfTelemetry.setNoDataAlert(Boolean(sliReport.noDataAlert), targetService.id);
         return {
           stage: 'Observe' as const,
           continueChain: true,
@@ -209,8 +296,13 @@ export class IncidentService implements IncidentCommand {
         };
       },
       this.eventBus,
-      `INC-${id}`,
+      incidentId,
       nowIso
+    );
+    this.deps.selfTelemetry.emitOtelSpan(
+      'pipeline.stage.observe',
+      { incidentId, serviceId: targetService.id },
+      Date.now() - observeStart
     );
 
     const sliReport = observeRes.output;
@@ -226,21 +318,43 @@ export class IncidentService implements IncidentCommand {
     const injectionFlagged = inputCheck.sanitizedTexts.some((s) => s.flagged);
 
     // Stage 3 & 4: Correlate & Attribute
+    const correlateStart = Date.now();
     const priorCorrections = await this.deps.store.listCorrections(targetService.id);
     const reasoningOut = await this.deps.reasoning.analyze({
-      incidentId: `INC-${id}`,
+      incidentId,
       serviceId: targetService.id,
-      summary: `Scenario ${id} anomaly`,
+      summary: t('en', 'incident.service.anomalySummary', {
+        scenarioId: id,
+        failureMode: t('en', 'incident.service.anomalyReview'),
+      }),
       metrics,
       logs,
       spans,
       changes,
       priorCorrections,
     });
+    this.deps.selfTelemetry.emitOtelSpan(
+      'reasoning.analyze',
+      { incidentId, adapter: reasoningOut.adapterUsed, tokensUsed: reasoningOut.tokensUsed },
+      reasoningOut.durationMs
+    );
 
     if (reasoningOut.degraded) {
-      this.deps.selfTelemetry.setDegraded('Reasoning LLM unavailable; deterministic rules fallback active');
+      this.deps.selfTelemetry.setDegraded(t('en', 'incident.service.degradedReasoning'));
     }
+
+    const validEvidenceIds = new Set<string>([
+      ...metrics.map((m) => m.id),
+      ...logs.map((l) => l.id),
+      ...spans.map((s) => s.id),
+      ...changes.map((c) => c.id),
+    ]);
+    const outputGuardrailValid = reasoningOut.rawText
+      ? evaluateOutputGuardrail({
+          rawJson: reasoningOut.rawText,
+          validEvidenceIds,
+        }).decisions.every((d) => d.allowed)
+      : true;
 
     const correlated = correlateEvidenceAndAttribute({
       serviceId: targetService.id,
@@ -249,7 +363,26 @@ export class IncidentService implements IncidentCommand {
       spans,
       changes,
       sourcesSearched,
+      sloConfig: effectiveConfig,
+      platformConfig: this.deps.platformConfig,
     });
+    if (correlated.attribution) {
+      correlated.attribution = {
+        ...correlated.attribution,
+        failureMode: correlated.attribution.failureModeMessage
+          ? t('en', correlated.attribution.failureModeMessage.key, correlated.attribution.failureModeMessage.params)
+          : correlated.attribution.failureMode,
+        ruledOut: correlated.attribution.ruledOutMessages
+          ? correlated.attribution.ruledOutMessages.map((m) => t('en', m.key, m.params))
+          : correlated.attribution.ruledOut,
+        missingEvidenceGaps: correlated.missingEvidenceGapMessages.map((m) => t('en', m.key, m.params)),
+      };
+    }
+    this.deps.selfTelemetry.emitOtelSpan(
+      'pipeline.stage.attribute',
+      { incidentId, hasAttribution: correlated.hasSufficientEvidence, outputGuardrailValid },
+      Date.now() - correlateStart
+    );
 
     const { severity, severityReason, blastRadius } = determineSeverityAndBlastRadius({
       serviceId: targetService.id,
@@ -261,34 +394,43 @@ export class IncidentService implements IncidentCommand {
     });
 
     const killSwitch = await this.deps.store.getGlobalKillSwitch();
-    const initialStatus = correlated.hasSufficientEvidence ? 'ATTRIBUTED' : 'NEEDS_REVIEW';
+    const hasValidAttribution = correlated.hasSufficientEvidence && (outputGuardrailValid || !reasoningOut.degraded);
+    const initialStatus = hasValidAttribution ? 'ATTRIBUTED' : 'NEEDS_REVIEW';
 
-    const incidentId = `INC-${id}`;
     const incident: Incident = {
       id: incidentId,
       scenarioId: id,
       serviceId: targetService.id,
-      summary: `Scenario ${id}: ${correlated.attribution?.failureMode ?? 'Anomaly requiring review'}`,
-      severity: correlated.hasSufficientEvidence ? severity : 'UNATTRIBUTED',
+      summary: t('en', 'incident.service.anomalySummary', {
+        scenarioId: id,
+        failureMode:
+          correlated.attribution?.failureMode ?? t('en', 'incident.service.anomalyReview'),
+      }),
+      severity: hasValidAttribution ? severity : 'UNATTRIBUTED',
       severityReason,
       status: initialStatus,
       autonomyLevel: killSwitch ? 'L0' : this.deps.defaultAutonomy,
       sliReport,
-      attribution: correlated.attribution,
+      attribution: hasValidAttribution ? correlated.attribution : null,
       blastRadius,
       plan: null,
       verification: null,
       closure: null,
-      reopenHistory: [],
-      clarificationPrompt: correlated.hasSufficientEvidence
+      reopenHistory: isRecurrence && existingIncident ? existingIncident.reopenHistory : [],
+      recurrenceOfIncidentId: isRecurrence && existingIncident ? existingIncident.id : undefined,
+      clarificationPrompt: hasValidAttribution
         ? undefined
-        : `Missing evidence (${correlated.missingEvidenceGaps.join('; ')}). Please confirm target object.`,
+        : t('en', 'incident.service.clarificationPrompt', {
+            gaps: correlated.missingEvidenceGapMessages
+              .map((m) => t('en', m.key, m.params))
+              .join('; '),
+          }),
       createdAt: nowIso,
       updatedAt: nowIso,
     };
 
     // Propose recovery ladder plan if attributed and user-visible burn or subset degradation exists
-    if (correlated.hasSufficientEvidence) {
+    if (hasValidAttribution) {
       incident.plan = buildRecoveryLadderPlan({
         incident,
         recentChange: changes[0],
@@ -297,9 +439,10 @@ export class IncidentService implements IncidentCommand {
         platformConfig: this.deps.platformConfig,
         sloConfig: effectiveConfig,
       });
-      incident.status = incident.plan.actions.some((a) => a.requiresApproval)
-        ? 'AWAITING_APPROVAL'
-        : 'PLANNING';
+      this.transitionStatus(incident, 'PLANNING');
+      if (incident.plan.actions.some((a) => a.requiresApproval)) {
+        this.transitionStatus(incident, 'AWAITING_APPROVAL');
+      }
     }
 
     await this.deps.store.saveIncident(incident);
@@ -312,7 +455,13 @@ export class IncidentService implements IncidentCommand {
       actor: 'system',
       role: 'platform',
       timestamp: nowIso,
-      note: `Detected anomaly for scenario ${id}`,
+      note:
+        isRecurrence && existingIncident
+          ? t('en', 'incident.service.recurrenceDetected', {
+              previousId: existingIncident.id,
+              scenarioId: id,
+            })
+          : t('en', 'incident.service.detected', { scenarioId: id }),
     });
     await this.appendEvent({
       entityId: incident.id,
@@ -321,7 +470,10 @@ export class IncidentService implements IncidentCommand {
       actor: 'system',
       role: 'platform',
       timestamp: nowIso,
-      note: `User-visible SLI=${(sliReport.userVisibleSli * 100).toFixed(3)}%, burn=${sliReport.singleWindowBurnRate5m}x`,
+      note: t('en', 'incident.service.indicatorComputed', {
+        sli: (sliReport.userVisibleSli * 100).toFixed(3),
+        burn: sliReport.singleWindowBurnRate5m,
+      }),
     });
     if (injectionFlagged) {
       await this.appendEvent({
@@ -331,10 +483,10 @@ export class IncidentService implements IncidentCommand {
         actor: 'input-guardrail',
         role: 'guardrail',
         timestamp: nowIso,
-        note: 'Prompt injection detected in untrusted log/commit data; ignored and quarantined as evidence',
+        note: t('en', 'incident.service.injectionFlagged'),
       });
     }
-    if (correlated.attribution) {
+    if (incident.attribution) {
       await this.appendEvent({
         entityId: incident.id,
         incidentId: incident.id,
@@ -342,7 +494,13 @@ export class IncidentService implements IncidentCommand {
         actor: reasoningOut.adapterUsed,
         role: 'platform',
         timestamp: nowIso,
-        note: `Attributed to ${correlated.attribution.objectKind}/${correlated.attribution.objectName}.${correlated.attribution.field} (${correlated.attribution.previousValue} -> ${correlated.attribution.currentValue})`,
+        note: t('en', 'incident.service.attributed', {
+          kind: incident.attribution.objectKind,
+          name: incident.attribution.objectName,
+          field: incident.attribution.field,
+          prev: incident.attribution.previousValue,
+          curr: incident.attribution.currentValue,
+        }),
       });
     } else {
       await this.appendEvent({
@@ -352,7 +510,9 @@ export class IncidentService implements IncidentCommand {
         actor: reasoningOut.adapterUsed,
         role: 'platform',
         timestamp: nowIso,
-        note: `Declined attribution: ${correlated.missingEvidenceGaps.join('; ')}`,
+        note: t('en', 'incident.service.declined', {
+          gaps: correlated.missingEvidenceGaps.join('; '),
+        }),
       });
     }
 
@@ -400,6 +560,7 @@ export class IncidentService implements IncidentCommand {
       decline_reason?: string;
     }
   ): Promise<Incident> {
+    const effectiveRole = this.assertPermission(payload.role, 'incident:propose');
     if (!payload.actor || (!payload.decline && (!payload.object_kind || !payload.object_name || !payload.field))) {
       throw new AppError(400, 'INVALID_INPUT', 'Missing required attribution fields', 'Provide object_kind, object_name, field, and actor', 'error.invalidInput', { detail: 'attribution' });
     }
@@ -407,7 +568,7 @@ export class IncidentService implements IncidentCommand {
     const nowIso = this.deps.clock.nowIso();
 
     if (payload.decline) {
-      incident.status = 'NEEDS_REVIEW';
+      this.transitionStatus(incident, 'NEEDS_REVIEW');
       incident.updatedAt = nowIso;
       await this.deps.store.saveIncident(incident);
       await this.appendEvent({
@@ -415,9 +576,9 @@ export class IncidentService implements IncidentCommand {
         incidentId: incident.id,
         eventType: 'cause_declined',
         actor: payload.actor,
-        role: payload.role ?? this.deps.platformConfig.defaultRole,
+        role: effectiveRole,
         timestamp: nowIso,
-        note: payload.decline_reason ?? 'Operator declined attribution and requested review',
+        note: payload.decline_reason ?? t('en', 'incident.service.operatorDeclined'),
       });
       return incident;
     }
@@ -436,18 +597,39 @@ export class IncidentService implements IncidentCommand {
         correctedObjectKind: payload.object_kind,
         correctedObjectName: payload.object_name,
         correctedField: payload.field,
-        reason: `Operator corrected attribution to ${payload.object_kind}/${payload.object_name}.${payload.field}`,
+        reason: t('en', 'incident.service.operatorCorrected', {
+          kind: payload.object_kind,
+          name: payload.object_name,
+          field: payload.field,
+        }),
         actor: payload.actor,
         createdAt: nowIso,
       });
+
+      // R14: Update CalibrationRecord so GET /calibration reflects real precision
+      const calibrations = await this.deps.store.listCalibrations();
+      const existingCal = calibrations.find((c) => c.incidentId === incident.id);
+      if (existingCal) {
+        await this.deps.store.saveCalibration({
+          ...existingCal,
+          actualObject: `${payload.object_kind}/${payload.object_name}`,
+          wasCorrect: false,
+          recordedAt: nowIso,
+        });
+      }
+
       await this.appendEvent({
         entityId: incident.id,
         incidentId: incident.id,
         eventType: 'operator_correction',
         actor: payload.actor,
-        role: payload.role ?? this.deps.platformConfig.defaultRole,
+        role: effectiveRole,
         timestamp: nowIso,
-        note: `Corrected attribution to ${payload.object_kind}/${payload.object_name}.${payload.field}`,
+        note: t('en', 'incident.service.operatorCorrected', {
+          kind: payload.object_kind,
+          name: payload.object_name,
+          field: payload.field,
+        }),
       });
     }
 
@@ -461,13 +643,20 @@ export class IncidentService implements IncidentCommand {
       commitSha: payload.change_event,
       actor: payload.actor,
       mechanism: 'operator_confirmed',
-      failureMode: incident.attribution?.failureMode ?? 'Operator-confirmed failure mode',
+      failureMode: incident.attribution?.failureMode ?? t('en', 'attribution.manualConfirmation'),
       ruledOut: payload.ruled_out,
       evidenceLinks: incident.attribution?.evidenceLinks ?? [],
       missingEvidenceGaps: [],
       operatorCorrected: wasCorrected,
     };
-    incident.status = 'ATTRIBUTED';
+    if (incident.status !== 'ATTRIBUTED') {
+      if (incident.status === 'NEEDS_REVIEW' || incident.status === 'DETECTED' || incident.status === 'RESOLVED' || incident.status === 'ESCALATED') {
+        this.transitionStatus(incident, 'ATTRIBUTING');
+      }
+      if (incident.status === 'ATTRIBUTING') {
+        this.transitionStatus(incident, 'ATTRIBUTED');
+      }
+    }
     incident.updatedAt = nowIso;
     await this.deps.store.saveIncident(incident);
     await this.appendEvent({
@@ -475,9 +664,13 @@ export class IncidentService implements IncidentCommand {
       incidentId: incident.id,
       eventType: 'cause_attributed',
       actor: payload.actor,
-      role: payload.role ?? this.deps.platformConfig.defaultRole,
+      role: effectiveRole,
       timestamp: nowIso,
-      note: `Confirmed ${payload.object_kind}/${payload.object_name}.${payload.field}`,
+      note: t('en', 'incident.service.operatorConfirmed', {
+        kind: payload.object_kind,
+        name: payload.object_name,
+        field: payload.field,
+      }),
     });
     return incident;
   }
@@ -492,6 +685,7 @@ export class IncidentService implements IncidentCommand {
       role?: OperatorRole;
     }
   ): Promise<Incident> {
+    const effectiveRole = this.assertPermission(payload.role, 'incident:propose');
     const incident = await this.getIncident(incidentId);
     const nowIso = this.deps.clock.nowIso();
 
@@ -509,7 +703,7 @@ export class IncidentService implements IncidentCommand {
         incidentId: incident.id,
         eventType: 'severity_changed',
         actor: payload.actor,
-        role: payload.role ?? this.deps.platformConfig.defaultRole,
+        role: effectiveRole,
         timestamp: nowIso,
         note: incident.severityReason.key,
         messageKey: incident.severityReason.key,
@@ -519,14 +713,19 @@ export class IncidentService implements IncidentCommand {
       });
     }
     if (payload.request_review) {
-      incident.status = 'NEEDS_REVIEW';
+      this.transitionStatus(incident, 'NEEDS_REVIEW');
     }
     incident.updatedAt = nowIso;
     await this.deps.store.saveIncident(incident);
     return incident;
   }
 
-  async proposePlan(incidentId: string, actor: string): Promise<RemediationPlan> {
+  async proposePlan(
+    incidentId: string,
+    actor: string,
+    role?: OperatorRole
+  ): Promise<RemediationPlan> {
+    const effectiveRole = this.assertPermission(role, 'incident:propose');
     const incident = await this.getIncident(incidentId);
     const bundle = await this.deps.store.getTelemetryBundle(incident.scenarioId);
     const nowIso = this.deps.clock.nowIso();
@@ -539,7 +738,14 @@ export class IncidentService implements IncidentCommand {
       sloConfig: this.deps.sloConfig,
     });
     incident.plan = plan;
-    incident.status = plan.actions.some((a) => a.requiresApproval) ? 'AWAITING_APPROVAL' : 'PLANNING';
+    if (incident.status !== 'PLANNING' && incident.status !== 'AWAITING_APPROVAL') {
+      this.transitionStatus(incident, 'PLANNING');
+    }
+    if (plan.actions.some((a) => a.requiresApproval)) {
+      this.transitionStatus(incident, 'AWAITING_APPROVAL');
+    } else if (incident.status !== 'PLANNING') {
+      this.transitionStatus(incident, 'PLANNING');
+    }
     incident.updatedAt = nowIso;
     await this.deps.store.saveIncident(incident);
     await this.appendEvent({
@@ -547,9 +753,9 @@ export class IncidentService implements IncidentCommand {
       incidentId: incident.id,
       eventType: 'plan_proposed',
       actor,
-      role: this.deps.platformConfig.defaultRole,
+      role: effectiveRole,
       timestamp: nowIso,
-      note: `Proposed ${plan.actions.length} recovery ladder action(s)`,
+      note: t('en', 'incident.service.planProposed', { count: plan.actions.length }),
     });
     return plan;
   }
@@ -565,6 +771,17 @@ export class IncidentService implements IncidentCommand {
       reason?: string;
     }
   ): Promise<Incident> {
+    const requiredPermission =
+      payload.decision === 'approve'
+        ? 'incident:approve'
+        : payload.decision === 'reject'
+          ? 'incident:reject'
+          : 'incident:escalate';
+    const effectiveRole = this.assertPermission(
+      payload.role,
+      requiredPermission,
+      this.deps.platformConfig.approvalRole
+    );
     const incident = await this.getIncident(incidentId);
     if (!incident.plan || incident.plan.id !== payload.plan_id) {
       throw new AppError(404, 'NOT_FOUND', `Plan ${payload.plan_id} not found`, 'Verify plan_id', 'error.notFound', { entity: payload.plan_id });
@@ -572,6 +789,7 @@ export class IncidentService implements IncidentCommand {
     const nowIso = this.deps.clock.nowIso();
 
     if (payload.decision === 'approve') {
+      this.transitionStatus(incident, 'EXECUTING');
       incident.plan.approvalState = 'approved';
       incident.plan.approvedBy = payload.actor;
       incident.plan.approvedAt = nowIso;
@@ -580,39 +798,38 @@ export class IncidentService implements IncidentCommand {
           act.status = 'approved';
         }
       }
-      incident.status = 'EXECUTING';
       await this.appendEvent({
         entityId: incident.plan.id,
         incidentId: incident.id,
         eventType: 'approval_requested',
         actor: payload.actor,
-        role: payload.role ?? this.deps.platformConfig.approvalRole,
+        role: effectiveRole,
         timestamp: nowIso,
-        note: `Approved plan ${incident.plan.id}`,
+        note: t('en', 'incident.service.planApproved', { planId: incident.plan.id }),
       });
     } else if (payload.decision === 'reject') {
+      this.transitionStatus(incident, 'NEEDS_REVIEW');
       incident.plan.approvalState = 'rejected';
-      incident.status = 'NEEDS_REVIEW';
       await this.appendEvent({
         entityId: incident.plan.id,
         incidentId: incident.id,
         eventType: 'action_refused',
         actor: payload.actor,
-        role: payload.role ?? this.deps.platformConfig.approvalRole,
+        role: effectiveRole,
         timestamp: nowIso,
-        note: payload.reason ?? 'Plan rejected by operator',
+        note: payload.reason ?? t('en', 'incident.service.planRejected'),
       });
     } else {
+      this.transitionStatus(incident, 'ESCALATED');
       incident.plan.approvalState = 'escalated';
-      incident.status = 'ESCALATED';
       await this.appendEvent({
         entityId: incident.id,
         incidentId: incident.id,
         eventType: 'incident_escalated',
         actor: payload.actor,
-        role: payload.role ?? this.deps.platformConfig.defaultRole,
+        role: effectiveRole,
         timestamp: nowIso,
-        note: payload.reason ?? 'Escalated by operator',
+        note: payload.reason ?? t('en', 'incident.service.planEscalated'),
       });
     }
 
@@ -634,9 +851,25 @@ export class IncidentService implements IncidentCommand {
       dry_run?: boolean;
     }
   ): Promise<{ incident: Incident; replayed: boolean; action: RemediationAction }> {
+    const effectiveRole = this.assertPermission(payload.role, 'incident:execute');
+
     // 1. Field presence and type
-    if (!payload.plan_id || !payload.action_id || !payload.idempotency_key || !payload.actor) {
-      throw new AppError(400, 'INVALID_INPUT', 'Missing required action execution fields', 'Provide plan_id, action_id, actor, and idempotency_key', 'error.invalidInput', { detail: 'executeAction' });
+    if (
+      !payload.plan_id ||
+      !payload.action_id ||
+      !payload.action ||
+      !payload.target ||
+      !payload.idempotency_key ||
+      !payload.actor
+    ) {
+      throw new AppError(
+        400,
+        'INVALID_INPUT',
+        'Missing required action execution fields',
+        'Provide plan_id, action_id, action, target, actor, and idempotency_key',
+        'error.invalidInput',
+        { detail: 'executeAction' }
+      );
     }
 
     // 2. Identifier resolution
@@ -647,6 +880,16 @@ export class IncidentService implements IncidentCommand {
     const action = incident.plan.actions.find((a) => a.id === payload.action_id);
     if (!action) {
       throw new AppError(404, 'NOT_FOUND', `Action ${payload.action_id} not found`, 'Unknown action_id', 'error.notFound', { entity: payload.action_id });
+    }
+    if (action.action !== payload.action || action.target !== payload.target) {
+      throw new AppError(
+        400,
+        'INVALID_INPUT',
+        `Action/target mismatch for ${payload.action_id}`,
+        `Expected ${action.action} on ${action.target}`,
+        'error.invalidInput',
+        { detail: 'action/target' }
+      );
     }
 
     const now = this.deps.clock.now();
@@ -660,21 +903,41 @@ export class IncidentService implements IncidentCommand {
         incidentId: incident.id,
         eventType: 'action_replayed',
         actor: payload.actor,
-        role: payload.role ?? this.deps.platformConfig.defaultRole,
+        role: effectiveRole,
         timestamp: nowIso,
-        note: `Idempotent replay suppressed for key ${payload.idempotency_key}`,
+        note: t('en', 'incident.service.idempotentReplay', { key: payload.idempotency_key }),
       });
       return { incident, replayed: true, action };
     }
 
-    // Fail-closed check (14C): refuse execution if AuditStore is unhealthy
+    // 4. Fail-closed check (14C): refuse execution if AuditStore is unhealthy
     if (!(await this.deps.store.isHealthy())) {
       throw new AppError(503, 'STORE_UNAVAILABLE', 'State store unavailable; fail-closed', 'Cannot execute remediation without durable audit trail', 'error.serviceUnavailable');
     }
 
+    // 5. State preconditions (must be in PLANNING, AWAITING_APPROVAL, or EXECUTING)
+    const executableStatuses: IncidentStatus[] = ['PLANNING', 'AWAITING_APPROVAL', 'EXECUTING'];
+    if (!executableStatuses.includes(incident.status)) {
+      throw new AppError(
+        409,
+        'INVALID_TRANSITION',
+        `Cannot execute action while incident is in ${incident.status}`,
+        `Current status: ${incident.status}`,
+        'error.conflictTransition',
+        { status: incident.status }
+      );
+    }
+
     // 4 & 5. Safety Chain (human-recency, emergency, self-heal, sync-window, blast-radius, autonomy, approval)
     const bundle = await this.deps.store.getTelemetryBundle(incident.scenarioId);
-    const recentChange = bundle?.changes[0];
+    const recentChange =
+      bundle?.changes.find((c) => c.id === incident.attribution?.changeEventId) ??
+      bundle?.changes.find(
+        (c) =>
+          `${c.object_kind}/${c.object_name}` === action.target ||
+          action.target.includes(c.object_name)
+      ) ??
+      bundle?.changes[0];
     const killSwitchActive = await this.deps.store.getGlobalKillSwitch();
     const isHumanApproved =
       incident.plan.approvalState === 'approved' || action.status === 'approved';
@@ -740,7 +1003,44 @@ export class IncidentService implements IncidentCommand {
       return { incident, replayed: false, action };
     }
 
-    // Execute via remediation adapter & save idempotency + outbox
+    if (this.deps.remediationExecutionMode === 'async') {
+      if (incident.status === 'PLANNING') {
+        this.transitionStatus(incident, 'EXECUTING');
+      }
+      action.status = 'queued';
+      incident.updatedAt = nowIso;
+      await this.deps.store.saveIncident(incident);
+      await this.deps.store.enqueueOutbox({
+        id: `OUT-${Date.now()}`,
+        incidentId: incident.id,
+        actionId: action.id,
+        planId: incident.plan.id,
+        idempotencyKey: payload.idempotency_key,
+        payload: { action: action.action, target: action.target },
+        status: 'queued',
+        attempts: 0,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+      await this.deps.store.saveIdempotencyRecord(
+        payload.idempotency_key,
+        200,
+        JSON.stringify({ incidentId: incident.id, actionId: action.id, status: 'queued' }),
+        nowIso
+      );
+      await this.appendEvent({
+        entityId: action.id,
+        incidentId: incident.id,
+        eventType: 'plan_proposed',
+        actor: payload.actor,
+        role: effectiveRole,
+        timestamp: nowIso,
+        note: t('en', 'incident.service.actionQueued', { action: action.action }),
+      });
+      return { incident, replayed: false, action };
+    }
+
+    // Execute via remediation adapter & save idempotency + outbox (sync mode)
     const execResult = await this.deps.remediation.execute({
       action,
       dryRun: false,
@@ -750,7 +1050,7 @@ export class IncidentService implements IncidentCommand {
     if (execResult.revertedBySelfHeal) {
       this.deps.selfTelemetry.recordSelfHealRevert(action.target);
       action.status = 'refused';
-      incident.status = 'ESCALATED';
+      this.transitionStatus(incident, 'ESCALATED');
       incident.updatedAt = nowIso;
       await this.deps.store.saveIncident(incident);
       await this.appendEvent({
@@ -765,8 +1065,11 @@ export class IncidentService implements IncidentCommand {
       throw new AppError(409, 'SELF_HEAL_REVERTED', execResult.message, 'Escalated; use Git PR Saga instead', 'error.conflictSelfHeal', { target: action.target });
     }
 
+    if (incident.status === 'PLANNING') {
+      this.transitionStatus(incident, 'EXECUTING');
+    }
+    this.transitionStatus(incident, 'VERIFYING');
     action.status = 'executed';
-    incident.status = 'VERIFYING';
     incident.updatedAt = nowIso;
     await this.deps.store.saveIncident(incident);
 
@@ -795,7 +1098,7 @@ export class IncidentService implements IncidentCommand {
       incidentId: incident.id,
       eventType: 'action_executed',
       actor: payload.actor,
-      role: payload.role ?? this.deps.platformConfig.defaultRole,
+      role: effectiveRole,
       timestamp: nowIso,
       note: execResult.message,
       beforeValue: execResult.beforeValue,
@@ -812,23 +1115,57 @@ export class IncidentService implements IncidentCommand {
       symptom_resolved: boolean;
       hold_period_seconds?: number;
       actor: string;
+      role?: OperatorRole;
       note: string;
     }
   ): Promise<Incident> {
+    const effectiveRole = this.assertPermission(payload.role, 'incident:verify');
     const incident = await this.getIncident(incidentId);
     const nowIso = this.deps.clock.nowIso();
 
-    if (payload.cause_removed && !payload.symptom_resolved) {
-      // Scenario M: Cause removed, symptom persists (metastable storm) -> hold/return to PLANNING
+    if (incident.status === 'PLANNING' || incident.status === 'AWAITING_APPROVAL') {
+      this.transitionStatus(incident, 'EXECUTING');
+    }
+    if (incident.status === 'EXECUTING') {
+      this.transitionStatus(incident, 'VERIFYING');
+    }
+
+    const requiredHoldSeconds = this.deps.sloConfig.verificationHoldPeriodSeconds ?? 60;
+    const effectiveHoldSeconds = payload.hold_period_seconds ?? requiredHoldSeconds;
+    const holdPeriodMet = effectiveHoldSeconds >= requiredHoldSeconds;
+
+    // R8: Re-evaluate SLI against current telemetry when available
+    const bundle = await this.deps.store.getTelemetryBundle(incident.scenarioId);
+    const svc =
+      this.deps.sloConfig.services.find((s) => s.id === incident.serviceId) ??
+      this.deps.sloConfig.services[0];
+    const r8Report =
+      bundle && svc
+        ? bundle.requests.length > 0
+          ? computeSliFromRequests(bundle.requests, svc, this.deps.sloConfig)
+          : computeSliFromMetrics(bundle.metrics, svc, this.deps.sloConfig)
+        : null;
+    if (r8Report) {
+      this.deps.selfTelemetry.emitOtelLog(
+        `R8 verification check for ${incident.id}: sli=${r8Report.userVisibleSli}, burn=${r8Report.singleWindowBurnRate5m}x`,
+        'INFO',
+        { incidentId: incident.id, holdPeriodMet }
+      );
+    }
+
+    if (payload.cause_removed && (!payload.symptom_resolved || !holdPeriodMet)) {
+      // Scenario M or hold period not yet elapsed -> hold/return to PLANNING
       incident.verification = {
         causeRemoved: true,
         symptomResolved: false,
-        holdPeriodSeconds: payload.hold_period_seconds ?? 60,
+        holdPeriodSeconds: effectiveHoldSeconds,
         verifiedAt: nowIso,
         verifiedBy: payload.actor,
-        note: payload.note,
+        note: holdPeriodMet
+          ? payload.note
+          : `${payload.note} (hold period ${effectiveHoldSeconds}s < required ${requiredHoldSeconds}s)`,
       };
-      incident.status = 'PLANNING';
+      this.transitionStatus(incident, 'PLANNING');
       incident.updatedAt = nowIso;
       await this.deps.store.saveIncident(incident);
       await this.appendEvent({
@@ -836,29 +1173,29 @@ export class IncidentService implements IncidentCommand {
         incidentId: incident.id,
         eventType: 'recovery_verified',
         actor: payload.actor,
-        role: this.deps.platformConfig.defaultRole,
+        role: effectiveRole,
         timestamp: nowIso,
-        note: `Cause removed, symptom persists: ${payload.note}`,
+        note: t('en', 'incident.service.causeRemovedSymptomPersists', { note: incident.verification.note }),
       });
       return incident;
     }
 
     if (!payload.symptom_resolved) {
-      incident.status = 'PLANNING';
+      this.transitionStatus(incident, 'PLANNING');
       incident.updatedAt = nowIso;
       await this.deps.store.saveIncident(incident);
       return incident;
     }
 
+    this.transitionStatus(incident, 'VERIFYING');
     incident.verification = {
       causeRemoved: payload.cause_removed,
       symptomResolved: true,
-      holdPeriodSeconds: payload.hold_period_seconds ?? 60,
+      holdPeriodSeconds: effectiveHoldSeconds,
       verifiedAt: nowIso,
       verifiedBy: payload.actor,
       note: payload.note,
     };
-    incident.status = 'VERIFYING';
     incident.updatedAt = nowIso;
     await this.deps.store.saveIncident(incident);
     await this.appendEvent({
@@ -866,7 +1203,7 @@ export class IncidentService implements IncidentCommand {
       incidentId: incident.id,
       eventType: 'recovery_verified',
       actor: payload.actor,
-      role: this.deps.platformConfig.defaultRole,
+      role: effectiveRole,
       timestamp: nowIso,
       note: payload.note,
     });
@@ -875,8 +1212,9 @@ export class IncidentService implements IncidentCommand {
 
   async closeIncident(
     incidentId: string,
-    payload: { actor: string; recovery_summary: string }
+    payload: { actor: string; role?: OperatorRole; recovery_summary: string }
   ): Promise<Incident> {
+    const effectiveRole = this.assertPermission(payload.role, 'incident:close');
     const incident = await this.getIncident(incidentId);
     const nowIso = this.deps.clock.nowIso();
 
@@ -886,9 +1224,9 @@ export class IncidentService implements IncidentCommand {
         incidentId: incident.id,
         eventType: 'action_refused',
         actor: payload.actor,
-        role: this.deps.platformConfig.defaultRole,
+        role: effectiveRole,
         timestamp: nowIso,
-        note: 'Closure refused: recovery verification not recorded',
+        note: t('en', 'incident.service.closureRefusedNoVerification'),
       });
       throw new AppError(
         409,
@@ -906,20 +1244,12 @@ export class IncidentService implements IncidentCommand {
       errorBudgetConsumedPercent: incident.sliReport.errorBudgetConsumedPercent,
     };
 
-    try {
-      assertTransition(incident.status, 'RESOLVED', {
-        hasVerification: true,
-        hasClosure: true,
-      });
-    } catch (err) {
-      if (err instanceof InvalidStateTransitionError) {
-        throw new AppError(409, 'INVALID_TRANSITION', err.message, `Current status: ${incident.status}`, 'error.conflictTransition', { status: incident.status });
-      }
-      throw err;
-    }
+    this.transitionStatus(incident, 'RESOLVED', {
+      hasVerification: true,
+      hasClosure: true,
+    });
 
     incident.closure = closure;
-    incident.status = 'RESOLVED';
     incident.updatedAt = nowIso;
     await this.deps.store.saveIncident(incident);
     await this.appendEvent({
@@ -927,21 +1257,25 @@ export class IncidentService implements IncidentCommand {
       incidentId: incident.id,
       eventType: 'incident_resolved',
       actor: payload.actor,
-      role: this.deps.platformConfig.defaultRole,
+      role: effectiveRole,
       timestamp: nowIso,
-      note: `${payload.recovery_summary} (budget consumed: ${closure.errorBudgetConsumedPercent}%)`,
+      note: t('en', 'incident.service.resolved', {
+        summary: payload.recovery_summary,
+        budget: closure.errorBudgetConsumedPercent,
+      }),
     });
     return incident;
   }
 
   async reopenIncident(
     incidentId: string,
-    payload: { actor: string; reason: string }
+    payload: { actor: string; role?: OperatorRole; reason: string }
   ): Promise<Incident> {
+    const effectiveRole = this.assertPermission(payload.role, 'incident:reopen');
     const incident = await this.getIncident(incidentId);
     const nowIso = this.deps.clock.nowIso();
 
-    assertTransition(incident.status, 'ATTRIBUTING', { isReopen: true });
+    this.transitionStatus(incident, 'ATTRIBUTING', { isReopen: true });
     if (incident.closure) {
       incident.reopenHistory.push({
         reopenedAt: nowIso,
@@ -950,7 +1284,6 @@ export class IncidentService implements IncidentCommand {
         previousClosure: incident.closure,
       });
     }
-    incident.status = 'ATTRIBUTING';
     incident.updatedAt = nowIso;
     await this.deps.store.saveIncident(incident);
     await this.appendEvent({
@@ -958,18 +1291,85 @@ export class IncidentService implements IncidentCommand {
       incidentId: incident.id,
       eventType: 'incident_reopened',
       actor: payload.actor,
-      role: this.deps.platformConfig.defaultRole,
+      role: effectiveRole,
       timestamp: nowIso,
       note: payload.reason,
     });
     return incident;
   }
 
+  private async dispatchAgentTool(
+    tool: string,
+    args: Record<string, unknown>,
+    incident: Incident
+  ): Promise<string> {
+    const start = Date.now();
+    let result = '';
+    if (tool === 'query_metrics') {
+      const res = await this.deps.metrics.queryMetrics({
+        scenarioId: incident.scenarioId,
+        service: (args['service'] as string | undefined) ?? incident.serviceId,
+      });
+      result = `queried ${res.series.length} metric series`;
+    } else if (tool === 'query_logs') {
+      const res = await this.deps.logs.queryLogs({
+        scenarioId: incident.scenarioId,
+        service: (args['service'] as string | undefined) ?? incident.serviceId,
+      });
+      result = `queried ${res.logs.length} log lines`;
+    } else if (tool === 'get_trace') {
+      const res = await this.deps.traces.queryTraces({
+        scenarioId: incident.scenarioId,
+        service: (args['service'] as string | undefined) ?? incident.serviceId,
+      });
+      result = `fetched ${res.spans.length} trace spans`;
+    } else if (tool === 'list_changes') {
+      const res = await this.deps.changes.listChanges({ scenarioId: incident.scenarioId });
+      result = `listed ${res.changes.length} change events`;
+    } else if (tool === 'propose_attribution') {
+      result = incident.attribution
+        ? `confirmed attribution ${incident.attribution.objectKind}/${incident.attribution.objectName}`
+        : 'no attribution available to propose';
+    } else if (tool === 'propose_plan') {
+      if (!incident.plan) {
+        const plan = await this.proposePlan(incident.id, 'bounded-agent');
+        result = `proposed plan ${plan.id} with ${plan.actions.length} action(s)`;
+      } else {
+        result = `existing plan ${incident.plan.id} retained`;
+      }
+    } else if (tool === 'open_revert_pr') {
+      const rollback = incident.plan?.actions.find((a) => a.action === 'roll_back');
+      if (
+        rollback &&
+        (this.deps.remediation.adapterName === 'git-pr' ||
+          this.deps.remediation.adapterName === 'git-pr-saga')
+      ) {
+        const execRes = await this.deps.remediation.execute({
+          action: rollback,
+          dryRun: Boolean(args['dry_run']),
+        });
+        result = execRes.message;
+      } else {
+        result = 'revert PR skipped (requires git-pr adapter and rollback action)';
+      }
+    }
+    this.deps.selfTelemetry.emitOtelSpan(
+      `agent.tool.${tool}`,
+      { incidentId: incident.id, tool },
+      Date.now() - start
+    );
+    return result;
+  }
+
   // Bounded Agent Operations (R15 & R16)
-  async runAgentLoop(incidentId: string): Promise<{
+  async runAgentLoop(
+    incidentId: string,
+    role?: OperatorRole
+  ): Promise<{
     incident: Incident;
     trajectory: AgentTrajectoryStep[];
   }> {
+    this.assertPermission(role, 'agent:run');
     const incident = await this.getIncident(incidentId);
     const bundle = await this.deps.store.getTelemetryBundle(incident.scenarioId);
     const validIds = new Set<string>([
@@ -988,8 +1388,43 @@ export class IncidentService implements IncidentCommand {
     const startStep = priorSteps.length + 1;
     const recentSignatures: string[] = [];
     let tokensUsed = 0;
+    const loopStartMs = Date.now();
+    const oneHourAgoMs = loopStartMs - 3600_000;
+    const historyEvents = await this.deps.store.getHistory(incidentId);
+    let actionsLastHour = historyEvents.filter(
+      (h) => h.eventType === 'action_executed' && new Date(h.timestamp).getTime() >= oneHourAgoMs
+    ).length;
 
-    for (let i = 0; i < 6; i++) {
+    const priorCorrections = await this.deps.store.listCorrections(incident.serviceId);
+    const maxSteps = Math.max(1, this.deps.agentLimits.maxSteps);
+    const toolSequence = incident.attribution
+      ? ['propose_attribution', 'propose_plan']
+      : [
+          'query_metrics',
+          'query_logs',
+          'get_trace',
+          'list_changes',
+          'propose_attribution',
+          'propose_plan',
+        ];
+
+    for (let i = 0; i < maxSteps; i++) {
+      if (await this.deps.store.getGlobalKillSwitch()) {
+        incident.autonomyLevel = 'L0';
+        incident.updatedAt = this.deps.clock.nowIso();
+        await this.deps.store.saveIncident(incident);
+        await this.appendEvent({
+          entityId: incident.id,
+          incidentId: incident.id,
+          eventType: 'incident_escalated',
+          actor: 'kill-switch',
+          role: 'guardrail',
+          timestamp: this.deps.clock.nowIso(),
+          note: t('en', 'incident.service.killSwitchActivated'),
+        });
+        break;
+      }
+
       const reasoning = await this.deps.reasoning.analyze({
         incidentId: incident.id,
         serviceId: incident.serviceId,
@@ -998,12 +1433,17 @@ export class IncidentService implements IncidentCommand {
         logs: bundle?.logs ?? [],
         spans: bundle?.spans ?? [],
         changes: bundle?.changes ?? [],
-        priorCorrections: [],
+        priorCorrections,
       });
+      this.deps.selfTelemetry.emitOtelSpan(
+        'agent.reasoning.analyze',
+        { incidentId: incident.id, step: startStep + i, adapter: reasoning.adapterUsed },
+        reasoning.durationMs
+      );
       tokensUsed += reasoning.tokensUsed;
 
-      let tool = 'propose_attribution';
-      let args: Record<string, unknown> = { idempotency_key: `agent-${incident.id}-${startStep + i}` };
+      let tool = toolSequence[Math.min(i, toolSequence.length - 1)] ?? 'propose_attribution';
+      const args: Record<string, unknown> = { idempotency_key: `agent-${incident.id}-${startStep + i}` };
       if (reasoning.rawText) {
         try {
           const parsed = JSON.parse(reasoning.rawText) as {
@@ -1011,9 +1451,13 @@ export class IncidentService implements IncidentCommand {
             planSignature?: string;
             repeatCount?: number;
           };
-          if (parsed.tool) tool = parsed.tool;
+          if (parsed.tool && i === 0) tool = parsed.tool;
           if (parsed.planSignature) {
-            const count = Math.max(1, parsed.repeatCount ?? 1);
+            const repeatCount =
+              typeof parsed.repeatCount === 'number' && Number.isFinite(parsed.repeatCount)
+                ? parsed.repeatCount
+                : 1;
+            const count = Math.min(maxSteps, Math.max(1, Math.floor(repeatCount)));
             for (let c = 0; c < count; c++) {
               recentSignatures.push(parsed.planSignature);
             }
@@ -1036,8 +1480,8 @@ export class IncidentService implements IncidentCommand {
           steps: startStep + i - 1,
           toolCalls: i,
           tokens: tokensUsed,
-          elapsedMs: i * 50,
-          actionsLastHour: 0,
+          elapsedMs: Date.now() - loopStartMs,
+          actionsLastHour,
           recentPlanSignatures: recentSignatures,
         },
         limits: this.deps.agentLimits,
@@ -1047,10 +1491,18 @@ export class IncidentService implements IncidentCommand {
         reasoningSummary: `Evaluated ${reasoning.adapterUsed} output`,
       });
 
+      if (!stepRes.blocked) {
+        const dispatchSummary = await this.dispatchAgentTool(tool, args, incident);
+        stepRes.step.resultSummary = `${stepRes.step.resultSummary}: ${dispatchSummary}`;
+        if (this.deps.platformConfig.guardrails.writeTools.includes(tool)) {
+          actionsLastHour++;
+        }
+      }
+
       await this.deps.store.appendTrajectoryStep(stepRes.step);
 
       if (stepRes.shouldEscalate) {
-        incident.status = 'ESCALATED';
+        this.transitionStatus(incident, 'ESCALATED');
         incident.updatedAt = this.deps.clock.nowIso();
         await this.deps.store.saveIncident(incident);
         await this.appendEvent({
@@ -1065,7 +1517,10 @@ export class IncidentService implements IncidentCommand {
         break;
       }
 
-      if (!stepRes.blocked) {
+      if (!stepRes.blocked && (tool === 'propose_plan' || tool === 'open_revert_pr')) {
+        break;
+      }
+      if (!stepRes.blocked && i >= toolSequence.length - 1) {
         break;
       }
     }
@@ -1076,7 +1531,13 @@ export class IncidentService implements IncidentCommand {
     };
   }
 
-  async setAutonomyLevel(incidentId: string, level: AutonomyLevel, actor: string): Promise<Incident> {
+  async setAutonomyLevel(
+    incidentId: string,
+    level: AutonomyLevel,
+    actor: string,
+    role?: OperatorRole
+  ): Promise<Incident> {
+    const effectiveRole = this.assertPermission(role, 'agent:run');
     const incident = await this.getIncident(incidentId);
     const prev = incident.autonomyLevel;
     incident.autonomyLevel = level;
@@ -1085,18 +1546,231 @@ export class IncidentService implements IncidentCommand {
     await this.appendEvent({
       entityId: incident.id,
       incidentId: incident.id,
-      eventType: 'severity_changed',
+      eventType: 'autonomy_changed',
       actor,
-      role: this.deps.platformConfig.defaultRole,
+      role: effectiveRole,
       timestamp: this.deps.clock.nowIso(),
-      note: `Autonomy level changed ${prev} -> ${level}`,
+      note: t('en', 'incident.service.autonomyChanged', { prev, next: level }),
       beforeValue: prev,
       afterValue: level,
     });
     return incident;
   }
 
-  async triggerKillSwitch(active: boolean, actor: string): Promise<{ killSwitchActive: boolean }> {
+  public computeCounterWindowSli(params: {
+    serviceId?: string;
+    totalPoints: CounterPoint[];
+    failedPoints: CounterPoint[];
+    canaryPoints?: CounterPoint[];
+    ratelimitPoints?: CounterPoint[];
+    retryPoints?: CounterPoint[];
+    windowMinutes?: number;
+  }) {
+    const svcId =
+      params.serviceId ??
+      this.deps.sloConfig.defaultServiceId ??
+      this.deps.platformConfig.defaultServiceId;
+    const service =
+      this.deps.sloConfig.services.find((s) => s.id === svcId) ?? this.deps.sloConfig.services[0];
+    return computeSliFromCounterWindow({
+      ...params,
+      service,
+      config: this.deps.sloConfig,
+    });
+  }
+
+  async editPlan(
+    incidentId: string,
+    planId: string,
+    payload: {
+      actions: Array<{
+        id: string;
+        action?: string;
+        target?: string;
+        parameters?: Record<string, string>;
+        requiresApproval?: boolean;
+      }>;
+      actor: string;
+      role?: OperatorRole;
+      reason?: string;
+    }
+  ): Promise<Incident> {
+    const effectiveRole = this.assertPermission(payload.role, 'incident:propose');
+    const incident = await this.getIncident(incidentId);
+    if (!incident.plan || incident.plan.id !== planId) {
+      throw new AppError(404, 'NOT_FOUND', `Plan ${planId} not found`, 'Unknown plan_id', 'error.notFound', { entity: planId });
+    }
+    const nowIso = this.deps.clock.nowIso();
+    for (const edit of payload.actions) {
+      const existing = incident.plan.actions.find((a) => a.id === edit.id);
+      if (!existing) continue;
+      if (edit.action) existing.action = edit.action;
+      if (edit.target) existing.target = edit.target;
+      if (edit.parameters) existing.parameters = { ...existing.parameters, ...edit.parameters };
+      if (typeof edit.requiresApproval === 'boolean') existing.requiresApproval = edit.requiresApproval;
+    }
+    incident.updatedAt = nowIso;
+    await this.deps.store.saveIncident(incident);
+    await this.deps.store.saveCorrection({
+      id: `CORR-PLAN-${Date.now()}`,
+      incidentId: incident.id,
+      serviceId: incident.serviceId,
+      originalCause: incident.attribution
+        ? `${incident.attribution.objectKind}/${incident.attribution.objectName}.${incident.attribution.field}`
+        : incident.serviceId,
+      correctedObjectKind: incident.attribution?.objectKind ?? 'Plan',
+      correctedObjectName: planId,
+      correctedField: 'actions',
+      reason: payload.reason ?? t('en', 'incident.service.planEdited', { planId }),
+      actor: payload.actor,
+      createdAt: nowIso,
+    });
+    await this.appendEvent({
+      entityId: planId,
+      incidentId: incident.id,
+      eventType: 'plan_edited',
+      actor: payload.actor,
+      role: effectiveRole,
+      timestamp: nowIso,
+      note: payload.reason ?? t('en', 'incident.service.planEdited', { planId }),
+    });
+    return incident;
+  }
+
+  async takeoverAgent(
+    incidentId: string,
+    actor: string,
+    role?: OperatorRole,
+    reason?: string
+  ): Promise<Incident> {
+    const effectiveRole = this.assertPermission(role, 'agent:run');
+    const incident = await this.getIncident(incidentId);
+    const prev = incident.autonomyLevel;
+    incident.autonomyLevel = 'L0';
+    incident.updatedAt = this.deps.clock.nowIso();
+    await this.deps.store.saveIncident(incident);
+    await this.appendEvent({
+      entityId: incident.id,
+      incidentId: incident.id,
+      eventType: 'agent_takeover',
+      actor,
+      role: effectiveRole,
+      timestamp: incident.updatedAt,
+      note: reason ?? t('en', 'incident.service.agentTakeover', { actor }),
+      beforeValue: prev,
+      afterValue: 'L0',
+    });
+    return incident;
+  }
+
+  async answerClarification(
+    incidentId: string,
+    payload: {
+      answer: string;
+      object_kind?: string;
+      object_name?: string;
+      field?: string;
+      actor: string;
+      role?: OperatorRole;
+    }
+  ): Promise<Incident> {
+    const effectiveRole = this.assertPermission(payload.role, 'incident:propose');
+    if (!payload.answer || !payload.actor) {
+      throw new AppError(400, 'INVALID_INPUT', 'Answer and actor are required', 'Provide answer and actor', 'error.invalidInput', { detail: 'clarification' });
+    }
+    const incident = await this.getIncident(incidentId);
+    const nowIso = this.deps.clock.nowIso();
+    incident.clarificationAnswer = payload.answer;
+    if (incident.status === 'NEEDS_REVIEW') {
+      this.transitionStatus(incident, 'ATTRIBUTING');
+    }
+    if (payload.object_kind && payload.object_name && payload.field) {
+      incident.attribution = {
+        objectKind: payload.object_kind,
+        objectName: payload.object_name,
+        field: payload.field,
+        previousValue: incident.attribution?.previousValue ?? 'unknown',
+        currentValue: incident.attribution?.currentValue ?? payload.answer,
+        changeEventId: incident.attribution?.changeEventId ?? 'CLARIFICATION',
+        commitSha: incident.attribution?.commitSha ?? 'CLARIFICATION',
+        actor: payload.actor,
+        mechanism: 'operator_clarification',
+        failureMode: incident.attribution?.failureMode ?? t('en', 'attribution.manualConfirmation'),
+        ruledOut: incident.attribution?.ruledOut ?? [],
+        evidenceLinks: incident.attribution?.evidenceLinks ?? [],
+        missingEvidenceGaps: [],
+        operatorCorrected: true,
+        correctionNote: payload.answer,
+      };
+      this.transitionStatus(incident, 'ATTRIBUTED');
+    }
+    incident.updatedAt = nowIso;
+    await this.deps.store.saveIncident(incident);
+    await this.appendEvent({
+      entityId: incident.id,
+      incidentId: incident.id,
+      eventType: 'clarification_answered',
+      actor: payload.actor,
+      role: effectiveRole,
+      timestamp: nowIso,
+      note: payload.answer,
+    });
+    return incident;
+  }
+
+  async selfRollback(
+    incidentId: string,
+    actor: string,
+    role?: OperatorRole
+  ): Promise<{ incident: Incident; resultMessage: string }> {
+    const effectiveRole = this.assertPermission(role, 'incident:execute');
+    const incident = await this.getIncident(incidentId);
+    const nowIso = this.deps.clock.nowIso();
+    const rollbackAction: RemediationAction = {
+      id: `ACT-SELF-RB-${Date.now()}`,
+      action: 'roll_back',
+      ladderLevel: 5,
+      target: incident.attribution
+        ? `${incident.attribution.objectKind}/${incident.attribution.objectName}`
+        : `Service/${incident.serviceId}`,
+      parameters: {
+        field: incident.attribution?.field ?? 'platform.config',
+        currentValue: incident.attribution?.currentValue ?? 'active',
+        revertTo: incident.attribution?.previousValue ?? 'stable',
+        via: this.deps.remediation.adapterName === 'git-pr' ? 'git_pr' : 'simulated',
+      },
+      idempotencyClass: 'non_idempotent',
+      reversibility: 'reversible',
+      blastRadiusScope: 'service',
+      idempotencyKey: `self-rollback-${incident.id}-${Date.now()}`,
+      requiresApproval: false,
+      status: 'approved',
+    };
+    const res = await this.deps.remediation.execute({
+      action: rollbackAction,
+      dryRun: false,
+      selfHealEnabled: false,
+    });
+    await this.appendEvent({
+      entityId: rollbackAction.id,
+      incidentId: incident.id,
+      eventType: 'self_rollback',
+      actor,
+      role: effectiveRole,
+      timestamp: nowIso,
+      note: res.message,
+      beforeValue: res.beforeValue,
+      afterValue: res.afterValue,
+    });
+    return { incident, resultMessage: res.message };
+  }
+
+  async triggerKillSwitch(
+    active: boolean,
+    actor: string,
+    role?: OperatorRole
+  ): Promise<{ killSwitchActive: boolean }> {
+    const effectiveRole = this.assertPermission(role, 'agent:kill_switch');
     await this.deps.store.setGlobalKillSwitch(active);
     if (active) {
       const incidents = await this.deps.store.listIncidents();
@@ -1109,12 +1783,82 @@ export class IncidentService implements IncidentCommand {
           incidentId: inc.id,
           eventType: 'incident_escalated',
           actor,
-          role: this.deps.platformConfig.defaultRole,
+          role: effectiveRole,
           timestamp: this.deps.clock.nowIso(),
-          note: 'Global Kill Switch activated: dropped to L0 Observe',
+          note: t('en', 'incident.service.killSwitchActivated'),
         });
       }
     }
     return { killSwitchActive: active };
+  }
+
+  async generatePir(
+    incidentId: string,
+    actor: string,
+    role?: OperatorRole,
+    locale: 'en' | 'bn' = 'en'
+  ): Promise<PostIncidentReview> {
+    const effectiveRole = this.assertPermission(role, 'incident:read');
+    const incident = await this.getIncident(incidentId);
+    const history = await this.deps.store.getHistory(incidentId);
+    const nowIso = this.deps.clock.nowIso();
+
+    const rootCause = incident.attribution
+      ? `${incident.attribution.objectKind}/${incident.attribution.objectName}.${incident.attribution.field} (${incident.attribution.previousValue} -> ${incident.attribution.currentValue})`
+      : incident.clarificationPrompt ?? t(locale, 'incident.service.anomalyReview');
+
+    const actionItems: string[] = [];
+    if (incident.attribution && incident.attribution.changeEventId !== 'NONE') {
+      actionItems.push(
+        t(locale, 'pir.action.policyCheck', {
+          kind: incident.attribution.objectKind,
+          field: incident.attribution.field,
+        })
+      );
+    }
+    if (!incident.verification?.symptomResolved) {
+      actionItems.push(t(locale, 'pir.action.verifyHold'));
+    }
+    if (incident.sliReport.retryAmplificationFactor > (this.deps.sloConfig.severityThresholds?.retryAmplificationCircuitBreak ?? 1.05)) {
+      actionItems.push(t(locale, 'pir.action.retryBudget'));
+    }
+    if (actionItems.length === 0) {
+      actionItems.push(t(locale, 'pir.action.maintainSlo'));
+    }
+
+    const pir: PostIncidentReview = {
+      id: `PIR-${incident.id}`,
+      incidentId: incident.id,
+      serviceId: incident.serviceId,
+      severity: incident.severity,
+      summary: incident.summary,
+      rootCause,
+      impactSummary: t(locale, 'pir.impactSummary', {
+        sli: (incident.sliReport.userVisibleSli * 100).toFixed(2),
+        burn: incident.sliReport.singleWindowBurnRate5m,
+      }),
+      timeline: history.map((h) => ({
+        timestamp: h.timestamp,
+        eventType: h.eventType,
+        actor: h.actor,
+        note: h.note,
+      })),
+      actionItems,
+      errorBudgetConsumedPercent: incident.sliReport.errorBudgetConsumedPercent,
+      generatedAt: nowIso,
+      generatedBy: actor,
+    };
+
+    await this.appendEvent({
+      entityId: pir.id,
+      incidentId: incident.id,
+      eventType: 'pir_generated',
+      actor,
+      role: effectiveRole,
+      timestamp: nowIso,
+      note: t('en', 'incident.service.pirGenerated', { pirId: pir.id, actor }),
+    });
+
+    return pir;
   }
 }

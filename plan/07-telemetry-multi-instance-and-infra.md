@@ -62,3 +62,9 @@ Orchestrated via `docker-compose.yml`:
 - `config/slo.config.json`: Timezone (`Asia/Dhaka`, `utcOffsetMinutes: 360`), window days (`30`), burn-rate tiers, exclusions, emergency patterns, services, objectives, latency thresholds.
 - `config/platform.config.json`: Roles & permissions, autonomy levels, severity levels, recovery ladder defaults, guardrail injection patterns, allowlisted tools, and budget limits.
 - `.env.example`: Placeholder values only (`REASONING_ADAPTER`, `LLM_ENABLED`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `DATABASE_PATH`); zero committed secrets.
+
+
+## Verified Implementation Sync
+- `SelfTelemetryService` exports OTLP `/v1/logs` alongside `/v1/traces` and `/v1/metrics`, computes platform self-SLO + dead-man's switch + no-data alerts, and localizes alerts per request locale.
+- `LiveOtelTelemetryAdapter` queries Prometheus, Loki (`/loki/api/v1/query_range`), and Tempo (`/api/search`, `/api/traces/:id`) with circuit-breaker fallback.
+- `docker-compose.yml` includes `prometheus`, `loki`, `tempo`, and full `core-worker` env; `otel/otel-collector-contrib.yaml` normalizes HTTP semconv attributes and exports to all 3 local backends.

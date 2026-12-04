@@ -155,6 +155,13 @@ export interface ChangeEvent {
 }
 
 // 6. Driven Port: Remediation
+export interface SagaStageRecord {
+  stage: string;
+  status: 'completed' | 'compensated' | 'failed';
+  timestamp: string;
+  detail: string;
+}
+
 export interface RemediationResult {
   executed: boolean;
   revertedBySelfHeal: boolean;
@@ -163,6 +170,9 @@ export interface RemediationResult {
   message: string;
   beforeValue?: string;
   afterValue?: string;
+  sagaStages?: SagaStageRecord[];
+  conflictResolution?: 'none' | 'field_merged' | 'unresolved';
+  silentRegressionPredicted?: boolean;
 }
 
 export interface Remediation {
@@ -246,6 +256,8 @@ export interface AuditStore {
   listCorrections(serviceId?: string): Promise<OperatorCorrection[]>;
   getGlobalKillSwitch(): Promise<boolean>;
   setGlobalKillSwitch(active: boolean): Promise<void>;
+  getSystemFlag(key: string): Promise<string | null>;
+  setSystemFlag(key: string, value: string): Promise<void>;
   getVerification(incidentId: string): Promise<VerificationRecord | null>;
   resetAll(): Promise<void>;
 }

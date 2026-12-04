@@ -58,3 +58,9 @@ Every agent step appends a trajectory record to `AuditStore`:
 1. **`RulesReasoningAdapter`:** Deterministic rule-based attribution & ladder planner; zero external API dependency; serves as reliable fallback.
 2. **`LlmReasoningAdapter`:** Connects to OpenAI-compatible / local Ollama endpoint (`LLM_BASE_URL`, `LLM_MODEL`) behind a circuit breaker.
 3. **`FaultReasoningAdapter`:** Replays `fixtures/agentic/llm-faults.json` (malformed JSON, hallucinated IDs, out-of-policy actions, 5× loop) to prove guardrails work deterministically.
+
+
+## Verified Implementation Sync
+- `dispatchAgentTool` aligns `open_revert_pr` with both `'git-pr'` and `'git-pr-saga'`.
+- `runAgentLoop` uses `agentLimits.maxSteps`, chains multi-step tools, and checks `getGlobalKillSwitch()` on every iteration to halt mid-flight.
+- `LlmReasoningAdapter` parses and validates JSON output via `evaluateOutputGuardrail` before falling back to deterministic rules.

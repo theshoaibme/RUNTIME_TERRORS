@@ -12,7 +12,13 @@ import { LiveOtelTelemetryAdapter } from '../adapters/telemetry/live-otel-adapte
 import { IncidentService } from '../application/incident-service';
 import { SelfTelemetryService } from '../application/self-telemetry';
 import { WorkerService } from '../application/worker-service';
-import type { Reasoning, Remediation } from '../domain/ports';
+import type {
+  LogQuery,
+  MetricsQuery,
+  Reasoning,
+  Remediation,
+  TraceQuery,
+} from '../domain/ports';
 import type { AppConfig } from './config/env';
 import type { PlatformPolicyConfig, SloSystemConfig } from '../domain/types/services';
 
@@ -34,13 +40,16 @@ export function createContainer(
 ): AppContainer {
   const store = new SqliteAuditStore(env.databasePath);
   const clock = new SystemClock();
-  const selfTelemetry = new SelfTelemetryService();
+  const selfTelemetry = new SelfTelemetryService(env.otelExporterOtlpEndpoint, env.instanceId);
   const notification = new ConsoleWebhookNotificationAdapter();
 
   const fixtureTelemetry = new FixtureTelemetryAdapter(store, env.fixturesDir);
   const liveOtelTelemetry = new LiveOtelTelemetryAdapter(
     env.otelPrometheusEndpoint,
-    fixtureTelemetry
+    fixtureTelemetry,
+    2000,
+    env.otelLokiEndpoint,
+    env.otelTempoEndpoint
   );
   const changeEvents = new MultiSourceChangeEventAdapter(store, env.fixturesDir);
 
@@ -81,14 +90,32 @@ export function createContainer(
     },
   };
 
-  const telemetry =
+  const getTelemetry = () =>
     activeAdapters.metrics === 'live-otel' ? liveOtelTelemetry : fixtureTelemetry;
+
+  const dynamicTelemetry: MetricsQuery & LogQuery & TraceQuery = {
+    get adapterName() {
+      return activeAdapters.metrics;
+    },
+    queryMetrics(params) {
+      return getTelemetry().queryMetrics(params);
+    },
+    queryRequests(params) {
+      return getTelemetry().queryRequests(params);
+    },
+    queryLogs(params) {
+      return getTelemetry().queryLogs(params);
+    },
+    queryTraces(params) {
+      return getTelemetry().queryTraces(params);
+    },
+  };
 
   const incidentService = new IncidentService({
     store,
-    metrics: telemetry,
-    logs: telemetry,
-    traces: telemetry,
+    metrics: dynamicTelemetry,
+    logs: dynamicTelemetry,
+    traces: dynamicTelemetry,
     changes: changeEvents,
     remediation: dynamicRemediation,
     reasoning: dynamicReasoning,
@@ -99,6 +126,7 @@ export function createContainer(
     platformConfig,
     agentLimits: env.agentLimits,
     defaultAutonomy: env.defaultAutonomy,
+    remediationExecutionMode: env.remediationExecutionMode,
   });
 
   const workerService = new WorkerService(
