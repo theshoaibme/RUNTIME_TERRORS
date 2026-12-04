@@ -1467,9 +1467,13 @@ export class IncidentService implements IncidentCommand {
             planSignature?: string;
             repeatCount?: number;
           };
-          if (parsed.tool) tool = parsed.tool;
+          if (parsed.tool && i === 0) tool = parsed.tool;
           if (parsed.planSignature) {
-            const count = Math.max(1, parsed.repeatCount ?? 1);
+            const repeatCount =
+              typeof parsed.repeatCount === 'number' && Number.isFinite(parsed.repeatCount)
+                ? parsed.repeatCount
+                : 1;
+            const count = Math.min(maxSteps, Math.max(1, Math.floor(repeatCount)));
             for (let c = 0; c < count; c++) {
               recentSignatures.push(parsed.planSignature);
             }
