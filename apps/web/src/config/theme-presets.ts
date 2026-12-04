@@ -121,10 +121,16 @@ export function applyThemeColor(colorId: string): ThemeColorOption {
       document.documentElement.style.removeProperty("--primary")
       document.documentElement.style.removeProperty("--primary-foreground")
       document.documentElement.style.removeProperty("--sidebar-primary")
+      document.documentElement.style.removeProperty("--sidebar-primary-foreground")
+      document.documentElement.style.removeProperty("--ring")
+      document.documentElement.style.removeProperty("--sidebar-ring")
     } else {
       document.documentElement.style.setProperty("--primary", option.primary)
       document.documentElement.style.setProperty("--primary-foreground", option.primaryForeground)
       document.documentElement.style.setProperty("--sidebar-primary", option.primary)
+      document.documentElement.style.setProperty("--sidebar-primary-foreground", option.primaryForeground)
+      document.documentElement.style.setProperty("--ring", option.primary)
+      document.documentElement.style.setProperty("--sidebar-ring", option.primary)
     }
     window.localStorage.setItem(COLOR_STORAGE_KEY, option.id)
   }
