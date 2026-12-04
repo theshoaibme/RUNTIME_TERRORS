@@ -549,6 +549,21 @@ export class IncidentService implements IncidentCommand {
       recordedAt: nowIso,
     });
 
+    const hasSelfHealConflict =
+      changes.some((ch) => ch.self_heal_enabled) ||
+      Boolean(
+        incident.plan?.actions.some((a) =>
+          (a.refusalReason?.key?.toLowerCase() ?? '').includes('selfheal')
+        )
+      );
+    if (hasSelfHealConflict) {
+      this.deps.selfTelemetry.recordSelfHealRevert(
+        incident.attribution?.objectName ?? incident.serviceId
+      );
+    } else {
+      this.deps.selfTelemetry.clearSelfHealAlert();
+    }
+
     await this.deps.notification.notify({
       incidentId: incident.id,
       severity: incident.severity,

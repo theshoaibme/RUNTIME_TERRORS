@@ -254,7 +254,8 @@ function translateI18nOrFallback(
   fallback: string
 ): string {
   const translated = i18nT(locale, key, params)
-  return translated !== key ? translated : fallback
+  if (translated === key) return fallback
+  return translated.replace(/\{[a-zA-Z0-9_]+\}/g, "—")
 }
 
 function localizeRole(role: string): { bn: string; en: string } {
@@ -473,12 +474,17 @@ function localizeNotification(n: BackendNotification): NotificationItem {
     "notif.killSwitch": { bn: "জরুরি কিল সুইচ চালু হয়েছে", en: "Global Kill Switch Activated" },
   }
 
+  const mergedParams: Record<string, string | number> = {
+    scenarioId: n.incidentId.replace(/^INC-/, "") || n.incidentId,
+    ...(n.params ?? {}),
+  }
+
   const mappedTitle = titleMap[n.title]
     ? titleMap[n.title]
     : n.title.includes(".")
       ? {
-          bn: translateI18nOrFallback("bn", n.title, n.params, n.title),
-          en: translateI18nOrFallback("en", n.title, n.params, n.title),
+          bn: translateI18nOrFallback("bn", n.title, mergedParams, n.title),
+          en: translateI18nOrFallback("en", n.title, mergedParams, n.title),
         }
       : {
           bn: `নতুন ঘটনা: ${n.incidentId}`,
@@ -487,8 +493,8 @@ function localizeNotification(n: BackendNotification): NotificationItem {
 
   const mappedMessage = n.message.includes(".")
     ? {
-        bn: translateI18nOrFallback("bn", n.message, n.params, n.message),
-        en: translateI18nOrFallback("en", n.message, n.params, n.message),
+        bn: translateI18nOrFallback("bn", n.message, mergedParams, n.message),
+        en: translateI18nOrFallback("en", n.message, mergedParams, n.message),
       }
     : {
         bn: `${n.incidentId} • ${mappedTitle.bn}`,
