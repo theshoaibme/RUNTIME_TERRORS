@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
@@ -55,17 +54,16 @@ import {
 } from "@/components/ui/table"
 import { ExclusionsBreakdown } from "@/components/ops/ExclusionsBreakdown"
 import {
-  StatProgressCard,
-  StatSegmentedCard,
-  StatSparklineCard,
-  StatSplitCard,
-} from "@/components/ops/StatCards"
+  SparklineCapsuleBarsCard,
+  SparklineSmoothAreaCard,
+  SparklineThresholdCard,
+} from "@/components/ops/SparklineStats"
 import { TourTarget } from "@/components/ui/tour"
 
 export function SliBudgetPage() {
   const { t } = useLanguage()
   const { activeScenario, computedSli, exclusions, updateExclusions, services, role, degradedMode, liveSamples, backendConnected } = useOps()
-  const canConfigureSlo = role === "super_admin" || role === "platform"
+  const canConfigureSlo = role === "platform"
   const [exportOpen, setExportOpen] = useState(false)
   const [exportFormat, setExportFormat] = useState<"openslo" | "prometheus">("openslo")
   const [exportYaml, setExportYaml] = useState("")
@@ -131,12 +129,37 @@ export function SliBudgetPage() {
   const validCount = Math.max(0, rb.totalRawRequests - rb.canaryRequests - rb.rateLimitedRequests - rb.duplicateRetryRequests)
   const burnSeries =
     liveSamples.length >= 2
-      ? liveSamples.map((s) => ({ val: s.burnRate }))
+      ? liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: s.burnRate }))
       : [
-          { val: Number(Math.max(0.1, computedSli.burnRate * 0.5).toFixed(1)) },
-          { val: Number(Math.max(0.1, computedSli.burnRate * 0.85).toFixed(1)) },
-          { val: computedSli.burnRate },
+          { label: "T-4", val: Number(Math.max(0.1, computedSli.burnRate * 0.35).toFixed(1)) },
+          { label: "T-3", val: Number(Math.max(0.1, computedSli.burnRate * 0.55).toFixed(1)) },
+          { label: "T-2", val: Number(Math.max(0.1, computedSli.burnRate * 0.85).toFixed(1)) },
+          { label: "T-1", val: computedSli.burnRate },
         ]
+  const sliSeries =
+    liveSamples.length >= 2
+      ? liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: Number((100 - s.sli).toFixed(2)) }))
+      : [
+          { label: "T-4", val: Number((computedSli.userVisibleErrorRatePct * 0.4).toFixed(2)) },
+          { label: "T-3", val: Number((computedSli.userVisibleErrorRatePct * 0.7).toFixed(2)) },
+          { label: "T-2", val: Number((computedSli.userVisibleErrorRatePct * 0.9).toFixed(2)) },
+          { label: "T-1", val: computedSli.userVisibleErrorRatePct },
+        ]
+  const budgetSeries =
+    liveSamples.length >= 2
+      ? liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: s.budget }))
+      : [
+          { label: "T-4", val: 100 },
+          { label: "T-3", val: Number(Math.min(100, activeScenario.budgetRemainingPct + 6).toFixed(1)) },
+          { label: "T-2", val: Number(Math.min(100, activeScenario.budgetRemainingPct + 2).toFixed(1)) },
+          { label: "T-1", val: activeScenario.budgetRemainingPct },
+        ]
+  const trafficBars = [
+    { label: t(UI_TEXT.statValidLabel), val: validCount },
+    { label: t(UI_TEXT.statCanaryLabel), val: rb.canaryRequests },
+    { label: t(UI_TEXT.statRateLimitLabel), val: rb.rateLimitedRequests },
+    { label: t(UI_TEXT.statRetryLabel), val: rb.duplicateRetryRequests },
+  ]
 
   const chartData = [
     {
@@ -237,57 +260,49 @@ export function SliBudgetPage() {
         </Alert>
       )}
 
-      {/* ReUI SLI & Budget Stats Row */}
+      {/* ReUI Sparkline Stats Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatSplitCard
+        <SparklineSmoothAreaCard
+          id="sli-err"
           label={t(UI_TEXT.userVisibleErrorRate)}
           value={`${computedSli.userVisibleErrorRatePct}%`}
+          color={computedSli.userVisibleErrorRatePct > 1 ? "oklch(0.62 0.22 25)" : "oklch(0.646 0.222 142.495)"}
+          data={sliSeries}
           badge={{
             label: `${computedSli.sliSuccessPct}%`,
-            variant: computedSli.userVisibleErrorRatePct > 1 ? "destructive" : "secondary",
-            className: computedSli.userVisibleErrorRatePct <= 1 ? STAT_TONE.healthy : undefined,
-          }}
-          items={[
-            { label: t(UI_TEXT.dashboardErrorRate), value: `${computedSli.rawErrorRatePct}%` },
-            { label: t(UI_TEXT.kpiEdgeSli), value: `${computedSli.sliSuccessPct}%` },
-            { label: t(UI_TEXT.statRetryLabel), value: `${activeScenario.retryAmplification}×` },
-            { label: t(UI_TEXT.statTargetLabel), value: `${exclusions.sloObjective}%` },
-          ]}
-        />
-        <StatProgressCard
-          label={t(UI_TEXT.kpiBudgetLeft)}
-          value={`${activeScenario.budgetRemainingPct}%`}
-          percent={activeScenario.budgetRemainingPct}
-          captionLeft={`${t(UI_TEXT.statConsumedLabel)}: ${activeScenario.budgetConsumedPct}%`}
-          captionRight={`${t(UI_TEXT.statTargetLabel)}: ${exclusions.sloObjective}%`}
-          badge={{
-            label: `-${activeScenario.budgetConsumedPct}%`,
-            variant: "secondary",
-            className: activeScenario.budgetRemainingPct >= 50 ? STAT_TONE.healthy : STAT_TONE.warning,
+            tone: computedSli.userVisibleErrorRatePct > 1 ? "critical" : "healthy",
           }}
         />
-        <StatSparklineCard
+        <SparklineThresholdCard
           id="sli-burn"
           label={t(UI_TEXT.kpiBurnRate)}
           value={`${computedSli.burnRate}×`}
-          color={computedSli.isBurningAboveTarget ? "oklch(0.577 0.245 27.325)" : "oklch(0.646 0.222 142.495)"}
+          threshold={14.4}
+          color={computedSli.isBurningAboveTarget ? "oklch(0.62 0.22 25)" : "oklch(0.646 0.222 142.495)"}
           data={burnSeries}
           badge={{
             label: `${(computedSli.burnRate * 1.1).toFixed(1)}×`,
-            variant: computedSli.isBurningAboveTarget ? "destructive" : "secondary",
-            className: !computedSli.isBurningAboveTarget ? STAT_TONE.healthy : undefined,
+            tone: computedSli.isBurningAboveTarget ? "critical" : "healthy",
           }}
         />
-        <StatSegmentedCard
+        <SparklineSmoothAreaCard
+          id="sli-budget"
+          label={t(UI_TEXT.kpiBudgetLeft)}
+          value={`${activeScenario.budgetRemainingPct}%`}
+          color={activeScenario.budgetRemainingPct >= 50 ? "oklch(0.62 0.19 255)" : "oklch(0.75 0.16 70)"}
+          data={budgetSeries}
+          badge={{
+            label: `-${activeScenario.budgetConsumedPct}%`,
+            tone: activeScenario.budgetRemainingPct >= 50 ? "healthy" : "warning",
+          }}
+        />
+        <SparklineCapsuleBarsCard
           label={t(UI_TEXT.statValidLabel)}
           value={rb.totalRawRequests.toLocaleString()}
-          badge={{ label: `${rb.userVisibleFailedRequests}`, variant: "outline" }}
-          segments={[
-            { label: t(UI_TEXT.statValidLabel), count: validCount, colorClass: "bg-emerald-500" },
-            { label: t(UI_TEXT.statCanaryLabel), count: rb.canaryRequests, colorClass: "bg-blue-500" },
-            { label: t(UI_TEXT.statRateLimitLabel), count: rb.rateLimitedRequests, colorClass: "bg-amber-500" },
-            { label: t(UI_TEXT.statRetryLabel), count: rb.duplicateRetryRequests, colorClass: "bg-purple-500" },
-          ]}
+          footnote={`${t(UI_TEXT.statRetryLabel)}: ${activeScenario.retryAmplification}×`}
+          color="oklch(0.646 0.222 142.495)"
+          data={trafficBars}
+          badge={{ label: String(rb.userVisibleFailedRequests), tone: "neutral" }}
         />
       </div>
 
@@ -363,15 +378,17 @@ export function SliBudgetPage() {
         {/* Multi-Window & Error Rate Charts */}
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle className="text-base">
-                {computedSli.rawErrorRatePct}% → {computedSli.userVisibleErrorRatePct}%
-              </CardTitle>
-              <Badge variant={computedSli.isBurningAboveTarget ? "destructive" : "secondary"}>
-                {computedSli.burnRate}×
-              </Badge>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="text-base">{t(UI_TEXT.burnRateLabel)}</CardTitle>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="tabular-nums">
+                  {computedSli.rawErrorRatePct}% → {computedSli.userVisibleErrorRatePct}%
+                </Badge>
+                <Badge variant={computedSli.isBurningAboveTarget ? "destructive" : "secondary"}>
+                  {computedSli.burnRate}×
+                </Badge>
+              </div>
             </div>
-            <CardDescription>{t(UI_TEXT.burnRateLabel)}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <ChartContainer config={errChartConfig} className="h-52 w-full">
@@ -422,30 +439,30 @@ export function SliBudgetPage() {
       <div className="grid gap-4 sm:grid-cols-2">
         <Card size="sm">
           <CardHeader>
-            <CardDescription>{t(UI_TEXT.sloLatencyLabel)}</CardDescription>
-            <CardTitle className="flex items-center gap-2 text-xl tabular-nums">
-              {counterSli?.latencyP99Ms !== undefined
-                ? `${Math.round(counterSli.latencyP99Ms)}ms`
-                : computedSli.userVisibleErrorRatePct > 1
-                  ? "420ms"
-                  : "185ms"}
-              <Badge
-                variant={(counterSli?.latencyFiring ?? computedSli.userVisibleErrorRatePct > 1) ? "destructive" : "secondary"}
-                className={(counterSli?.latencyFiring ?? computedSli.userVisibleErrorRatePct > 1) ? undefined : STAT_TONE.healthy}
-              >
-                {(counterSli?.latencyFiring ?? computedSli.userVisibleErrorRatePct > 1) ? t(UI_TEXT.statusActive) : t(UI_TEXT.statusClear)}
-              </Badge>
-            </CardTitle>
+            <CardTitle className="text-base">{t(UI_TEXT.sloLatencyLabel)}</CardTitle>
           </CardHeader>
+          <CardContent className="flex items-center gap-2 text-xl font-semibold tabular-nums">
+            {counterSli?.latencyP99Ms !== undefined
+              ? `${Math.round(counterSli.latencyP99Ms)}ms`
+              : computedSli.userVisibleErrorRatePct > 1
+                ? "420ms"
+                : "185ms"}
+            <Badge
+              variant={(counterSli?.latencyFiring ?? computedSli.userVisibleErrorRatePct > 1) ? "destructive" : "secondary"}
+              className={(counterSli?.latencyFiring ?? computedSli.userVisibleErrorRatePct > 1) ? undefined : STAT_TONE.healthy}
+            >
+              {(counterSli?.latencyFiring ?? computedSli.userVisibleErrorRatePct > 1) ? t(UI_TEXT.statusActive) : t(UI_TEXT.statusClear)}
+            </Badge>
+          </CardContent>
         </Card>
         <Card size="sm">
           <CardHeader>
-            <CardDescription>{t(UI_TEXT.sloMerchantLabel)}</CardDescription>
-            <CardTitle className="flex items-center gap-2 text-xl tabular-nums">
-              {counterSli?.merchantSliPct ?? computedSli.sliSuccessPct}%
-              <Badge variant="outline">{counterSli?.merchantId ?? activeScenario.service}</Badge>
-            </CardTitle>
+            <CardTitle className="text-base">{t(UI_TEXT.sloMerchantLabel)}</CardTitle>
           </CardHeader>
+          <CardContent className="flex items-center gap-2 text-xl font-semibold tabular-nums">
+            {counterSli?.merchantSliPct ?? computedSli.sliSuccessPct}%
+            <Badge variant="outline">{counterSli?.merchantId ?? activeScenario.service}</Badge>
+          </CardContent>
         </Card>
       </div>
 

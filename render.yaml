@@ -1,3 +1,9 @@
+databases:
+  - name: cha-bagan-db
+    databaseName: chabagan
+    user: chabagan
+    plan: free
+
 services:
   - type: web
     name: cha-bagan-core
@@ -9,14 +15,20 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: DATABASE_PATH
-        value: /tmp/cha-bagan.db
+      - key: CORE_INSTANCE_ID
+        value: render-core-api-1
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cha-bagan-db
+          property: connectionString
+      - key: LLM_VAULT_KEY
+        generateValue: true
       - key: SLO_CONFIG_PATH
         value: /app/config/slo.config.json
       - key: PLATFORM_CONFIG_PATH
         value: /app/config/platform.config.json
       - key: REMEDIATION_EXECUTION_MODE
-        value: sync
+        value: async
       - key: REMEDIATION_ADAPTER
         value: simulated
       - key: REASONING_ADAPTER
@@ -28,6 +40,33 @@ services:
       - key: AGENT_DEFAULT_AUTONOMY
         value: L2
 
+  - type: worker
+    name: cha-bagan-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile.core
+    dockerContext: .
+    dockerCommand: bun run --cwd apps/core worker
+    plan: free
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CORE_INSTANCE_ID
+        value: render-worker-1
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cha-bagan-db
+          property: connectionString
+      - key: SLO_CONFIG_PATH
+        value: /app/config/slo.config.json
+      - key: PLATFORM_CONFIG_PATH
+        value: /app/config/platform.config.json
+      - key: REMEDIATION_EXECUTION_MODE
+        value: async
+      - key: REMEDIATION_ADAPTER
+        value: simulated
+      - key: METRICS_ADAPTER
+        value: fixture
+
   - type: web
     name: cha-bagan-web
     runtime: static
@@ -35,13 +74,13 @@ services:
     staticPublishPath: apps/web/dist
     routes:
       - type: rewrite
+        source: /api/*
+        destination: https://cha-bagan-core.onrender.com/*
+      - type: rewrite
         source: /*
         destination: /index.html
     envVars:
       - key: VITE_USE_FIXTURES
         value: "false"
       - key: VITE_API_BASE_URL
-        fromService:
-          type: web
-          name: cha-bagan-core
-          property: host
+        value: /api

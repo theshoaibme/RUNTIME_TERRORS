@@ -45,13 +45,12 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace"
-import { STAT_TONE } from "@/lib/status-styles"
 import {
-  StatProgressCard,
-  StatSegmentedCard,
-  StatSplitCard,
-  StatTrendCard,
-} from "@/components/ops/StatCards"
+  SparklineCapsuleBarsCard,
+  SparklineDottedAreaCard,
+  SparklineLollipopCard,
+  SparklineSmoothAreaCard,
+} from "@/components/ops/SparklineStats"
 import { TourTarget } from "@/components/ui/tour"
 
 export function AttributionPage() {
@@ -175,46 +174,59 @@ export function AttributionPage() {
         )}
       </div>
 
-      {/* ReUI Attribution Stats Row */}
+      {/* ReUI Sparkline Attribution Stats Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatProgressCard
+        <SparklineSmoothAreaCard
+          id="attr-conf"
           label={t(UI_TEXT.statConfidenceLabel)}
           value={`${confidencePct}%`}
-          percent={confidencePct}
-          captionLeft={`${t(UI_TEXT.statEvidenceLabel)}: ${evidenceCount}/3`}
-          captionRight={attr.objectKind || "—"}
+          color={attr.hasCause ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 25)"}
+          data={[
+            { label: "Metric", val: attr.evidenceMetric ? 90 : 20 },
+            { label: "Log", val: attr.evidenceLog ? 95 : 25 },
+            { label: "Trace", val: attr.evidenceTrace ? confidencePct : 30 },
+          ]}
           badge={{
             label: attr.hasCause ? activeScenario.severity : t(UI_TEXT.abstainLabel),
-            variant: attr.hasCause ? "secondary" : "destructive",
-            className: attr.hasCause ? STAT_TONE.healthy : undefined,
+            tone: attr.hasCause ? "healthy" : "critical",
           }}
         />
-        <StatSplitCard
+        <SparklineCapsuleBarsCard
           label={t(UI_TEXT.statEvidenceLabel)}
           value={String(evidenceCount)}
-          badge={{ label: activeScenario.service, variant: "outline" }}
-          items={[
-            { label: t(UI_TEXT.statEvidenceLabel), value: String(evidenceCount) },
-            { label: t(UI_TEXT.statRuledOutLabel), value: String(attr.ruledOut.length) },
-            { label: t(UI_TEXT.statRoutesLabel), value: String(activeScenario.affectedRoutes.length) },
-            { label: t(UI_TEXT.statConsumedLabel), value: `${activeScenario.budgetConsumedPct}%` },
+          footnote={activeScenario.service}
+          color="oklch(0.62 0.19 255)"
+          data={[
+            { label: t(UI_TEXT.statEvidenceLabel), val: evidenceCount },
+            { label: t(UI_TEXT.statRuledOutLabel), val: attr.ruledOut.length },
+            { label: t(UI_TEXT.statRoutesLabel), val: activeScenario.affectedRoutes.length },
           ]}
+          badge={{ label: activeScenario.service, tone: "neutral" }}
         />
-        <StatTrendCard
+        <SparklineLollipopCard
           label={t(UI_TEXT.statChangeWindowLabel)}
           value={attr.commitSha ? attr.commitSha.slice(0, 8) : "—"}
-          footnote={`${attr.author || t(UI_TEXT.systemActorLabel)} · ${attr.committedAt || "—"}`}
-          badge={{ label: attr.objectName || "—", variant: "secondary" }}
+          calloutLeft={attr.author || t(UI_TEXT.systemActorLabel)}
+          calloutRight={attr.committedAt || "—"}
+          color="oklch(0.75 0.16 70)"
+          points={[1, evidenceCount, attr.ruledOut.length, activeScenario.affectedRoutes.length]}
+          badge={{ label: attr.objectName || "—", tone: "neutral" }}
         />
-        <StatSegmentedCard
+        <SparklineDottedAreaCard
+          id="attr-routes"
           label={t(UI_TEXT.statRoutesLabel)}
           value={String(activeScenario.affectedRoutes.length)}
-          badge={{ label: activeScenario.severity, variant: activeScenario.severity === "SEV-1" ? "destructive" : "secondary" }}
-          segments={[
-            { label: t(UI_TEXT.statEvidenceLabel), count: evidenceCount, colorClass: "bg-emerald-500" },
-            { label: t(UI_TEXT.statRuledOutLabel), count: attr.ruledOut.length, colorClass: "bg-blue-500" },
-            { label: t(UI_TEXT.statRoutesLabel), count: activeScenario.affectedRoutes.length, colorClass: "bg-amber-500" },
+          footnote={`${activeScenario.budgetConsumedPct}%`}
+          color={activeScenario.severity === "SEV-1" ? "oklch(0.62 0.22 25)" : "oklch(0.75 0.16 70)"}
+          data={[
+            { label: "T-3", val: 1 },
+            { label: "T-2", val: activeScenario.affectedRoutes.length },
+            { label: "T-1", val: activeScenario.affectedRoutes.length },
           ]}
+          badge={{
+            label: activeScenario.severity,
+            tone: activeScenario.severity === "SEV-1" ? "critical" : "warning",
+          }}
         />
       </div>
 

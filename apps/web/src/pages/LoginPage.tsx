@@ -15,7 +15,6 @@ import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -118,7 +117,6 @@ export function LoginPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-xl">{t(UI_TEXT.loginTitle)}</CardTitle>
-            <CardDescription>{t(UI_TEXT.loginSub)}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             {errorMsg && (

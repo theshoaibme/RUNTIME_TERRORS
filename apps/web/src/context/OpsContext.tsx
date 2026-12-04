@@ -158,9 +158,21 @@ function loadInitialState(): OpsState {
     if (raw) {
       const parsed = JSON.parse(raw) as OpsState
       if (parsed && Array.isArray(parsed.scenarios) && parsed.scenarios.length > 0) {
+        const existingUsers = (Array.isArray(parsed.users) ? parsed.users : []).filter(
+          (u) => (u.role as string) !== "super_admin" && u.id !== "usr-super-admin-01"
+        )
+        const missingSeeded = INITIAL_USERS.filter(
+          (seed) => !existingUsers.some((u) => u.id === seed.id || u.email === seed.email)
+        )
+        const mergedUsers = [...missingSeeded, ...existingUsers]
+        const candidateUserId = savedUserId ?? parsed.currentUserId ?? null
+        const validUserId = mergedUsers.some((u) => u.id === candidateUserId)
+          ? candidateUserId
+          : null
         return {
           ...parsed,
-          currentUserId: savedUserId,
+          users: mergedUsers,
+          currentUserId: validUserId,
           notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
         }
       }

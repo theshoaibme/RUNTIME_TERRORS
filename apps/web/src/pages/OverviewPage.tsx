@@ -8,12 +8,12 @@ import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   Select,
   SelectContent,
@@ -31,6 +31,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { KpiSparklineGrid } from "@/components/ops/KpiSparklineGrid"
+import { RadialServiceRingsCard } from "@/components/ops/RadialCharts"
 import { TourTarget } from "@/components/ui/tour"
 import { IncidentDataGrid } from "@/components/ops/IncidentDataGrid"
 import { ExclusionsBreakdown } from "@/components/ops/ExclusionsBreakdown"
@@ -68,9 +69,6 @@ export function OverviewPage() {
             <Badge variant="outline">{t(STATUS_LABELS[activeScenario.status])}</Badge>
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">{t(activeScenario.title)}</h1>
-          {t(activeScenario.plainSummary) !== t(activeScenario.title) && (
-            <p className="text-sm text-muted-foreground">{t(activeScenario.plainSummary)}</p>
-          )}
         </div>
 
         <TourTarget tourId="scenario-replay" className="flex flex-wrap items-center gap-2">
@@ -103,17 +101,15 @@ export function OverviewPage() {
         <KpiSparklineGrid />
       </TourTarget>
 
+      {/* ReUI Radial Service SLO Rings */}
+      <RadialServiceRingsCard services={services} />
+
       {/* Role 0: Super Admin — Full System Control + Gates + Exclusions + Incident Grid */}
       {role === "super_admin" && (
         <>
           <Card>
             <CardHeader>
               <CardTitle className="text-base">{t(UI_TEXT.superAdminPanelTitle)}</CardTitle>
-              <CardDescription>
-                {activeScenario.attribution.objectKind}/{activeScenario.attribution.objectName} •{" "}
-                {activeScenario.attribution.field}: {activeScenario.attribution.previousValue} →{" "}
-                {activeScenario.attribution.currentValue}
-              </CardDescription>
             </CardHeader>
             <CardFooter className="flex flex-wrap gap-2">
               {pendingApprovalAction && (
@@ -168,11 +164,6 @@ export function OverviewPage() {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">{t(UI_TEXT.platformPanelTitle)}</CardTitle>
-              <CardDescription>
-                {activeScenario.attribution.objectKind}/{activeScenario.attribution.objectName} •{" "}
-                {activeScenario.attribution.field}: {activeScenario.attribution.previousValue} →{" "}
-                {activeScenario.attribution.currentValue}
-              </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-wrap items-center gap-3 text-sm">
               <Badge variant="outline">{activeScenario.attribution.commitSha}</Badge>
@@ -202,7 +193,6 @@ export function OverviewPage() {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">{t(UI_TEXT.ownerPanelTitle)}</CardTitle>
-              <CardDescription>{activeScenario.service}</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3 text-sm">
               <p className="text-muted-foreground">{t(activeScenario.attribution.plainReason)}</p>
@@ -243,11 +233,9 @@ export function OverviewPage() {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">{t(UI_TEXT.serviceBudgetsTitle)}</CardTitle>
-              <CardDescription>
-                -{activeScenario.budgetConsumedPct}% / {activeScenario.budgetRemainingPct}%
-              </CardDescription>
             </CardHeader>
             <CardContent>
+              <ScrollArea className="h-64 w-full">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -280,6 +268,7 @@ export function OverviewPage() {
                   ))}
                 </TableBody>
               </Table>
+              </ScrollArea>
             </CardContent>
             <CardFooter className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => setActiveNav("alerts")}>

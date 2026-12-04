@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   Sheet,
   SheetContent,
@@ -116,6 +117,7 @@ export function IncidentDataGrid() {
             </EmptyHeader>
           </Empty>
         ) : (
+          <ScrollArea className="h-72 w-full">
           <Table>
             <TableHeader>
               <TableRow>
@@ -170,6 +172,7 @@ export function IncidentDataGrid() {
               })}
             </TableBody>
           </Table>
+          </ScrollArea>
         )}
       </CardContent>
 

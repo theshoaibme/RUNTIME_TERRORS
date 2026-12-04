@@ -38,6 +38,15 @@ describe("Web UI, RBAC Routing & AGENTS.md compliance", () => {
     }
   })
 
+  it("enforces title-only page and card headers without CardDescription in pages/ and StatCards", () => {
+    const pages = collectTsxFiles(resolve(import.meta.dir, "../src/pages"))
+    const statCards = resolve(import.meta.dir, "../src/components/ops/StatCards.tsx")
+    for (const f of [...pages, statCards]) {
+      const content = readFileSync(f, "utf-8")
+      expect(content).not.toMatch(/<CardDescription\b/)
+    }
+  })
+
   it("enforces RBAC route mapping across all roles", () => {
     expect(NAV_TO_PATH.overview).toBe("/dashboard")
     expect(pathToNav("/dashboard")).toEqual({ nav: "overview", known: true })

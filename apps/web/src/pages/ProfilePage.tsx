@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -24,12 +23,6 @@ const ROLE_PERMISSIONS: Record<
   RoleId,
   { key: keyof typeof UI_TEXT; allowed: boolean }[]
 > = {
-  super_admin: [
-    { key: "permApprove", allowed: true },
-    { key: "permExecute", allowed: true },
-    { key: "permEditCause", allowed: true },
-    { key: "permAgentControl", allowed: true },
-  ],
   sre: [
     { key: "permApprove", allowed: true },
     { key: "permExecute", allowed: true },
@@ -108,10 +101,7 @@ export function ProfilePage() {
                 <Avatar className="size-12">
                   <AvatarFallback>{initials}</AvatarFallback>
                 </Avatar>
-                <div className="flex flex-col gap-1">
-                  <CardTitle>{t(currentUser.name)}</CardTitle>
-                  <CardDescription>{currentUser.email}</CardDescription>
-                </div>
+                <CardTitle>{t(currentUser.name)}</CardTitle>
               </div>
               <Badge variant="default">{t(ROLE_LABELS[currentUser.role].label)}</Badge>
             </div>
@@ -137,7 +127,6 @@ export function ProfilePage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">{t(UI_TEXT.permissionsTitle)}</CardTitle>
-            <CardDescription>{t(ROLE_LABELS[currentUser.role].desc)}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             {permissions.map((perm) => (

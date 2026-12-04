@@ -5,14 +5,17 @@ import { createContainer } from '../infrastructure/container';
 async function seed() {
   const { env, sloConfig, platformConfig } = loadAppConfig();
   const container = createContainer(env, sloConfig, platformConfig);
+  await container.store.init?.();
 
-  console.log(`[seed] Seeding all ${SCENARIO_CATALOG.length} scenarios (A–R) into ${env.databasePath}...`);
+  const target = env.databaseUrl ? 'PostgreSQL (DATABASE_URL)' : env.databasePath;
+  console.log(`[seed] Seeding baseline scenarios (catalog: ${SCENARIO_CATALOG.length}) into ${target}...`);
   await container.store.resetAll();
 
   for (const s of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']) {
     await container.incidentService.replayScenario(s);
   }
   console.log('[seed] Baseline scenarios A–H seeded. Advanced scenarios I–R available on demand.');
+  await container.store.close?.();
 }
 
 seed().catch((err) => {

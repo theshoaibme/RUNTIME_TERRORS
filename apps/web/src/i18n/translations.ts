@@ -560,12 +560,12 @@ export const UI_TEXT = {
     en: "Ignore duplicate retries",
   },
   dashboardErrorRate: {
-    bn: "ড্যাশবোর্ডে দেখাচ্ছে",
-    en: "Dashboard Shows",
+    bn: "ড্যাশবোর্ড",
+    en: "Dashboard",
   },
   userVisibleErrorRate: {
-    bn: "গ্রাহক আসলেই পাচ্ছে",
-    en: "Users Actually See",
+    bn: "ইউজার-ভিজিবল",
+    en: "User-Visible",
   },
   burnRateLabel: {
     bn: "ক্ষতির গতি",
@@ -737,8 +737,8 @@ export const UI_TEXT = {
     en: "Open Case",
   },
   incidentDirectoryTitle: {
-    bn: "ঘটনা তালিকা",
-    en: "Incident Directory",
+    bn: "সব সমস্যা",
+    en: "All Incidents",
   },
   configDiffTitle: {
     bn: "কনফিগ পরিবর্তন (Diff)",
@@ -857,16 +857,16 @@ export const UI_TEXT = {
     en: "Budget Left",
   },
   serviceBudgetsTitle: {
-    bn: "সার্ভিস অনুযায়ী বাজেট",
+    bn: "সার্ভিস বাজেট",
     en: "Service Budgets",
   },
   longWindowLabel: {
-    bn: "দীর্ঘ উইন্ডো (১ ঘন্টা)",
-    en: "Long Window (1h)",
+    bn: "১ ঘন্টা",
+    en: "1h Window",
   },
   shortWindowLabel: {
-    bn: "সংক্ষিপ্ত উইন্ডো (৫ মি.)",
-    en: "Short Window (5m)",
+    bn: "৫ মিনিট",
+    en: "5m Window",
   },
   editLabel: {
     bn: "সম্পাদনা",
@@ -965,8 +965,8 @@ export const UI_TEXT = {
     en: "Note",
   },
   superAdminPanelTitle: {
-    bn: "সুপার অ্যাডমিন — পূর্ণ সিস্টেম নিয়ন্ত্রণ",
-    en: "Super Admin — Full System Control",
+    bn: "সুপার অ্যাডমিন নিয়ন্ত্রণ",
+    en: "Super Admin Control",
   },
   srePanelTitle: {
     bn: "এসআরই কন্ট্রোল প্যানেল",
@@ -1009,8 +1009,8 @@ export const UI_TEXT = {
     en: "System",
   },
   llmConfigTitle: {
-    bn: "এআই মডেল কনফিগারেশন (ক্লায়েন্ট-সাইড)",
-    en: "AI Model Configuration (Client-Side)",
+    bn: "এআই মডেল কনফিগ",
+    en: "AI Model Config",
   },
   llmEnabledLabel: {
     bn: "লাইভ এলএলএম চালু",
@@ -1113,8 +1113,8 @@ export const UI_TEXT = {
     en: "Run Agent",
   },
   insufficientEvidenceTitle: {
-    bn: "পর্যাপ্ত প্রমাণ নেই (পর্যালোচনা প্রয়োজন)",
-    en: "Insufficient Evidence (Needs Review)",
+    bn: "অপর্যাপ্ত প্রমাণ",
+    en: "Insufficient Evidence",
   },
   toastAutonomyChanged: {
     bn: "স্বাধীনতার স্তর পরিবর্তন হয়েছে",
@@ -1213,8 +1213,8 @@ export const UI_TEXT = {
     en: "Configure & Test AI",
   },
   aiConfigDialogTitle: {
-    bn: "AI মডেল ও এন্ডপয়েন্ট কনফিগারেশন",
-    en: "AI Model & Endpoint Configuration",
+    bn: "এআই কনফিগারেশন",
+    en: "AI Configuration",
   },
   aiConfigDialogDesc: {
     bn: "আপনার AgentRouter / OpenAI-compatible Base URL, Model ও API Token সেট করে লাইভ টেস্ট করুন।",
@@ -1249,8 +1249,8 @@ export const UI_TEXT = {
     en: "Rules Fallback",
   },
   guardrailsTitle: {
-    bn: "৫টি এক্সটার্নাল গার্ডরেল লেয়ার (R16)",
-    en: "5 External Guardrail Layers (R16)",
+    bn: "গার্ডরেল লেয়ার",
+    en: "Guardrail Layers",
   },
   guardrailInputLabel: {
     bn: "Input: প্রম্পট ইনজেকশন ফিল্টার",
@@ -1285,8 +1285,8 @@ export const UI_TEXT = {
     en: "PIR & Learning",
   },
   obsPageTitle: {
-    bn: "লাইভ অবজারভেবিলিটি ও প্ল্যাটফর্ম হেলথ (14B / R13)",
-    en: "Live Observability & Platform Health (14B / R13)",
+    bn: "অবজারভেবিলিটি",
+    en: "Observability",
   },
   obsWorkerHealth: {
     bn: "ওয়ার্কার ও আউটবক্স হেলথ",
@@ -1309,8 +1309,8 @@ export const UI_TEXT = {
     en: "OTLP Exported (S / M / L)",
   },
   obsAlertRulesTitle: {
-    bn: "৩টি বাধ্যতামূলক অ্যালার্ট ও শর্তাবলি (14B)",
-    en: "3 Mandatory Alerts & Recovery Conditions (14B)",
+    bn: "অ্যালার্ট নিয়ম",
+    en: "Alert Rules",
   },
   obsConditionLabel: {
     bn: "শর্ত",
@@ -1325,12 +1325,12 @@ export const UI_TEXT = {
     en: "Recovery",
   },
   obsPerServiceTitle: {
-    bn: "সার্ভিসভিত্তিক লাইভ মেট্রিক্স",
-    en: "Per-Service Live Metrics",
+    bn: "সার্ভিস মেট্রিক্স",
+    en: "Service Metrics",
   },
   pirPageTitle: {
-    bn: "পোস্ট-ইনসিডেন্ট রিভিউ (PIR) ও AI ক্যালিব্রেশন (R14)",
-    en: "Post-Incident Review (PIR) & AI Calibration (R14)",
+    bn: "পোস্ট-ইনসিডেন্ট রিভিউ",
+    en: "Post-Incident Review",
   },
   pirGenerateBtn: {
     bn: "PIR রিপোর্ট তৈরি করুন",
@@ -1349,8 +1349,8 @@ export const UI_TEXT = {
     en: "Action Items",
   },
   pirCalibrationTitle: {
-    bn: "AI ক্যালিব্রেশন প্রিসিশন",
-    en: "AI Calibration Precision",
+    bn: "এআই ক্যালিব্রেশন",
+    en: "AI Calibration",
   },
   pirTotalPredictions: {
     bn: "মোট অনুমান",
@@ -1361,8 +1361,8 @@ export const UI_TEXT = {
     en: "Precision",
   },
   pirCorrectionsTitle: {
-    bn: "অপারেটর সংশোধন ইতিহাস",
-    en: "Operator Corrections History",
+    bn: "সংশোধন ইতিহাস",
+    en: "Corrections History",
   },
   sloExportBtn: {
     bn: "OpenSLO / Prometheus এক্সপোর্ট",
@@ -1385,8 +1385,8 @@ export const UI_TEXT = {
     en: "Configure & Test GitHub",
   },
   githubDialogTitle: {
-    bn: "GitHub রিপোজিটরি ও PR কনফিগারেশন (R11)",
-    en: "GitHub Repository & PR Configuration (R11)",
+    bn: "গিট রিপোজিটরি",
+    en: "Git Repository",
   },
   githubDialogDesc: {
     bn: "রিয়েল রিকভারি PR খুলতে আপনার GitHub Owner, Repo, Branch ও Token সেট করে টেস্ট করুন।",
@@ -1453,8 +1453,8 @@ export const UI_TEXT = {
     en: "Sign In",
   },
   loginQuickTitle: {
-    bn: "অথবা ১ ক্লিকে ডেমো অ্যাকাউন্ট বেছে নিন:",
-    en: "Or quick sign-in with an assigned user:",
+    bn: "দ্রুত সাইন-ইন",
+    en: "Quick Sign-In",
   },
   profileEditTitle: {
     bn: "তথ্য পরিবর্তন করুন",
@@ -1473,8 +1473,8 @@ export const UI_TEXT = {
     en: "Platform self-rollback executed",
   },
   aiUnavailableTitle: {
-    bn: "AI রিজনিং অনুপলব্ধ — ম্যানুয়াল রিভিউ মোড",
-    en: "AI Reasoning Unavailable — Manual Review Mode",
+    bn: "এআই অনুপলব্ধ",
+    en: "AI Unavailable",
   },
   aiUnavailableDesc: {
     bn: "মূল ইনপুট সংরক্ষিত আছে; অনুগ্রহ করে প্রমাণ দেখে ম্যানুয়াল অ্যাট্রিবিউশন দিন।",
@@ -1597,8 +1597,8 @@ export const UI_TEXT = {
     en: "Blocked and quarantined by safety guardrail",
   },
   workersTitle: {
-    bn: "ওয়ার্কার্স ও আউটবক্স কিউ",
-    en: "Workers & Outbox Queue",
+    bn: "ওয়ার্কার্স ও আউটবক্স",
+    en: "Workers & Outbox",
   },
   workersSubtitle: {
     bn: "ব্যাকগ্রাউন্ড ওয়ার্কার স্বাস্থ্য, হার্টবিট, আউটবক্স কিউ এবং রিয়েল-টাইম এক্সিকিউশন লগ",
@@ -1705,8 +1705,8 @@ export const UI_TEXT = {
     en: "Updated",
   },
   logsTitle: {
-    bn: "সিস্টেম লগ এক্সপ্লোরার",
-    en: "System Logs Explorer",
+    bn: "সিস্টেম লগস",
+    en: "System Logs",
   },
   logsSubtitle: {
     bn: "সার্ভিস টেলিমেট্রি, ওয়ার্কার, অডিট, এআই এজেন্ট এবং প্ল্যাটফর্ম অ্যালার্ট লগ এক জায়গায়",
@@ -1965,8 +1965,8 @@ export const UI_TEXT = {
     en: "system",
   },
   revisionsTitle: {
-    bn: "গিট ও পরিবর্তন রিভিশন ইতিহাস",
-    en: "Git & Change Revisions",
+    bn: "পরিবর্তন ইতিহাস",
+    en: "Change Revisions",
   },
   revisionsCommitLabel: {
     bn: "কমিট / উৎস",
@@ -1979,6 +1979,58 @@ export const UI_TEXT = {
   revisionsEmptyLabel: {
     bn: "এই সিনারিওর জন্য কোনো রিভিশন পাওয়া যায়নি।",
     en: "No change revisions recorded for this scenario.",
+  },
+  radialServiceRingsTitle: {
+    bn: "সার্ভিস স্বাস্থ্য",
+    en: "Service Health",
+  },
+  radialServiceRingsSub: {
+    bn: "রিং বা সারিতে হোভার করে সার্ভিসের বিস্তারিত দেখুন",
+    en: "Hover any ring or row to inspect service reliability",
+  },
+  radialCenterSloLabel: {
+    bn: "বর্তমান SLI",
+    en: "Current SLI",
+  },
+  radialLiveUpdatedLabel: {
+    bn: "লাইভ টেলিমেট্রি সিঙ্ক সক্রিয়",
+    en: "Live telemetry sync active",
+  },
+  radialGaugeGridTitle: {
+    bn: "সিস্টেম মিটার",
+    en: "System Gauges",
+  },
+  radialGaugeLatestLabel: {
+    bn: "সর্বশেষ",
+    en: "Latest",
+  },
+  radialGaugeLimitLabel: {
+    bn: "সীমা",
+    en: "Limit",
+  },
+  radialGaugeAlertsLabel: {
+    bn: "সতর্কতা",
+    en: "Alerts",
+  },
+  radialClockTitle: {
+    bn: "লগ বিভাজন",
+    en: "Log Breakdown",
+  },
+  radialClockSub: {
+    bn: "বৈধ, ক্যানারি, রেট-লিমিট ও রিট্রাই বিভাজন",
+    en: "Valid, canary, rate-limited, and retry distribution",
+  },
+  radialClockTotalLabel: {
+    bn: "মোট রিকোয়েস্ট",
+    en: "Total Requests",
+  },
+  radialClockShareLabel: {
+    bn: "অংশ",
+    en: "Share",
+  },
+  radialClockPaceLabel: {
+    bn: "ইউজার-ভিজিবল এরর",
+    en: "User-Visible Errors",
   },
 }
 

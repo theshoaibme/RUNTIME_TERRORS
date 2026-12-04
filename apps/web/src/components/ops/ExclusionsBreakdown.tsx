@@ -6,10 +6,10 @@ import { Badge } from "@/components/ui/badge"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   Table,
   TableBody,
@@ -67,9 +67,9 @@ export function ExclusionsBreakdown() {
     <Card>
       <CardHeader>
         <CardTitle className="text-base">{t(UI_TEXT.exclusionsTitle)}</CardTitle>
-        <CardDescription>{t(UI_TEXT.exclusionsSub)}</CardDescription>
       </CardHeader>
       <CardContent className="w-full overflow-x-auto">
+        <ScrollArea className="h-48 w-full">
         <Table>
           <TableHeader>
             <TableRow>
@@ -101,6 +101,7 @@ export function ExclusionsBreakdown() {
             ))}
           </TableBody>
         </Table>
+        </ScrollArea>
       </CardContent>
     </Card>
   )

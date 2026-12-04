@@ -6,6 +6,7 @@ export interface AppConfig {
   port: number;
   instanceId: string;
   databasePath: string;
+  databaseUrl?: string;
   sloConfigPath: string;
   platformConfigPath: string;
   fixturesDir: string;
@@ -80,6 +81,7 @@ export function loadAppConfig(): {
     port: Number(process.env.CORE_PORT ?? process.env.PORT ?? 4001),
     instanceId: process.env.CORE_INSTANCE_ID ?? 'core-api-1',
     databasePath: resolve(root, process.env.DATABASE_PATH ?? 'data/cha-bagan.db'),
+    databaseUrl: process.env.DATABASE_URL?.trim() || undefined,
     sloConfigPath,
     platformConfigPath,
     fixturesDir: resolve(root, process.env.FIXTURES_DIR ?? 'fixtures'),

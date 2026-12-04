@@ -1,6 +1,7 @@
 import { MultiSourceChangeEventAdapter } from '../adapters/change-events/multi-source-adapter';
 import { SystemClock } from '../adapters/clock/system-clock';
 import { ConsoleWebhookNotificationAdapter } from '../adapters/notification/console-webhook-adapter';
+import { PostgresAuditStore } from '../adapters/persistence/postgres-audit-store';
 import { SqliteAuditStore } from '../adapters/persistence/sqlite-audit-store';
 import { FaultReasoningAdapter } from '../adapters/reasoning/fault-reasoning-adapter';
 import { LlmReasoningAdapter } from '../adapters/reasoning/llm-reasoning-adapter';
@@ -14,6 +15,7 @@ import { LogStreamBus } from '../application/log-stream-bus';
 import { SelfTelemetryService } from '../application/self-telemetry';
 import { WorkerService } from '../application/worker-service';
 import type {
+  AuditStore,
   LogQuery,
   MetricsQuery,
   Reasoning,
@@ -23,10 +25,44 @@ import type {
 import type { AppConfig } from './config/env';
 import type { PlatformPolicyConfig, SloSystemConfig } from '../domain/types/services';
 
+export type PersistableAuditStore = AuditStore & {
+  getPersistedLlmConfig?: () => Promise<{
+    enabled?: boolean;
+    baseUrl?: string;
+    model?: string;
+    apiKey?: string;
+  } | null>;
+  savePersistedLlmConfig?: (cfg: {
+    enabled: boolean;
+    baseUrl: string;
+    model: string;
+    apiKey: string;
+  }) => void | Promise<void>;
+  getPersistedGitHubConfig?: () => Promise<{
+    provider?: GitProvider;
+    baseUrl?: string;
+    enabled?: boolean;
+    owner?: string;
+    repo?: string;
+    baseBranch?: string;
+    token?: string;
+  } | null>;
+  savePersistedGitHubConfig?: (cfg: {
+    provider?: GitProvider;
+    baseUrl?: string;
+    enabled: boolean;
+    owner: string;
+    repo: string;
+    baseBranch: string;
+    token: string;
+  }) => void | Promise<void>;
+};
+
 export interface AppContainer {
   env: AppConfig;
   platformConfig: PlatformPolicyConfig;
-  store: SqliteAuditStore;
+  store: PersistableAuditStore;
+  hydrateConfig: () => Promise<void>;
   selfTelemetry: SelfTelemetryService;
   notification: ConsoleWebhookNotificationAdapter;
   incidentService: IncidentService;
@@ -117,7 +153,9 @@ export function createContainer(
   sloConfig: SloSystemConfig,
   platformConfig: PlatformPolicyConfig
 ): AppContainer {
-  const store = new SqliteAuditStore(env.databasePath);
+  const store: PersistableAuditStore = env.databaseUrl
+    ? new PostgresAuditStore(env.databaseUrl)
+    : new SqliteAuditStore(env.databasePath);
   const clock = new SystemClock();
   const selfTelemetry = new SelfTelemetryService(env.otelExporterOtlpEndpoint, env.instanceId);
   const notification = new ConsoleWebhookNotificationAdapter();
@@ -162,13 +200,13 @@ export function createContainer(
 
   const simulatedRemediation = new SimulatedClusterRemediationAdapter();
   const gitPrRemediation = new GitPrRemediationAdapter();
-  const persistedGitHub = store.getPersistedGitHubConfigSync();
+  const persistedGitHub = store instanceof SqliteAuditStore ? store.getPersistedGitHubConfigSync() : null;
   if (persistedGitHub) {
     gitPrRemediation.updateConfig(persistedGitHub);
   }
 
   const rulesReasoning = new RulesReasoningAdapter();
-  const persistedLlm = store.getPersistedLlmConfigSync();
+  const persistedLlm = store instanceof SqliteAuditStore ? store.getPersistedLlmConfigSync() : null;
   const llmReasoning = new LlmReasoningAdapter(
     {
       ...env.llm,
@@ -271,6 +309,21 @@ export function createContainer(
     incidentService,
     workerService,
     logStreamBus,
+    async hydrateConfig() {
+      const [ghCfg, llmCfg] = await Promise.all([
+        store.getPersistedGitHubConfig?.() ?? Promise.resolve(null),
+        store.getPersistedLlmConfig?.() ?? Promise.resolve(null),
+      ]);
+      if (ghCfg) {
+        gitPrRemediation.updateConfig(ghCfg);
+      }
+      if (llmCfg) {
+        llmReasoning.updateConfig(llmCfg);
+        if (llmCfg.enabled && llmCfg.baseUrl && llmCfg.model && llmCfg.apiKey) {
+          activeAdapters.reasoning = 'llm';
+        }
+      }
+    },
     switchAdapters(next) {
       if (next.metrics) activeAdapters.metrics = next.metrics;
       if (next.remediation) activeAdapters.remediation = next.remediation;
@@ -286,7 +339,7 @@ export function createContainer(
     updateLlmConfig(patch) {
       llmReasoning.updateConfig(patch);
       const internal = llmReasoning.getInternalConfig();
-      store.savePersistedLlmConfig({
+      void store.savePersistedLlmConfig?.({
         enabled: internal.enabled,
         baseUrl: internal.baseUrl,
         model: internal.model,
@@ -308,7 +361,7 @@ export function createContainer(
     updateGitHubConfig(patch) {
       gitPrRemediation.updateConfig(patch);
       const internal = gitPrRemediation.getInternalConfig();
-      store.savePersistedGitHubConfig(internal);
+      void store.savePersistedGitHubConfig?.(internal);
       if (patch.enabled) {
         activeAdapters.remediation = 'git-pr';
       }

@@ -6,6 +6,7 @@ import { API_BASE_URL } from "@/lib/api"
 import { fetchUnifiedLogs } from "@/lib/backend-sync"
 import type { LogCategory, UnifiedLogItem } from "@/types/ops"
 import { LogDetailSheet } from "@/components/ops/LogDetailSheet"
+import { RadialTrafficClockCard } from "@/components/ops/RadialCharts"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -227,13 +228,14 @@ export function LogsPage() {
   }, [allLogs, category, level, query, scenario, source])
 
   const scenarioCodes = Object.keys(SCENARIO_LABELS)
+  const errorOrWarnCount = allLogs.filter((l) => l.level === "ERROR" || l.level === "BLOCKED" || l.level === "WARN").length
+  const errorPct = allLogs.length > 0 ? Number(((errorOrWarnCount / allLogs.length) * 100).toFixed(1)) : 0
 
   return (
     <div className="animate-in fade-in duration-200 flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-0.5">
           <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.logsTitle)}</h1>
-          <p className="text-sm text-muted-foreground">{t(UI_TEXT.logsSubtitle)}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -307,6 +309,52 @@ export function LogsPage() {
           </TabsTrigger>
         </TabsList>
       </Tabs>
+
+      {/* Radial Log Category Distribution */}
+      <RadialTrafficClockCard
+        title={t(UI_TEXT.logsTitle)}
+        centerLabel={t(UI_TEXT.logsTabAll)}
+        badgeLabel={`${t(UI_TEXT.statWarnLabel)} / ERROR: ${errorPct}%`}
+        totalRequests={allLogs.length}
+        userVisibleErrorPct={errorPct}
+        segments={[
+          {
+            id: "service",
+            label: t(UI_TEXT.logsTabService),
+            count: countsByCategory.service,
+            color: "oklch(0.62 0.19 255)",
+            colorClass: "bg-blue-500",
+          },
+          {
+            id: "worker",
+            label: t(UI_TEXT.logsTabWorker),
+            count: countsByCategory.worker,
+            color: "oklch(0.646 0.222 142.495)",
+            colorClass: "bg-emerald-500",
+          },
+          {
+            id: "audit",
+            label: t(UI_TEXT.logsTabAudit),
+            count: countsByCategory.audit,
+            color: "oklch(0.62 0.21 275)",
+            colorClass: "bg-indigo-500",
+          },
+          {
+            id: "agent",
+            label: t(UI_TEXT.logsTabAgent),
+            count: countsByCategory.agent,
+            color: "oklch(0.62 0.22 300)",
+            colorClass: "bg-purple-500",
+          },
+          {
+            id: "platform",
+            label: t(UI_TEXT.logsTabPlatform),
+            count: countsByCategory.platform,
+            color: "oklch(0.75 0.16 70)",
+            colorClass: "bg-amber-500",
+          },
+        ]}
+      />
 
       {/* Filterable Log Table */}
       <TourTarget tourId="logs-stream">

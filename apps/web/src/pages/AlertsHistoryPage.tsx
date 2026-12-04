@@ -5,11 +5,12 @@ import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
 import { STAT_TONE } from "@/lib/status-styles"
 import {
-  StatProgressCard,
-  StatSegmentedCard,
-  StatSplitCard,
-  StatTrendCard,
-} from "@/components/ops/StatCards"
+  SparklineCapsuleBarsCard,
+  SparklineDottedAreaCard,
+  SparklineDotStepListCard,
+  SparklineLollipopCard,
+  SparklineSmoothAreaCard,
+} from "@/components/ops/SparklineStats"
 import { TourTarget } from "@/components/ui/tour"
 import type { HistoryEvent } from "@/types/ops"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -62,54 +63,77 @@ export function AlertsHistoryPage() {
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.alertsTitle)}</h1>
 
-      {/* ReUI Alerts & Audit Stats Row */}
+      {/* ReUI Sparkline Alerts & Audit Stats Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatSegmentedCard
-          label={t(UI_TEXT.statAlertsRatioLabel)}
-          value={`${firingAlerts} / ${alerts.length}`}
-          badge={{
-            label: firingAlerts === 0 ? t(UI_TEXT.statusClear) : t(UI_TEXT.statusActive),
-            variant: firingAlerts === 0 ? "secondary" : "destructive",
-            className: firingAlerts === 0 ? STAT_TONE.healthy : undefined,
-          }}
-          segments={[
-            { label: t(UI_TEXT.statusClear), count: clearAlerts, colorClass: "bg-emerald-500" },
-            { label: t(UI_TEXT.statusActive), count: firingAlerts, colorClass: "bg-rose-500" },
-          ]}
-        />
-        <StatProgressCard
+        <SparklineDottedAreaCard
+          id="alerts-clear"
           label={t(UI_TEXT.statAlertClearRatioLabel)}
           value={`${clearRatio}%`}
-          percent={clearRatio}
-          captionLeft={`${t(UI_TEXT.statusClear)}: ${clearAlerts}`}
-          captionRight={`${t(UI_TEXT.statusActive)}: ${firingAlerts}`}
+          footnote={`${clearAlerts}/${alerts.length}`}
+          color={firingAlerts === 0 ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 25)"}
+          data={[
+            { label: "T-3", val: 100 },
+            { label: "T-2", val: clearRatio },
+            { label: "T-1", val: clearRatio },
+          ]}
           badge={{
-            label: `${clearAlerts}/${alerts.length}`,
-            variant: "secondary",
-            className: firingAlerts === 0 ? STAT_TONE.healthy : STAT_TONE.warning,
+            label: firingAlerts === 0 ? t(UI_TEXT.statusClear) : t(UI_TEXT.statusActive),
+            tone: firingAlerts === 0 ? "healthy" : "critical",
           }}
         />
-        <StatSplitCard
+        <SparklineCapsuleBarsCard
+          label={t(UI_TEXT.statAlertsRatioLabel)}
+          value={`${firingAlerts} / ${alerts.length}`}
+          footnote={`${t(UI_TEXT.statusClear)}: ${clearAlerts}`}
+          color={firingAlerts > 0 ? "oklch(0.62 0.22 25)" : "oklch(0.646 0.222 142.495)"}
+          data={[
+            { label: t(UI_TEXT.statusClear), val: clearAlerts },
+            { label: t(UI_TEXT.statusActive), val: firingAlerts },
+          ]}
+          badge={{
+            label: String(firingAlerts),
+            tone: firingAlerts > 0 ? "critical" : "healthy",
+          }}
+        />
+        <SparklineLollipopCard
           label={t(UI_TEXT.statAuditEventsLabel)}
           value={String(activeScenario.history.length)}
-          badge={{ label: activeScenario.code, variant: "outline" }}
-          items={[
-            { label: t(UI_TEXT.navWorkers), value: String(workerEvents) },
-            { label: t(UI_TEXT.tableWho), value: String(humanEvents) },
-            { label: t(UI_TEXT.searchPlaceholder), value: String(filteredHistory.length) },
-            { label: t(UI_TEXT.kpiActiveIncidents), value: activeScenario.severity },
-          ]}
+          calloutLeft={t(UI_TEXT.navWorkers)}
+          calloutRight={`${workerEvents} / ${humanEvents}`}
+          color="oklch(0.62 0.19 255)"
+          points={[workerEvents, humanEvents, filteredHistory.length, activeScenario.history.length]}
+          badge={{ label: activeScenario.code, tone: "neutral" }}
         />
-        <StatTrendCard
+        <SparklineSmoothAreaCard
+          id="alerts-sev"
           label={t(UI_TEXT.kpiActiveIncidents)}
           value={activeScenario.severity}
-          footnote={`${activeScenario.service} · ${activeScenario.budgetConsumedPct}%`}
+          color={activeScenario.severity === "SEV-1" ? "oklch(0.62 0.22 25)" : "oklch(0.75 0.16 70)"}
+          data={[
+            { label: "T-3", val: Math.max(0, activeScenario.budgetConsumedPct - 5) },
+            { label: "T-2", val: activeScenario.budgetConsumedPct },
+            { label: "T-1", val: activeScenario.budgetConsumedPct },
+          ]}
           badge={{
-            label: activeScenario.status,
-            variant: activeScenario.severity === "SEV-1" ? "destructive" : "secondary",
+            label: activeScenario.code,
+            tone: activeScenario.severity === "SEV-1" ? "critical" : "warning",
           }}
         />
       </div>
+
+      {/* ReUI @reui/chart-44 Style Objectives & Dot-Step Sparkline List */}
+      <SparklineDotStepListCard
+        title={t(UI_TEXT.alertsTitle)}
+        rows={alerts.map((al) => ({
+          id: al.id,
+          title: t(al.title),
+          subtitle: al.window,
+          statusText: al.firing ? t(UI_TEXT.statusActive) : t(UI_TEXT.statusClear),
+          tone: al.firing ? "critical" : "healthy",
+          percent: al.firing ? 85 : 18,
+          dots: al.firing ? [1, 1, 1, 2, 2, 2, 2, 2] : [2, 1, 1, 1, 1, 1, 1, 1],
+        }))}
+      />
 
       {/* 3 Clean Alerts */}
       <TourTarget tourId="alerts-history" className="grid gap-4 md:grid-cols-3">

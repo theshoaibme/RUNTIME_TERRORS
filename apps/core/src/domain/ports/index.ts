@@ -274,6 +274,8 @@ export interface AuditStore {
   setSystemFlag(key: string, value: string): Promise<void>;
   getVerification(incidentId: string): Promise<VerificationRecord | null>;
   resetAll(): Promise<void>;
+  init?(): Promise<void>;
+  close?(): Promise<void>;
 }
 
 // 10. Driven Port: Clock
