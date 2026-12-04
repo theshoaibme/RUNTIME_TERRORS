@@ -139,7 +139,16 @@ export function App() {
   }, [activeIncidentId, locale]);
 
   useEffect(() => {
-    refreshAll();
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) {
+        return refreshAll();
+      }
+      return undefined;
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [refreshAll]);
 
   const activeIncident = incidents.find((i) => i.id === activeIncidentId) ?? null;

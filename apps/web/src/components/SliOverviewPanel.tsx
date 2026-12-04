@@ -1,5 +1,5 @@
 import { t, type Locale } from '@cha-bagan/i18n';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Badge, Button, Card, CardTitle } from './ui/primitives';
 
 export interface SliReportView {
@@ -58,11 +58,13 @@ export function SliOverviewPanel({
   objectiveBounds?: { min: number; max: number; step: number };
   onRecomputeObjective: (objective: number) => void;
 }) {
+  const [prevObjective, setPrevObjective] = useState(sli.objective);
   const [objectiveInput, setObjectiveInput] = useState(String(sli.objective));
 
-  useEffect(() => {
+  if (prevObjective !== sli.objective) {
+    setPrevObjective(sli.objective);
     setObjectiveInput(String(sli.objective));
-  }, [sli.objective]);
+  }
 
   return (
     <Card className="space-y-4">
