@@ -12,11 +12,18 @@ import type {
   CalibrationRecord,
   GuardrailDecision,
   Incident,
+  LocalizedMessage,
   RemediationAction,
   RemediationPlan,
   SliReport,
 } from '../types/incident';
-import { RECOVERY_LADDER_ORDER, type RecoveryLadderStep, type Severity } from '../types/services';
+import type {
+  GuardrailPolicyConfig,
+  PlatformPolicyConfig,
+  RecoveryLadderStep,
+  Severity,
+  SloSystemConfig,
+} from '../types/services';
 import type { ChangeEventRecord, LogLine, MetricSeries, TraceSpan } from '../types/telemetry';
 
 export function determineSeverityAndBlastRadius(params: {
@@ -25,24 +32,36 @@ export function determineSeverityAndBlastRadius(params: {
   metrics: MetricSeries[];
   logs: LogLine[];
   spans: TraceSpan[];
-}): { severity: Severity; severityReason: string; blastRadius: BlastRadius } {
-  const { serviceId, sliReport, metrics, spans } = params;
+  sloConfig: SloSystemConfig;
+}): { severity: Severity; severityReason: LocalizedMessage; blastRadius: BlastRadius } {
+  const { serviceId, sliReport, metrics, spans, sloConfig } = params;
   const pageFiring = sliReport.burnRateTiers.some((t) => t.severity === 'page' && t.firing);
   const hasPodCrash = metrics.some((m) => m.name === 'kube_pod_status_ready' && m.value === 0);
   const latencyFiring = sliReport.latencySli?.firing ?? false;
   const merchantFiring = (sliReport.perMerchantSli ?? []).some((m) => m.firing);
 
+  const serviceCfg = sloConfig.services.find((s) => s.id === serviceId);
+  const defaultRoutes = serviceCfg?.defaultRoutes ?? sloConfig.defaultRoutes ?? [];
+  const defaultJourneys = serviceCfg?.defaultJourneys ?? sloConfig.defaultJourneys ?? [];
+
+  const pageTierThreshold =
+    sloConfig.severityThresholds?.pageBurnRate5m ??
+    sloConfig.burnRateTiers.find((t) => t.severity === 'page')?.burnRateThreshold ??
+    14.4;
+  const subsetErrorThreshold = sloConfig.severityThresholds?.subsetUserVisibleErrorRate ?? 0.002;
+  const internalErrorThreshold = sloConfig.severityThresholds?.internalAnomalyErrorRate ?? 0.01;
+
   const affectedPods = hasPodCrash ? [`${serviceId}-pod-2`] : [];
   const affectedRoutes =
     sliReport.latencySli?.affectedRoutes.length
       ? sliReport.latencySli.affectedRoutes
-      : ['/v1/payments/authorize'];
+      : defaultRoutes;
   const affectedServices = Array.from(new Set([serviceId, ...spans.map((s) => s.service)]));
 
   const blastRadius: BlastRadius = {
     affectedServices,
     affectedRoutes,
-    affectedJourneys: ['checkout-payment', 'ledger-posting'],
+    affectedJourneys: defaultJourneys,
     affectedPods,
     userVisibleRequestCount: sliReport.userVisibleTotal,
     userVisibleErrorRate: sliReport.userVisibleErrorRate,
@@ -50,34 +69,40 @@ export function determineSeverityAndBlastRadius(params: {
     retryAmplificationFactor: sliReport.retryAmplificationFactor,
   };
 
-  if (pageFiring || sliReport.singleWindowBurnRate5m >= 14.4) {
+  if (pageFiring || sliReport.singleWindowBurnRate5m >= pageTierThreshold) {
     return {
       severity: 'SEV-1',
-      severityReason: `User-visible burn rate ${sliReport.singleWindowBurnRate5m}x exceeds page threshold`,
+      severityReason: {
+        key: 'severityReason.pageBurnRate',
+        params: {
+          burnRate: sliReport.singleWindowBurnRate5m,
+          threshold: pageTierThreshold,
+        },
+      },
       blastRadius,
     };
   }
-  if (hasPodCrash || latencyFiring || merchantFiring || sliReport.userVisibleErrorRate > 0.002) {
+  if (hasPodCrash || latencyFiring || merchantFiring || sliReport.userVisibleErrorRate > subsetErrorThreshold) {
     return {
       severity: 'SEV-2',
       severityReason: hasPodCrash
-        ? 'Degradation confined to single replica CrashLoopBackOff; 5/6 pods healthy'
+        ? { key: 'severityReason.podCrash' }
         : latencyFiring
-          ? 'Latency SLI breached on subset of routes while availability remains within budget'
-          : 'Degradation confined to a subset (canary, merchant, or internal dependency)',
+          ? { key: 'severityReason.latencySli' }
+          : { key: 'severityReason.subset' },
       blastRadius,
     };
   }
-  if (sliReport.internalErrorRate > 0.01) {
+  if (sliReport.internalErrorRate > internalErrorThreshold) {
     return {
       severity: 'SEV-3',
-      severityReason: 'Internal/excluded anomaly with no measured user-visible budget burn',
+      severityReason: { key: 'severityReason.internalAnomaly' },
       blastRadius,
     };
   }
   return {
     severity: 'UNATTRIBUTED',
-    severityReason: 'Anomaly observed without confirmed user-visible impact or cause',
+    severityReason: { key: 'severityReason.unattributed' },
     blastRadius,
   };
 }
@@ -87,10 +112,16 @@ export function buildRecoveryLadderPlan(params: {
   recentChange?: ChangeEventRecord;
   nowIso: string;
   viaGitPr?: boolean;
+  platformConfig: PlatformPolicyConfig;
+  sloConfig?: SloSystemConfig;
 }): RemediationPlan {
-  const { incident, recentChange, nowIso, viaGitPr } = params;
+  const { incident, nowIso, viaGitPr, platformConfig, sloConfig } = params;
   const attr = incident.attribution;
   const target = attr ? `${attr.objectKind}/${attr.objectName}` : `Service/${incident.serviceId}`;
+  const retryThreshold = sloConfig?.severityThresholds?.retryAmplificationCircuitBreak ?? 1.05;
+
+  const findStepConfig = (stepName: RecoveryLadderStep) =>
+    platformConfig.recoveryLadder.find((l) => l.step === stepName);
 
   const steps: Array<{
     step: RecoveryLadderStep;
@@ -102,54 +133,61 @@ export function buildRecoveryLadderPlan(params: {
   }> = [];
 
   // Ordered least-to-most invasive
-  if (incident.sliReport.retryAmplificationFactor > 1.05) {
+  if (incident.sliReport.retryAmplificationFactor > retryThreshold) {
+    const cfg = findStepConfig('circuit_break');
     steps.push({
       step: 'circuit_break',
-      idempotencyClass: 'idempotent',
-      reversibility: 'reversible',
-      scope: 'single_route',
-      requiresApproval: false,
+      idempotencyClass: cfg?.defaultIdempotencyClass ?? 'idempotent',
+      reversibility: cfg?.defaultReversibility ?? 'reversible',
+      scope: cfg?.defaultScope ?? 'single_route',
+      requiresApproval: cfg?.defaultRequiresApproval ?? false,
     });
   }
 
   if (attr && attr.changeEventId !== 'NONE') {
+    const cfg = findStepConfig('roll_back');
     steps.push({
       step: 'roll_back',
-      idempotencyClass: 'non_idempotent',
-      reversibility: 'reversible',
-      scope: 'service',
-      requiresApproval: true,
+      idempotencyClass: cfg?.defaultIdempotencyClass ?? 'non_idempotent',
+      reversibility: cfg?.defaultReversibility ?? 'reversible',
+      scope: cfg?.defaultScope ?? 'service',
+      requiresApproval: cfg?.defaultRequiresApproval ?? true,
       via: viaGitPr ? 'git_pr' : 'direct',
     });
   }
 
   if (steps.length === 0) {
+    const cfg = findStepConfig('escalate_to_human');
     steps.push({
       step: 'escalate_to_human',
-      idempotencyClass: 'idempotent',
-      reversibility: 'reversible',
-      scope: 'service',
-      requiresApproval: false,
+      idempotencyClass: cfg?.defaultIdempotencyClass ?? 'idempotent',
+      reversibility: cfg?.defaultReversibility ?? 'reversible',
+      scope: cfg?.defaultScope ?? 'service',
+      requiresApproval: cfg?.defaultRequiresApproval ?? false,
     });
   }
 
-  const actions: RemediationAction[] = steps.map((s, idx) => ({
-    id: `ACT-${incident.id}-${idx + 1}`,
-    action: s.step,
-    ladderLevel: RECOVERY_LADDER_ORDER.indexOf(s.step) + 1,
-    target,
-    parameters: {
-      field: attr?.field ?? 'unknown',
-      revertTo: attr?.previousValue ?? 'unknown',
-      via: s.via ?? 'simulated',
-    },
-    idempotencyClass: s.idempotencyClass,
-    reversibility: s.reversibility,
-    blastRadiusScope: s.scope,
-    idempotencyKey: `idem-${incident.id}-${s.step}-${idx + 1}`,
-    requiresApproval: s.requiresApproval,
-    status: 'pending',
-  }));
+  const actions: RemediationAction[] = steps.map((s, idx) => {
+    const ladderCfg = findStepConfig(s.step);
+    const fallbackLevel = platformConfig.recoveryLadder.findIndex((l) => l.step === s.step) + 1;
+    return {
+      id: `ACT-${incident.id}-${idx + 1}`,
+      action: s.step,
+      ladderLevel: ladderCfg?.level ?? (fallbackLevel > 0 ? fallbackLevel : idx + 1),
+      target,
+      parameters: {
+        field: attr?.field ?? 'unknown',
+        revertTo: attr?.previousValue ?? 'unknown',
+        via: s.via ?? 'simulated',
+      },
+      idempotencyClass: s.idempotencyClass,
+      reversibility: s.reversibility,
+      blastRadiusScope: s.scope,
+      idempotencyKey: `idem-${incident.id}-${s.step}-${idx + 1}`,
+      requiresApproval: s.requiresApproval,
+      status: 'pending',
+    };
+  });
 
   return {
     id: `PLAN-${incident.id}`,
@@ -171,6 +209,7 @@ export function runBoundedAgentStep(params: {
   validEvidenceIds: Set<string>;
   usage: AgentBudgetUsage;
   limits: AgentBudgetLimits;
+  guardrailPolicy: GuardrailPolicyConfig;
   tokensUsed: number;
   durationMs: number;
   reasoningSummary: string;
@@ -182,11 +221,11 @@ export function runBoundedAgentStep(params: {
 } {
   const decisions: GuardrailDecision[] = [];
 
-  const inputCheck = evaluateInputGuardrail(params.untrustedTexts);
+  const inputCheck = evaluateInputGuardrail(params.untrustedTexts, params.guardrailPolicy);
   decisions.push(...inputCheck.decisions);
   const injectionFlagged = inputCheck.sanitizedTexts.some((s) => s.flagged);
 
-  const toolCheck = evaluateToolGuardrail(params.tool, params.args);
+  const toolCheck = evaluateToolGuardrail(params.tool, params.args, params.guardrailPolicy);
   decisions.push(toolCheck);
 
   if (params.rawModelOutputJson !== undefined) {

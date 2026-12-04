@@ -1,8 +1,8 @@
 import { loadAppConfig } from './infrastructure/config/env';
 import { createContainer } from './infrastructure/container';
 
-const { env, sloConfig } = loadAppConfig();
-const container = createContainer(env, sloConfig);
+const { env, sloConfig, platformConfig } = loadAppConfig();
+const container = createContainer(env, sloConfig, platformConfig);
 
 console.log(`[cha-bagan/worker] Started separate worker for ${env.instanceId}`);
 

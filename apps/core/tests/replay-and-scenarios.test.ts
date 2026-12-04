@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { loadAppConfig } from '../src/infrastructure/config/env';
 import { createContainer } from '../src/infrastructure/container';
 import { createHttpApp } from '../src/infrastructure/http/server';
 
 function makeTestApp() {
-  const { env, sloConfig } = loadAppConfig();
+  const { env, sloConfig, platformConfig } = loadAppConfig();
   env.databasePath = ':memory:';
   env.adapters.reasoning = 'rules';
-  const container = createContainer(env, sloConfig);
+  const container = createContainer(env, sloConfig, platformConfig);
   const app = createHttpApp(container);
   return { container, app };
 }
@@ -231,5 +234,105 @@ describe('Scenarios A–R, Idempotency Replay & API Validation Order', () => {
     const resO = await container.incidentService.replayScenario('O');
     expect(resO.length).toBe(1);
     expect(resO[0].attribution?.objectName).toBe('ledger-service');
+  });
+
+  it('Exposes /config/platform and emits localized severityReason from config thresholds', async () => {
+    const { app, container } = makeTestApp();
+    const res = await app.request('/config/platform');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      defaultRole: string;
+      roles: Array<{ id: string }>;
+      recoveryLadder: Array<{ step: string; level: number }>;
+      guardrails: { allowlistedTools: string[]; injectionPatterns: string[] };
+      objectiveBounds: { min: number; max: number; step: number };
+    };
+    expect(body.defaultRole).toBe('sre-on-call');
+    expect(body.roles.length).toBe(4);
+    expect(body.recoveryLadder.length).toBe(7);
+    expect(body.guardrails.allowlistedTools.length).toBeGreaterThan(0);
+    expect(body.objectiveBounds.min).toBe(0.9);
+
+    const [inc] = await container.incidentService.replayScenario('A');
+    expect(inc.severityReason.key).toBe('severityReason.pageBurnRate');
+    expect(inc.severityReason.params?.threshold).toBe(14.4);
+  });
+
+  it('Loads custom SLO_CONFIG_PATH and PLATFORM_CONFIG_PATH overrides without default IDs', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cha-bagan-cfg-'));
+    const prevSlo = process.env.SLO_CONFIG_PATH;
+    const prevPlatform = process.env.PLATFORM_CONFIG_PATH;
+    try {
+      const base = loadAppConfig();
+      const customSlo = {
+        ...base.sloConfig,
+        defaultServiceId: 'custom-checkout-api',
+        defaultScenarioId: 'B',
+        severityThresholds: {
+          pageBurnRate5m: 50,
+          subsetUserVisibleErrorRate: 0.002,
+          internalAnomalyErrorRate: 0.01,
+          retryAmplificationCircuitBreak: 1.05,
+        },
+        objectiveBounds: { min: 0.95, max: 0.9995, step: 0.005 },
+        services: [
+          {
+            id: 'custom-checkout-api',
+            name: 'Custom Checkout',
+            ownerTeam: 'TEAM-CUSTOM',
+            onEdgePath: true,
+            objective: 0.999,
+            latencyThresholdMs: 350,
+            windowDays: 30,
+          },
+        ],
+      };
+      const customPlatform = {
+        ...base.platformConfig,
+        defaultRole: 'custom-operator',
+        defaultServiceId: 'custom-checkout-api',
+        defaultScenarioId: 'B',
+        roles: [
+          {
+            id: 'custom-operator',
+            labelKey: 'role.sre',
+            permissions: ['incident:read'],
+          },
+        ],
+      };
+      const sloPath = join(dir, 'slo.json');
+      const platPath = join(dir, 'platform.json');
+      writeFileSync(sloPath, JSON.stringify(customSlo), 'utf-8');
+      writeFileSync(platPath, JSON.stringify(customPlatform), 'utf-8');
+
+      process.env.SLO_CONFIG_PATH = sloPath;
+      process.env.PLATFORM_CONFIG_PATH = platPath;
+
+      const loaded = loadAppConfig();
+      loaded.env.databasePath = ':memory:';
+      const container = createContainer(loaded.env, loaded.sloConfig, loaded.platformConfig);
+      const app = createHttpApp(container);
+
+      const cfgRes = await app.request('/config/platform');
+      expect(cfgRes.status).toBe(200);
+      const cfgBody = (await cfgRes.json()) as {
+        defaultRole: string;
+        defaultServiceId: string;
+        objectiveBounds: { min: number; max: number; step: number };
+      };
+      expect(cfgBody.defaultRole).toBe('custom-operator');
+      expect(cfgBody.defaultServiceId).toBe('custom-checkout-api');
+      expect(cfgBody.objectiveBounds.min).toBe(0.95);
+
+      const [inc] = await container.incidentService.replayScenario('A');
+      expect(inc.serviceId).toBe('custom-checkout-api');
+      expect(inc.severityReason.params?.threshold).toBe(50);
+    } finally {
+      if (prevSlo === undefined) delete process.env.SLO_CONFIG_PATH;
+      else process.env.SLO_CONFIG_PATH = prevSlo;
+      if (prevPlatform === undefined) delete process.env.PLATFORM_CONFIG_PATH;
+      else process.env.PLATFORM_CONFIG_PATH = prevPlatform;
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

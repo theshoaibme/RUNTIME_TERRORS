@@ -199,7 +199,7 @@ export interface Incident {
   serviceId: string;
   summary: string;
   severity: Severity;
-  severityReason: string;
+  severityReason: LocalizedMessage;
   status: IncidentStatus;
   autonomyLevel: AutonomyLevel;
   sliReport: SliReport;

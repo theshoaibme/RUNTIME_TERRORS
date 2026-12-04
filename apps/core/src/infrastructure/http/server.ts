@@ -44,8 +44,9 @@ export function createHttpApp(container: AppContainer): Hono {
     return c.json(
       {
         error: 'INTERNAL_ERROR',
-        message: err instanceof Error ? err.message : 'Unexpected server error',
-        detail: 'Check platform logs',
+        message: err instanceof Error ? err.message : t(locale, 'error.internal'),
+        messageKey: 'error.internal',
+        detail: t(locale, 'error.internalDetail'),
       },
       500
     );
@@ -75,7 +76,18 @@ export function createHttpApp(container: AppContainer): Hono {
     });
   });
 
-  // Core 14 Endpoints
+  // Core 14 Endpoints + Platform Config
+  app.get('/config/platform', (c) => {
+    return c.json({
+      ...container.incidentService.getPlatformConfig(),
+      objectiveBounds: container.incidentService.getSloConfig().objectiveBounds ?? {
+        min: 0.9,
+        max: 0.9999,
+        step: 0.001,
+      },
+    });
+  });
+
   app.get('/services', (c) => {
     return c.json({ services: container.incidentService.getSloConfig().services });
   });
@@ -92,8 +104,10 @@ export function createHttpApp(container: AppContainer): Hono {
 
   app.get('/slo/export', (c) => {
     const format = c.req.query('format') ?? 'openslo';
-    const serviceId = c.req.query('service') ?? 'payments-api';
     const cfg = container.incidentService.getSloConfig();
+    const defaultServiceId =
+      cfg.defaultServiceId ?? container.platformConfig.defaultServiceId ?? cfg.services[0]?.id;
+    const serviceId = c.req.query('service') ?? defaultServiceId;
     const svc = cfg.services.find((s) => s.id === serviceId) ?? cfg.services[0];
     const yaml =
       format === 'prometheus'
@@ -103,7 +117,12 @@ export function createHttpApp(container: AppContainer): Hono {
   });
 
   app.get('/observations', async (c) => {
-    const scenarioId = c.req.query('scenario') ?? 'A';
+    const defaultScenario =
+      container.incidentService.getSloConfig().defaultScenarioId ??
+      container.platformConfig.defaultScenarioId ??
+      SCENARIO_CATALOG[0]?.id ??
+      '';
+    const scenarioId = c.req.query('scenario') ?? defaultScenario;
     const bundle = await container.store.getTelemetryBundle(scenarioId.toUpperCase());
     if (!bundle) {
       return c.json({ scenarioId, requests: [], metrics: [], logs: [], spans: [] });
@@ -155,7 +174,7 @@ export function createHttpApp(container: AppContainer): Hono {
     const body = (await c.req.json().catch(() => ({}))) as { actor?: string };
     const plan = await container.incidentService.proposePlan(
       c.req.param('id'),
-      body.actor ?? 'sre-demo'
+      body.actor ?? container.platformConfig.defaultActor
     );
     return c.json({ plan });
   });
@@ -201,7 +220,12 @@ export function createHttpApp(container: AppContainer): Hono {
   });
 
   app.get('/revisions', async (c) => {
-    const scenarioId = c.req.query('scenario') ?? 'A';
+    const defaultScenario =
+      container.incidentService.getSloConfig().defaultScenarioId ??
+      container.platformConfig.defaultScenarioId ??
+      SCENARIO_CATALOG[0]?.id ??
+      '';
+    const scenarioId = c.req.query('scenario') ?? defaultScenario;
     const bundle = await container.store.getTelemetryBundle(scenarioId.toUpperCase());
     return c.json({ revisions: bundle?.changes ?? [] });
   });
@@ -238,7 +262,7 @@ export function createHttpApp(container: AppContainer): Hono {
     const inc = await container.incidentService.setAutonomyLevel(
       c.req.param('id'),
       body.level,
-      body.actor ?? 'sre-demo'
+      body.actor ?? container.platformConfig.defaultActor
     );
     return c.json({ incident: inc });
   });
@@ -247,7 +271,7 @@ export function createHttpApp(container: AppContainer): Hono {
     const body = (await c.req.json()) as { active: boolean; actor?: string };
     const res = await container.incidentService.triggerKillSwitch(
       body.active,
-      body.actor ?? 'sre-demo'
+      body.actor ?? container.platformConfig.defaultActor
     );
     return c.json(res);
   });

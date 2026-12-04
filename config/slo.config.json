@@ -2,9 +2,29 @@
   "timezone": "Asia/Dhaka",
   "utcOffsetMinutes": 360,
   "defaultWindowDays": 30,
+  "defaultServiceId": "payments-api",
+  "defaultScenarioId": "A",
   "lowTrafficMinRequests": 100,
   "humanRecencyMinutes": 30,
   "gitopsSyncWindowSeconds": 30,
+  "severityThresholds": {
+    "pageBurnRate5m": 14.4,
+    "subsetUserVisibleErrorRate": 0.002,
+    "internalAnomalyErrorRate": 0.01,
+    "retryAmplificationCircuitBreak": 1.05
+  },
+  "objectiveBounds": {
+    "min": 0.9,
+    "max": 0.9999,
+    "step": 0.001
+  },
+  "defaultRoutes": [
+    "/v1/payments/authorize"
+  ],
+  "defaultJourneys": [
+    "checkout-payment",
+    "ledger-posting"
+  ],
   "emergencyPatterns": [
     "emergency",
     "hotfix",
