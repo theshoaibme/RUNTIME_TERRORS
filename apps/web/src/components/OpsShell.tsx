@@ -236,65 +236,7 @@ export function OpsShell() {
             </SidebarGroupContent>
           </SidebarGroup>
         </SidebarContent>
-        <SidebarFooter className="flex flex-col gap-2 p-3">
-          <div className="flex items-center gap-1 px-1">
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={
-                      backendConnected
-                        ? t(UI_TEXT.backendLiveBadge)
-                        : t(UI_TEXT.backendOfflineBadge)
-                    }
-                  />
-                }
-              >
-                {backendConnected ? (
-                  <WifiIcon className="text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <WifiOffIcon className="text-muted-foreground" />
-                )}
-              </TooltipTrigger>
-              <TooltipContent side="top">
-                {backendConnected ? t(UI_TEXT.backendLiveBadge) : t(UI_TEXT.backendOfflineBadge)}
-              </TooltipContent>
-            </Tooltip>
-
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={
-                      degradedMode
-                        ? t(UI_TEXT.degradedBadge)
-                        : autonomy === "L0"
-                          ? t(UI_TEXT.killSwitchActiveBadge)
-                          : `${autonomy} • ${t(UI_TEXT.liveHealthyBadge)}`
-                    }
-                  />
-                }
-              >
-                {degradedMode || autonomy === "L0" ? (
-                  <ShieldAlertIcon className="text-destructive" />
-                ) : (
-                  <ShieldCheckIcon className="text-emerald-600 dark:text-emerald-400" />
-                )}
-              </TooltipTrigger>
-              <TooltipContent side="top">
-                {degradedMode
-                  ? t(UI_TEXT.degradedBadge)
-                  : autonomy === "L0"
-                    ? t(UI_TEXT.killSwitchActiveBadge)
-                    : `${autonomy} • ${t(UI_TEXT.liveHealthyBadge)}`}
-              </TooltipContent>
-            </Tooltip>
-          </div>
-
+        <SidebarFooter className="p-3">
           <SidebarUserMenu
             showBreadcrumb={showBreadcrumb}
             onShowBreadcrumbChange={handleToggleBreadcrumb}
@@ -322,6 +264,63 @@ export function OpsShell() {
                 </Breadcrumb>
               </>
             )}
+            <div className="flex items-center gap-1">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={
+                        backendConnected
+                          ? t(UI_TEXT.backendLiveBadge)
+                          : t(UI_TEXT.backendOfflineBadge)
+                      }
+                    />
+                  }
+                >
+                  {backendConnected ? (
+                    <WifiIcon className="text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <WifiOffIcon className="text-muted-foreground" />
+                  )}
+                </TooltipTrigger>
+                <TooltipContent side="bottom">
+                  {backendConnected ? t(UI_TEXT.backendLiveBadge) : t(UI_TEXT.backendOfflineBadge)}
+                </TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={
+                        degradedMode
+                          ? t(UI_TEXT.degradedBadge)
+                          : autonomy === "L0"
+                            ? t(UI_TEXT.killSwitchActiveBadge)
+                            : `${autonomy} • ${t(UI_TEXT.liveHealthyBadge)}`
+                      }
+                    />
+                  }
+                >
+                  {degradedMode || autonomy === "L0" ? (
+                    <ShieldAlertIcon className="text-destructive" />
+                  ) : (
+                    <ShieldCheckIcon className="text-emerald-600 dark:text-emerald-400" />
+                  )}
+                </TooltipTrigger>
+                <TooltipContent side="bottom">
+                  {degradedMode
+                    ? t(UI_TEXT.degradedBadge)
+                    : autonomy === "L0"
+                      ? t(UI_TEXT.killSwitchActiveBadge)
+                      : `${autonomy} • ${t(UI_TEXT.liveHealthyBadge)}`}
+                </TooltipContent>
+              </Tooltip>
+            </div>
           </div>
 
           <div data-tour="header-controls" className="flex flex-wrap items-center gap-2">
