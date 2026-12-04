@@ -76,7 +76,7 @@ export function ProfilePage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.profileTitle)}</h1>
         <Button
@@ -93,7 +93,7 @@ export function ProfilePage() {
       </div>
 
       {/* User Summary + Role Permissions + Owned Services */}
-      <TourTarget tourId="profile-card" className="grid gap-6 md:grid-cols-2">
+      <TourTarget tourId="profile-card" className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-4">

@@ -17,8 +17,13 @@ import type { TelemetryBundle } from '../../domain/types/telemetry';
 function shouldUseSsl(connectionString: string): boolean {
   if (process.env.DATABASE_SSL === 'false') return false;
   if (process.env.DATABASE_SSL === 'true') return true;
+  if (connectionString.includes('sslmode=disable')) return false;
   if (connectionString.includes('sslmode=require')) return true;
-  return !connectionString.includes('localhost') && !connectionString.includes('127.0.0.1');
+  return (
+    !connectionString.includes('localhost') &&
+    !connectionString.includes('127.0.0.1') &&
+    !connectionString.includes('@postgres:')
+  );
 }
 
 export class PostgresAuditStore implements AuditStore {

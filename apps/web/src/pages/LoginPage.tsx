@@ -113,7 +113,7 @@ export function LoginPage() {
         </div>
       </div>
 
-      <div className="mx-auto flex w-full max-w-md flex-col gap-6 py-8">
+      <div className="mx-auto flex w-full max-w-md flex-col gap-4 py-8">
         <Card>
           <CardHeader>
             <CardTitle className="text-xl">{t(UI_TEXT.loginTitle)}</CardTitle>

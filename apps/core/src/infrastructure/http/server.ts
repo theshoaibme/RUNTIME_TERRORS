@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import { SCENARIO_CATALOG } from '../../adapters/fixtures/fixture-generator';
-import { computeSliMetricsNative, isRustEngineLoaded } from '../../adapters/slo/rust-slo-bridge';
+import { computeSliMetricsNative, isRustEngineLoaded, probeRustEngineUs } from '../../adapters/slo/rust-slo-bridge';
 import { AppError } from '../../application/incident-service';
 import type { LogStreamCategory, UnifiedLogRecord } from '../../application/log-stream-bus';
 import { computeCalibrationSummary } from '../../domain/agent/bounded-agent';
@@ -139,11 +139,23 @@ export function createHttpApp(container: AppContainer): Hono {
     if (!dbOk) {
       return c.json({ status: 'not_ready', db: false, instanceId: container.env.instanceId }, 503);
     }
+    const rustProbe = probeRustEngineUs();
+    const memoryMb = Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10;
     return c.json({
       status: 'ready',
       db: true,
       instanceId: container.env.instanceId,
       adapters: container.getActiveAdapters(),
+      rustEngine: rustProbe.loaded,
+      rustProbeUs: rustProbe.probeUs,
+      uptimeSec: Math.round(process.uptime()),
+      memoryMb,
+      config: {
+        strictLiveMode: container.env.strictLiveMode,
+        executionMode: container.env.remediationExecutionMode,
+        workerPollMs: container.env.workerPollIntervalMs,
+        servicesCount: container.incidentService.getSloConfig().services.length,
+      },
     });
   });
 
@@ -1209,16 +1221,21 @@ export function createHttpApp(container: AppContainer): Hono {
   app.post('/admin/reset', async (c) => {
     const role = (c.req.header('X-Actor-Role') ?? container.platformConfig.defaultRole) as OperatorRole;
     const roleCfg = container.platformConfig.roles.find((r) => r.id === role);
-    if (!roleCfg || !roleCfg.permissions.includes('slo:configure')) {
+    const canReset =
+      roleCfg &&
+      (roleCfg.permissions.includes('slo:configure') ||
+        roleCfg.permissions.includes('incident:execute'));
+    if (!canReset) {
       throw new AppError(
         403,
         'FORBIDDEN',
-        'Admin reset requires slo:configure permission',
-        `Role '${role}' lacks permission 'slo:configure'`,
+        'Admin reset requires slo:configure or incident:execute permission',
+        `Role '${role}' lacks reset permission`,
         'error.forbidden',
         { role: container.platformConfig.approvalRole }
       );
     }
+    await container.store.setGlobalKillSwitch(false);
     await container.store.resetAll();
     invalidateHotCaches();
     return c.json({ reset: true });

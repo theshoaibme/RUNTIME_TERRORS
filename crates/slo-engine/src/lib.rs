@@ -193,9 +193,19 @@ pub unsafe extern "C" fn eval_counter_series(
     0
 }
 
+#[no_mangle]
+pub extern "C" fn rust_engine_probe() -> u32 {
+    1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rust_engine_probe_returns_one() {
+        assert_eq!(rust_engine_probe(), 1);
+    }
 
     #[test]
     fn computes_expected_sli_with_exclusions() {

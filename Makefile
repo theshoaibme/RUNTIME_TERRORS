@@ -1,4 +1,4 @@
-.PHONY: install dev dev-core dev-worker dev-web build test test-arch lint typecheck seed docker-up docker-down docker-logs docker-ps up up-local down update clean emulate emulate-once test-apis incidence
+.PHONY: install dev dev-core dev-worker dev-web build test test-arch lint typecheck seed docker-up docker-down docker-logs docker-ps up up-otel up-local down update clean emulate emulate-once test-apis incidence
 
 install:
 	bun install
@@ -35,6 +35,9 @@ seed:
 
 up: build
 	docker compose up --build -d
+
+up-otel: build
+	docker compose --profile observability up --build -d
 
 up-local: build
 	bun run dev

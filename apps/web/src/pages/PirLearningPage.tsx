@@ -133,7 +133,7 @@ export function PirLearningPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.pirPageTitle)}</h1>
         <div className="flex flex-wrap items-center gap-2">

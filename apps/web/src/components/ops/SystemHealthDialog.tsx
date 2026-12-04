@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   ActivityIcon,
   RefreshCwIcon,
@@ -7,6 +7,7 @@ import {
   WifiIcon,
   WifiOffIcon,
 } from "lucide-react"
+import { Line, LineChart, YAxis } from "recharts"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
@@ -14,6 +15,12 @@ import { apiFetch } from "@/lib/api"
 import { STAT_TONE } from "@/lib/status-styles"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart"
 import {
   Dialog,
   DialogContent,
@@ -28,8 +35,30 @@ interface ReadyProbe {
   dbOk: boolean
   instanceId: string
   rustEngine: boolean
+  rustProbeUs: number
+  uptimeSec: number
+  memoryMb: number
   adapters: Record<string, string>
+  config?: {
+    strictLiveMode: boolean
+    executionMode: string
+    workerPollMs: number
+    servicesCount: number
+  }
 }
+
+interface LatencySample {
+  idx: number
+  time: string
+  latencyMs: number
+}
+
+const latencyChartConfig = {
+  latencyMs: {
+    label: "RTT (ms)",
+    color: "var(--chart-1)",
+  },
+} satisfies ChartConfig
 
 export function SystemHealthDialog() {
   const { t } = useLanguage()
@@ -46,40 +75,66 @@ export function SystemHealthDialog() {
   const [open, setOpen] = useState(false)
   const [probing, setProbing] = useState(false)
   const [probe, setProbe] = useState<ReadyProbe | null>(null)
+  const [samples, setSamples] = useState<LatencySample[]>([])
+  const sampleSeqRef = useRef(0)
 
-  const runProbe = async () => {
+  const runProbe = useCallback(async () => {
     setProbing(true)
     const t0 = performance.now()
     try {
-      const [readyRes, healthRes] = await Promise.all([
-        apiFetch<{
-          status: string
-          db?: boolean
-          instanceId?: string
-          adapters?: Record<string, string>
-        }>("/readyz"),
-        apiFetch<{ rustEngine?: boolean }>("/healthz").catch(() => ({ rustEngine: false })),
-      ])
+      const readyRes = await apiFetch<{
+        status: string
+        db?: boolean
+        instanceId?: string
+        adapters?: Record<string, string>
+        rustEngine?: boolean
+        rustProbeUs?: number
+        uptimeSec?: number
+        memoryMb?: number
+        config?: ReadyProbe["config"]
+      }>("/readyz")
       const latencyMs = Math.max(0.1, Number((performance.now() - t0).toFixed(1)))
       setProbe({
         latencyMs,
         dbOk: Boolean(readyRes?.db),
         instanceId: readyRes?.instanceId ?? "core-api",
-        rustEngine: Boolean(healthRes?.rustEngine),
+        rustEngine: Boolean(readyRes?.rustEngine),
+        rustProbeUs: Number(readyRes?.rustProbeUs ?? 0),
+        uptimeSec: Number(readyRes?.uptimeSec ?? 0),
+        memoryMb: Number(readyRes?.memoryMb ?? 0),
         adapters: readyRes?.adapters ?? {},
+        config: readyRes?.config,
       })
+      const seq = ++sampleSeqRef.current
+      const time = new Date().toLocaleTimeString([], {
+        hour12: false,
+        minute: "2-digit",
+        second: "2-digit",
+      })
+      setSamples((prev) => [...prev.slice(-15), { idx: seq, time, latencyMs }])
     } catch {
       setProbe({
         latencyMs: 0,
         dbOk: false,
         instanceId: "offline",
         rustEngine: false,
+        rustProbeUs: 0,
+        uptimeSec: 0,
+        memoryMb: 0,
         adapters: {},
       })
     } finally {
       setProbing(false)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const timer = window.setInterval(() => {
+      void runProbe()
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [open, runProbe])
 
   const healthOk = !degradedMode && !killSwitchActive && autonomy !== "L0"
   const latency = probe?.latencyMs ?? 0
@@ -191,10 +246,46 @@ export function SystemHealthDialog() {
           </svg>
         </div>
 
+        {/* Live Left-to-Right Latency Chart */}
+        {samples.length > 1 && (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>{t(UI_TEXT.liveLatencyTrendLabel)}</span>
+              <span className="font-mono">{latency} ms</span>
+            </div>
+            <ChartContainer config={latencyChartConfig} className="h-20 w-full">
+              <LineChart data={samples} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
+                <YAxis hide domain={[0, "auto"]} />
+                <ChartTooltip content={<ChartTooltipContent hideLabel />} />
+                <Line
+                  type="monotone"
+                  dataKey="latencyMs"
+                  stroke={speedColor}
+                  strokeWidth={2}
+                  dot={false}
+                  isAnimationActive={true}
+                  animationDuration={250}
+                  animationEasing="linear"
+                />
+              </LineChart>
+            </ChartContainer>
+          </div>
+        )}
+
         <div className="flex flex-col">
           <div className="flex items-center justify-between py-2 text-sm">
             <span className="text-muted-foreground">{t(UI_TEXT.instanceIdLabel)}</span>
             <span className="font-mono font-medium">{probe?.instanceId ?? "—"}</span>
+          </div>
+          <Separator />
+          <div className="flex items-center justify-between py-2 text-sm">
+            <span className="text-muted-foreground">{t(UI_TEXT.databaseStatusLabel)}</span>
+            <Badge
+              variant={probe?.dbOk ? "secondary" : "destructive"}
+              className={probe?.dbOk ? STAT_TONE.healthy : undefined}
+            >
+              {probe?.dbOk ? t(UI_TEXT.dbConnectedLabel) : t(UI_TEXT.dbDisconnectedLabel)}
+            </Badge>
           </div>
           <Separator />
           <div className="flex items-center justify-between py-2 text-sm">
@@ -203,8 +294,22 @@ export function SystemHealthDialog() {
               variant={probe?.rustEngine ? "secondary" : "outline"}
               className={probe?.rustEngine ? STAT_TONE.healthy : undefined}
             >
-              {probe?.rustEngine ? "rust-ffi" : "ts-fallback"}
+              {probe?.rustEngine ? `rust-ffi (${probe.rustProbeUs} µs)` : "ts-fallback"}
             </Badge>
+          </div>
+          <Separator />
+          <div className="flex items-center justify-between py-2 text-sm">
+            <span className="text-muted-foreground">{t(UI_TEXT.memoryUsageLabel)}</span>
+            <span className="font-mono text-xs">
+              {probe ? `${probe.memoryMb} MB · ${probe.uptimeSec}s` : "—"}
+            </span>
+          </div>
+          <Separator />
+          <div className="flex items-center justify-between py-2 text-sm">
+            <span className="text-muted-foreground">{t(UI_TEXT.executionModeLabel)}</span>
+            <span className="font-mono text-xs">
+              {probe?.config ? `${probe.config.executionMode} · ${probe.config.workerPollMs}ms` : "—"}
+            </span>
           </div>
           <Separator />
           <div className="flex items-center justify-between py-2 text-sm">

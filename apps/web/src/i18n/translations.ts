@@ -318,36 +318,36 @@ export const UI_TEXT = {
     en: "Menu",
   },
   navOverview: {
-    bn: "এক নজরে",
+    bn: "সারসংক্ষেপ",
     en: "Overview",
   },
   navSli: {
-    bn: "আসল ত্রুটি",
-    en: "True Errors",
+    bn: "এসএলআই",
+    en: "SLI",
   },
   navAttribution: {
-    bn: "মূল কারণ",
-    en: "Root Cause",
+    bn: "কারণ",
+    en: "Attribution",
   },
   navRecovery: {
     bn: "সমাধান",
     en: "Recovery",
   },
   navAgent: {
-    bn: "এআই নিয়ন্ত্রণ",
-    en: "AI Control",
+    bn: "এজেন্ট",
+    en: "Agent",
   },
   navWorkers: {
     bn: "ওয়ার্কার্স",
     en: "Workers",
   },
   navLogs: {
-    bn: "সিস্টেম লগস",
+    bn: "লগস",
     en: "Logs",
   },
   navAlerts: {
-    bn: "সতর্কতা ও ইতিহাস",
-    en: "Alerts & History",
+    bn: "সতর্কতা",
+    en: "Alerts",
   },
   navProfile: {
     bn: "প্রোফাইল",
@@ -1321,12 +1321,12 @@ export const UI_TEXT = {
     en: "No AI steps recorded yet. Click Run Agent above to execute bounded tools and guardrail checks.",
   },
   navObservability: {
-    bn: "প্ল্যাটফর্ম হেলথ",
+    bn: "পর্যবেক্ষণ",
     en: "Observability",
   },
   navPir: {
-    bn: "PIR ও লার্নিং",
-    en: "PIR & Learning",
+    bn: "পিআইআর",
+    en: "PIR",
   },
   obsPageTitle: {
     bn: "অবজারভেবিলিটি",
@@ -2319,6 +2319,30 @@ export const UI_TEXT = {
   speedSlowLabel: {
     bn: "ধীর",
     en: "Slow",
+  },
+  liveLatencyTrendLabel: {
+    bn: "লাইভ ল্যাটেন্সি প্রবণতা (বাম থেকে ডান)",
+    en: "Live Latency Trend (L → R)",
+  },
+  memoryUsageLabel: {
+    bn: "মেমরি ও আপটাইম",
+    en: "Memory & Uptime",
+  },
+  executionModeLabel: {
+    bn: "এক্সিকিউশন ও পোলিং",
+    en: "Execution & Poll",
+  },
+  databaseStatusLabel: {
+    bn: "ডাটাবেস",
+    en: "Database",
+  },
+  dbConnectedLabel: {
+    bn: "সংযুক্ত",
+    en: "Connected",
+  },
+  dbDisconnectedLabel: {
+    bn: "বিচ্ছিন্ন",
+    en: "Disconnected",
   },
 }
 

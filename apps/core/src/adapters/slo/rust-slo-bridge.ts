@@ -49,6 +49,7 @@ type NativeLib = {
       windowMinutes: number,
       outPtr: ReturnType<typeof ptr>
     ) => number;
+    rust_engine_probe: () => number;
   };
 };
 
@@ -102,6 +103,10 @@ function getNativeLib(): NativeLib | null {
         args: [FFIType.ptr, FFIType.ptr, FFIType.u32, FFIType.u32, FFIType.ptr],
         returns: FFIType.i32,
       },
+      rust_engine_probe: {
+        args: [],
+        returns: FFIType.u32,
+      },
     }) as unknown as NativeLib;
   } catch {
     cachedLib = null;
@@ -111,6 +116,17 @@ function getNativeLib(): NativeLib | null {
 
 export function isRustEngineLoaded(): boolean {
   return getNativeLib() !== null;
+}
+
+export function probeRustEngineUs(): { loaded: boolean; probeUs: number } {
+  const lib = getNativeLib();
+  if (!lib) {
+    return { loaded: false, probeUs: 0 };
+  }
+  const start = performance.now();
+  const ok = lib.symbols.rust_engine_probe();
+  const elapsedUs = Math.max(0.1, Number(((performance.now() - start) * 1000).toFixed(2)));
+  return { loaded: ok === 1, probeUs: elapsedUs };
 }
 
 function roundTo(val: number, decimals: number): number {

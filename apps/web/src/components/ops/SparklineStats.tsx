@@ -294,6 +294,7 @@ export function SparklineCapsuleBarsCard({
   data,
   badge,
 }: SparklineCapsuleBarsCardProps) {
+  const safeData = data.length > 0 ? data : [{ label: "—", val: 0 }]
   return (
     <Card size="sm" className="h-full min-w-0">
       <CardHeader className="pb-2">
@@ -310,7 +311,7 @@ export function SparklineCapsuleBarsCard({
       </CardHeader>
       <CardContent>
         <ChartContainer config={baseConfig} className="h-12 w-full">
-          <BarChart data={data} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
+          <BarChart data={safeData} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
             <YAxis domain={[0, "dataMax"]} hide />
             <ChartTooltip
               allowEscapeViewBox={{ x: true, y: true }}
@@ -358,6 +359,7 @@ export function SparklineThresholdCard({
   badge,
 }: SparklineThresholdCardProps) {
   const gradId = `reui-thresh-${id}`
+  const safeData = data.length > 0 ? data : [{ label: "—", val: 0 }, { label: "—", val: 0 }]
   return (
     <Card size="sm" className="h-full min-w-0">
       <CardHeader className="pb-2">
@@ -371,7 +373,7 @@ export function SparklineThresholdCard({
       </CardHeader>
       <CardContent>
         <ChartContainer config={baseConfig} className="h-12 w-full">
-          <AreaChart data={data} margin={{ top: 4, right: 2, bottom: 0, left: 2 }}>
+          <AreaChart data={safeData} margin={{ top: 4, right: 2, bottom: 0, left: 2 }}>
             <defs>
               <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor={color} stopOpacity={0.3} />

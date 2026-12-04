@@ -12,6 +12,12 @@ function HomeRoute() {
   return <LandingPage />
 }
 
+function ProtectedRoute() {
+  const { currentUser } = useOps()
+  if (!currentUser) return <Navigate to="/login" replace />
+  return <OpsShell />
+}
+
 function LoginRoute() {
   const { currentUser } = useOps()
   if (currentUser) return <Navigate to="/" replace />
@@ -23,7 +29,7 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<HomeRoute />} />
       {Object.values(NAV_TO_PATH).map((path) => (
-        <Route key={path} path={path} element={<HomeRoute />} />
+        <Route key={path} path={path} element={<ProtectedRoute />} />
       ))}
       <Route path="/login" element={<LoginRoute />} />
       <Route path="/docs" element={<ApiDocsPage />} />

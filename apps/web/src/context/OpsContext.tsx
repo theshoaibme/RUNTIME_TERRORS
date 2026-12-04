@@ -513,11 +513,15 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   // Sync URL on mount, auth state change, or disallowed route for active role
   useEffect(() => {
     if (typeof window === "undefined") return
+    const path = window.location.pathname
+    if (path === "/docs" || path === "/api-docs") return
     if (!currentUser) {
-      syncUrlPath(LOGIN_PATH, true)
+      if (path !== "/" && path !== LOGIN_PATH) {
+        syncUrlPath(LOGIN_PATH, true)
+      }
       return
     }
-    const { nav, known } = pathToNav(window.location.pathname)
+    const { nav, known } = pathToNav(path)
     if (!known) {
       syncUrlPath(NAV_TO_PATH[state.activeNav] ?? NAV_TO_PATH.overview, true)
       return
@@ -555,11 +559,15 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined") return
     const handlePopState = () => {
+      const path = window.location.pathname
+      if (path === "/docs" || path === "/api-docs") return
       if (!currentUser) {
-        syncUrlPath(LOGIN_PATH, true)
+        if (path !== "/" && path !== LOGIN_PATH) {
+          syncUrlPath(LOGIN_PATH, true)
+        }
         return
       }
-      const { nav, known } = pathToNav(window.location.pathname)
+      const { nav, known } = pathToNav(path)
       if (!known || !canRoleAccessNav(role, nav)) {
         syncUrlPath(NAV_TO_PATH.overview, true)
         setState((p) => ({ ...p, activeNav: "overview" }))
@@ -1270,26 +1278,37 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     )
   }
 
-  const resetDemo = () => {
+  const resetDemo = async () => {
     if (blockIfReadOnly()) return
     localStorage.removeItem(STORAGE_KEY)
+    setLiveSamples([])
+    setKillSwitchActive(false)
+    if (backendConnected) {
+      try {
+        await postBackendAction("/admin/reset", "POST", {})
+        await syncFromBackend()
+        notifyKey("toastDemoReset", "info")
+      } catch (err) {
+        showBackendError(err)
+      }
+      return
+    }
     setState((p) => ({
       activeNav: "overview",
       currentUserId: p.currentUserId,
       users: INITIAL_USERS,
       autonomy: "L2",
-      reasoningAdapter: "llm",
-      telemetryAdapter: "fixture",
+      reasoningAdapter: strictLiveMode ? "rules" : "llm",
+      telemetryAdapter: strictLiveMode ? "live" : "fixture",
       degradedMode: false,
-      activeScenarioId: INITIAL_SCENARIOS[0].id,
+      activeScenarioId: strictLiveMode ? "NONE" : INITIAL_SCENARIOS[0].id,
       exclusions: DEFAULT_EXCLUSIONS,
-      scenarios: INITIAL_SCENARIOS,
-      services: INITIAL_SERVICES,
-      alerts: INITIAL_ALERTS,
+      scenarios: strictLiveMode ? [] : INITIAL_SCENARIOS,
+      services: strictLiveMode ? p.services : INITIAL_SERVICES,
+      alerts: strictLiveMode ? [] : INITIAL_ALERTS,
       notifications: [],
     }))
     notifyKey("toastDemoReset", "info")
-    runBackendSync(() => postBackendAction("/admin/reset", "POST"))
   }
 
   const unreadNotificationCount = useMemo(

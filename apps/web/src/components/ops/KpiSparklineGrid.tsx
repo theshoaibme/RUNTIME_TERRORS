@@ -28,17 +28,25 @@ export function KpiSparklineGrid() {
         incidentSeries: liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: s.activeCount })),
       }
     }
+    if (activeScenario.id === "NONE") {
+      return {
+        sliSeries: [],
+        budgetSeries: [],
+        burnSeries: [],
+        incidentSeries: [],
+      }
+    }
     return {
       sliSeries: [
-        { label: "T-2", val: Number(Math.min(100, computedSli.sliSuccessPct + 1.2).toFixed(2)) },
+        { label: "T-1", val: computedSli.sliSuccessPct },
         { label: "Now", val: computedSli.sliSuccessPct },
       ],
       budgetSeries: [
-        { label: "T-2", val: Number(Math.min(100, activeScenario.budgetRemainingPct + 4).toFixed(1)) },
+        { label: "T-1", val: activeScenario.budgetRemainingPct },
         { label: "Now", val: activeScenario.budgetRemainingPct },
       ],
       burnSeries: [
-        { label: "T-2", val: Number(Math.max(0.1, computedSli.burnRate * 0.7).toFixed(1)) },
+        { label: "T-1", val: computedSli.burnRate },
         { label: "Now", val: computedSli.burnRate },
       ],
       incidentSeries: [
@@ -48,6 +56,7 @@ export function KpiSparklineGrid() {
     }
   }, [
     liveSamples,
+    activeScenario.id,
     computedSli.sliSuccessPct,
     computedSli.burnRate,
     activeScenario.budgetRemainingPct,

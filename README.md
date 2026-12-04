@@ -37,12 +37,18 @@ The backend follows **Hexagonal Architecture (Ports & Adapters)** so domain logi
 ├── apps/
 │   ├── core/                     # Bun + Hono Hexagonal Backend & separate outbox worker
 │   │   ├── src/domain/           # Pure domain core (SLO, attribution, safety chain, guardrails)
-│   │   ├── src/application/      # Use-case orchestration (incident-service.ts)
-│   │   ├── src/adapters/         # Swappable adapters (metrics, logs, traces, reasoning, SQLite)
-│   │   ├── src/infrastructure/   # Hono HTTP server, OTel metrics, config loader
-│   │   └── tests/                # Architecture, contract, safety, replay, & chaos tests
+│   │   ├── src/application/      # Use-case orchestration (incident-service, worker-service, log-stream-bus)
+│   │   ├── src/adapters/         # Swappable adapters (Postgres, SQLite, Live OTel, Rust FFI bridge, LLM/Rules)
+│   │   ├── src/infrastructure/   # Hono HTTP server, OpenAPI, OTel metrics, config loader
+│   │   └── tests/                # Architecture, contract, safety, replay, smoke, E2E & chaos tests
 │   └── web/                      # Vite + React + TypeScript + Tailwind + shadcn/ui Console
 │       └── src/                  # Bilingual (en/bn) operator views & live polling
+├── crates/
+│   └── slo-engine/               # Rust cdylib native FFI kernel (SLI, batch aggregation, rollover eval)
+├── scripts/
+│   ├── incidence.sh              # Interactive high-traffic real-time incident & log generator (`make incidence`)
+│   ├── live-traffic-sim.sh       # Automated live telemetry loop (`make emulate`)
+│   └── hit-all-apis.sh           # Full 36-endpoint live API smoke runner (`make test-apis`)
 ├── packages/
 │   └── i18n/                     # Shared English (en.json) & Bangla (bn.json) dictionaries
 ├── config/
@@ -86,6 +92,9 @@ Or start each process individually:
 make dev-core     # Core API on http://localhost:4001
 make dev-worker   # Separate outbox worker process
 make dev-web      # Operator UI on http://localhost:5173
+make incidence    # Interactive service menu for real-time high-traffic incidents & logs
+make emulate      # Continuous randomized telemetry simulation
+make test-apis    # Hit all live HTTP endpoints and print status + latency summary
 ```
 
 ### 2. Multi-Instance Docker Stack (`R7` + `R17`)

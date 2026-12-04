@@ -1,6 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       - POSTGRES_DB=${POSTGRES_DB:-chabagan}
       - POSTGRES_USER=${POSTGRES_USER:-chabagan}
@@ -14,6 +15,8 @@ services:
       retries: 5
 
   core-api-1:
+    image: chabagan-core:latest
+    restart: unless-stopped
     build:
       context: .
       dockerfile: Dockerfile.core
@@ -23,6 +26,7 @@ services:
       - CORE_INSTANCE_ID=core-api-1
       - DATABASE_PATH=/app/data/cha-bagan.db
       - DATABASE_URL=${DATABASE_URL:-postgres://chabagan:chabagan@postgres:5432/chabagan}
+      - DATABASE_SSL=${DATABASE_SSL:-false}
       - SLO_CONFIG_PATH=/app/config/slo.config.json
       - PLATFORM_CONFIG_PATH=/app/config/platform.config.json
       - REMEDIATION_EXECUTION_MODE=${REMEDIATION_EXECUTION_MODE:-async}
@@ -44,21 +48,22 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:4001/readyz"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4001/readyz"]
       interval: 5s
       timeout: 3s
       retries: 3
 
   core-api-2:
-    build:
-      context: .
-      dockerfile: Dockerfile.core
+    image: chabagan-core:latest
+    pull_policy: never
+    restart: unless-stopped
     environment:
       - NODE_ENV=production
       - CORE_PORT=4001
       - CORE_INSTANCE_ID=core-api-2
       - DATABASE_PATH=/app/data/cha-bagan.db
       - DATABASE_URL=${DATABASE_URL:-postgres://chabagan:chabagan@postgres:5432/chabagan}
+      - DATABASE_SSL=${DATABASE_SSL:-false}
       - SLO_CONFIG_PATH=/app/config/slo.config.json
       - PLATFORM_CONFIG_PATH=/app/config/platform.config.json
       - REMEDIATION_EXECUTION_MODE=${REMEDIATION_EXECUTION_MODE:-async}
@@ -80,21 +85,22 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:4001/readyz"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4001/readyz"]
       interval: 5s
       timeout: 3s
       retries: 3
 
   core-worker:
-    build:
-      context: .
-      dockerfile: Dockerfile.core
+    image: chabagan-core:latest
+    pull_policy: never
+    restart: unless-stopped
     command: ["bun", "run", "--cwd", "apps/core", "worker"]
     environment:
       - NODE_ENV=production
       - CORE_INSTANCE_ID=core-worker-1
       - DATABASE_PATH=/app/data/cha-bagan.db
       - DATABASE_URL=${DATABASE_URL:-postgres://chabagan:chabagan@postgres:5432/chabagan}
+      - DATABASE_SSL=${DATABASE_SSL:-false}
       - SLO_CONFIG_PATH=/app/config/slo.config.json
       - PLATFORM_CONFIG_PATH=/app/config/platform.config.json
       - REMEDIATION_EXECUTION_MODE=${REMEDIATION_EXECUTION_MODE:-async}
@@ -120,6 +126,7 @@ services:
 
   prometheus:
     image: prom/prometheus:v2.55.1
+    profiles: ["observability"]
     volumes:
       - ./otel/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
@@ -127,11 +134,13 @@ services:
 
   loki:
     image: grafana/loki:3.3.2
+    profiles: ["observability"]
     ports:
       - "3100:3100"
 
   tempo:
     image: grafana/tempo:2.6.1
+    profiles: ["observability"]
     command: ["-config.file=/etc/tempo.yaml"]
     volumes:
       - ./otel/tempo.yaml:/etc/tempo.yaml:ro
@@ -140,6 +149,7 @@ services:
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.114.0
+    profiles: ["observability"]
     command: ["--config=/etc/otelcol-contrib/config.yaml"]
     volumes:
       - ./otel/otel-collector-contrib.yaml:/etc/otelcol-contrib/config.yaml:ro
@@ -149,14 +159,19 @@ services:
       - "8889:8889"
 
   web:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: Dockerfile.web
       args:
         VITE_API_BASE_URL: /api
+        VITE_USE_FIXTURES: "false"
 
   nginx:
-    image: nginx:1.27-alpine
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: Dockerfile.nginx
     ports:
       - "8080:80"
     volumes:
