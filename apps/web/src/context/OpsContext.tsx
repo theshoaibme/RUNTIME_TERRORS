@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react"
 import { INITIAL_ALERTS, INITIAL_SCENARIOS, INITIAL_SERVICES } from "@/data/scenarios"
 import { INITIAL_USERS } from "@/data/users"
 import { useLanguage } from "@/i18n/context"
+import { ApiError, USE_FIXTURES } from "@/lib/api"
+import { checkBackendReady, fetchBackendState, postBackendAction } from "@/lib/backend-sync"
 import { toast } from "@/components/ui/toast"
 import type {
   AutonomyLevel,
@@ -48,10 +50,19 @@ interface OpsState {
   alerts: PlatformAlert[]
 }
 
+interface LiveSample {
+  sli: number
+  budget: number
+  burnRate: number
+  activeCount: number
+}
+
 interface OpsContextValue extends OpsState {
   currentUser: UserAccount | null
   role: RoleId
   isLoading: boolean
+  backendConnected: boolean
+  liveSamples: LiveSample[]
   activeScenario: ScenarioIncident
   computedSli: ComputedSli
   setActiveNav: (nav: NavSection) => void
@@ -131,6 +142,83 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   const { lang } = useLanguage()
   const [state, setState] = useState<OpsState>(loadInitialState)
   const [isLoading, setIsLoading] = useState(false)
+  const [backendConnected, setBackendConnected] = useState(false)
+  const [liveSamples, setLiveSamples] = useState<LiveSample[]>([])
+
+  const syncFromBackend = async () => {
+    try {
+      let data = await fetchBackendState()
+      if (data.incidents.length === 0) {
+        await postBackendAction("/scenarios/A/replay", "POST", {})
+        data = await fetchBackendState()
+      }
+      setState((p) => {
+        const nextScenarios = data.incidents.length > 0 ? data.incidents : p.scenarios
+        const nextId =
+          data.incidents.length > 0 && !data.incidents.some((i) => i.id === p.activeScenarioId)
+            ? data.incidents[0].id
+            : p.activeScenarioId
+        const active = nextScenarios.find((s) => s.id === nextId) ?? nextScenarios[0]
+        const activeCount = nextScenarios.filter((s) => s.status !== "RESOLVED").length
+        const errPct =
+          (active.requestBreakdown.userVisibleFailedRequests /
+            Math.max(1, active.requestBreakdown.totalRawRequests)) *
+          100
+        const sli = Number(Math.max(0, 100 - errPct).toFixed(2))
+        const burnRate = Number(
+          (errPct / Math.max(0.01, 100 - p.exclusions.sloObjective)).toFixed(1)
+        )
+        setLiveSamples((prev) => [
+          ...prev.slice(-7),
+          { sli, budget: active.budgetRemainingPct, burnRate, activeCount },
+        ])
+        return {
+          ...p,
+          services: data.services.length > 0 ? data.services : p.services,
+          scenarios: nextScenarios,
+          activeScenarioId: nextId,
+          alerts: data.alerts.length > 0 ? data.alerts : p.alerts,
+          reasoningAdapter: data.reasoningAdapter,
+          telemetryAdapter: data.telemetryAdapter,
+        }
+      })
+    } catch {
+      // keep existing state if sync fails
+    }
+  }
+
+  useEffect(() => {
+    if (USE_FIXTURES) return
+    let active = true
+    const poll = async () => {
+      const ready = await checkBackendReady()
+      if (!active) return
+      setBackendConnected(ready)
+      if (ready) {
+        await syncFromBackend()
+      }
+    }
+    void poll()
+    const timer = setInterval(() => {
+      void poll()
+    }, 3000)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [])
+
+  const runBackendSync = (fn: () => Promise<unknown>) => {
+    if (!backendConnected) return
+    void fn()
+      .then(() => syncFromBackend())
+      .catch((err) => {
+        if (err instanceof ApiError) {
+          toast.add({ title: `${err.status}: ${err.message}`, type: "error" })
+        }
+        void syncFromBackend()
+      })
+  }
 
   const triggerBriefLoad = () => {
     setIsLoading(true)
@@ -302,6 +390,12 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   }
   const setAutonomy = (autonomy: AutonomyLevel) => {
     setState((p) => ({ ...p, autonomy }))
+    runBackendSync(() =>
+      postBackendAction(`/incidents/${activeScenario.id}/agent/autonomy`, "POST", {
+        level: autonomy,
+        actor: currentUser?.email ?? role,
+      })
+    )
     notify(
       `স্বাধীনতার স্তর ${autonomy} এ পরিবর্তন করা হয়েছে`,
       `Autonomy level changed to ${autonomy}`,
@@ -336,6 +430,12 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       "Kill Switch activated! Agent dropped to L0.",
       "error"
     )
+    runBackendSync(() =>
+      postBackendAction("/agent/kill-switch", "POST", {
+        active: true,
+        actor: currentUser?.email ?? role,
+      })
+    )
   }
 
   const setDegradedMode = (degradedMode: boolean) => {
@@ -352,8 +452,21 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     setState((p) => ({ ...p, activeScenarioId }))
   }
 
-  const updateExclusions = (patch: Partial<ExclusionConfig>) =>
-    setState((p) => ({ ...p, exclusions: { ...p.exclusions, ...patch } }))
+  const updateExclusions = (patch: Partial<ExclusionConfig>) => {
+    setState((p) => {
+      const nextExclusions = { ...p.exclusions, ...patch }
+      runBackendSync(() =>
+        postBackendAction("/slo/config", "PATCH", {
+          exclusions: [
+            { id: "canary", name: "canary", enabled: nextExclusions.excludeCanary },
+            { id: "rate_limit", name: "rate_limit", enabled: nextExclusions.excludeRateLimited },
+            { id: "retries", name: "retries", enabled: nextExclusions.excludeRetries },
+          ],
+        })
+      )
+      return { ...p, exclusions: nextExclusions }
+    })
+  }
 
   const approveAction = (actionId: string) => {
     if (state.degradedMode) {
@@ -375,6 +488,13 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       ),
     }))
     notify("অ্যাকশনটি অনুমোদিত হয়েছে", "Action approved", "success")
+    runBackendSync(() =>
+      postBackendAction(`/incidents/${activeScenario.id}/approvals`, "POST", {
+        actionId,
+        decision: "approve",
+        actor: currentUser?.email ?? role,
+      })
+    )
   }
 
   const executeAction = (actionId: string) => {
@@ -411,6 +531,13 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       "Action executed! Verify recovery next.",
       "success"
     )
+    runBackendSync(() =>
+      postBackendAction(`/incidents/${activeScenario.id}/actions`, "POST", {
+        actionId,
+        actor: currentUser?.email ?? role,
+        idempotencyKey: `${activeScenario.id}-${actionId}`,
+      })
+    )
   }
 
   const replayAction = (actionId: string) => {
@@ -431,6 +558,13 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       "Duplicate replay suppressed! Side effect applied only once.",
       "info"
     )
+    runBackendSync(() =>
+      postBackendAction(`/incidents/${activeScenario.id}/actions`, "POST", {
+        actionId,
+        actor: currentUser?.email ?? role,
+        idempotencyKey: `${activeScenario.id}-${actionId}`,
+      })
+    )
   }
 
   const rejectToReview = () => {
@@ -448,6 +582,12 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       ),
     }))
     notify("পর্যালোচনায় পাঠানো হয়েছে", "Returned to review", "info")
+    runBackendSync(() =>
+      postBackendAction(`/incidents/${activeScenario.id}/approvals`, "POST", {
+        decision: "reject",
+        actor: currentUser?.email ?? role,
+      })
+    )
   }
 
   const escalateIncident = () => {
@@ -465,6 +605,12 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       ),
     }))
     notify("মানুষের হাতে হস্তান্তর করা হয়েছে", "Escalated to human", "info")
+    runBackendSync(() =>
+      postBackendAction(`/incidents/${activeScenario.id}/approvals`, "POST", {
+        decision: "escalate",
+        actor: currentUser?.email ?? role,
+      })
+    )
   }
 
   const verifyRecovery = () => {
@@ -484,6 +630,13 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       ),
     }))
     notify("সার্ভিস সুস্থ হয়েছে! এখন ঘটনা বন্ধ করতে পারবেন।", "Recovery verified! Ready to close.", "success")
+    runBackendSync(() =>
+      postBackendAction(`/incidents/${activeScenario.id}/verification`, "POST", {
+        causeRemoved: true,
+        symptomResolved: true,
+        actor: currentUser?.email ?? role,
+      })
+    )
   }
 
   const closeIncident = () => {
@@ -521,6 +674,12 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       ),
     }))
     notify("ঘটনাটি সফলভাবে বন্ধ করা হয়েছে", "Incident closed successfully", "success")
+    runBackendSync(() =>
+      postBackendAction(`/incidents/${activeScenario.id}/closure`, "POST", {
+        actor: currentUser?.email ?? role,
+        recoverySummary: "Verified in UI",
+      })
+    )
   }
 
   const reopenIncident = (reason: string) => {
@@ -539,6 +698,12 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       ),
     }))
     notify("ঘটনাটি পুনরায় খোলা হয়েছে", "Incident reopened", "info")
+    runBackendSync(() =>
+      postBackendAction(`/incidents/${activeScenario.id}/reopen`, "POST", {
+        actor: currentUser?.email ?? role,
+        reason,
+      })
+    )
   }
 
   const editPlanAction = (actionId: string, newTitle: string, newTarget: string) => {
@@ -581,6 +746,12 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       ),
     }))
     notify("দায়িত্ব আপনার হাতে নেওয়া হয়েছে", "You took over control", "info")
+    runBackendSync(() =>
+      postBackendAction(`/incidents/${activeScenario.id}/agent/autonomy`, "POST", {
+        level: "L0",
+        actor: currentUser?.email ?? role,
+      })
+    )
   }
 
   const setAdapters = (patch: {
@@ -593,6 +764,14 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       telemetryAdapter: patch.telemetryAdapter ?? p.telemetryAdapter,
     }))
     notify("অ্যাডাপ্টার পরিবর্তন করা হয়েছে", "Adapter switched", "info")
+    runBackendSync(() =>
+      postBackendAction("/adapter-switch", "POST", {
+        reasoning: patch.reasoningAdapter,
+        metrics: patch.telemetryAdapter,
+        logs: patch.telemetryAdapter,
+        traces: patch.telemetryAdapter,
+      })
+    )
   }
 
   const correctAttribution = (newObjectName: string, newField: string, note: string) => {
@@ -618,6 +797,18 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       ),
     }))
     notify("সংশোধন সংরক্ষণ করা হয়েছে", "Attribution correction saved", "success")
+    runBackendSync(() =>
+      postBackendAction(`/incidents/${activeScenario.id}/attribution`, "POST", {
+        objectKind: activeScenario.attribution.objectKind,
+        objectName: newObjectName,
+        field: newField,
+        previousValue: activeScenario.attribution.previousValue,
+        currentValue: activeScenario.attribution.currentValue,
+        changeEvent: activeScenario.attribution.commitSha,
+        actor: currentUser?.email ?? role,
+        note,
+      })
+    )
   }
 
   const answerClarification = (optionIndex: number) => {
@@ -656,6 +847,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       alerts: INITIAL_ALERTS,
     }))
     notify("ডেমো প্রথম অবস্থায় রিসেট হয়েছে", "Demo data reset", "info")
+    runBackendSync(() => postBackendAction("/admin/reset", "POST"))
   }
 
   return (
@@ -665,6 +857,8 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         currentUser,
         role,
         isLoading,
+        backendConnected,
+        liveSamples,
         activeScenario,
         computedSli,
         setActiveNav,

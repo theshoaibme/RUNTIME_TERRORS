@@ -24,6 +24,10 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     document.documentElement.lang = lang
+    document.title =
+      lang === "bn"
+        ? "CHA-BAGAN OPS AI — কলাপাতা পে"
+        : "CHA-BAGAN OPS AI — Kolapata Pay"
   }, [lang])
 
   const t = (text: LocalizedText) => text[lang]

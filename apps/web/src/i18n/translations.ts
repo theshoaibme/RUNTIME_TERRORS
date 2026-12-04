@@ -206,8 +206,8 @@ export const UI_TEXT = {
     en: "Safest steps first. Humans stay in control.",
   },
   safetyGatesTitle: {
-    bn: "নিরাপত্তা পরীক্ষা (৮টি ধাপ)",
-    en: "Safety Checks (8 Steps)",
+    bn: "নিরাপত্তা পরীক্ষা",
+    en: "Safety Checks",
   },
   approveBtn: {
     bn: "অনুমোদন দিন",
@@ -607,6 +607,14 @@ export const UI_TEXT = {
   permReadOnlyBudget: {
     bn: "বাজেট ও অডিট পর্যবেক্ষণ (শুধু দেখা)",
     en: "Budget & Audit Oversight (Read-Only)",
+  },
+  backendLiveBadge: {
+    bn: "ব্যাকএন্ড সংযুক্ত",
+    en: "Backend Live",
+  },
+  backendOfflineBadge: {
+    bn: "লোকাল মোড",
+    en: "Local Mode",
   },
 }
 

@@ -27,11 +27,6 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-} from "@/components/ui/resizable"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import {
@@ -134,96 +129,90 @@ export function AttributionPage() {
       </Alert>
 
       {/* Responsive Split-Pane Attribution & Evidence */}
-      <ResizablePanelGroup orientation="horizontal" className="min-h-80 rounded-lg bg-card">
-        <ResizablePanel defaultSize={50} minSize={30} className="p-4">
-          <div className="flex flex-col gap-4">
-            <CodeBlock size="sm">
-              <CodeBlockHeader>
-                <CodeBlockTitle>{t(UI_TEXT.configDiffTitle)}</CodeBlockTitle>
-                <CodeBlockActions>
-                  <CodeBlockCopyButton value={diffRaw} />
-                </CodeBlockActions>
-              </CodeBlockHeader>
-              <CodeBlockContent>
-                <CodeBlockLine variant="removed">
-                  {attr.field}: {attr.previousValue}
-                </CodeBlockLine>
-                <CodeBlockLine variant="added">
-                  {attr.field}: {attr.currentValue}
-                </CodeBlockLine>
-              </CodeBlockContent>
-            </CodeBlock>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-4">
+          <CodeBlock size="sm">
+            <CodeBlockHeader>
+              <CodeBlockTitle>{t(UI_TEXT.configDiffTitle)}</CodeBlockTitle>
+              <CodeBlockActions>
+                <CodeBlockCopyButton value={diffRaw} />
+              </CodeBlockActions>
+            </CodeBlockHeader>
+            <CodeBlockContent>
+              <CodeBlockLine variant="removed">
+                {attr.field}: {attr.previousValue}
+              </CodeBlockLine>
+              <CodeBlockLine variant="added">
+                {attr.field}: {attr.currentValue}
+              </CodeBlockLine>
+            </CodeBlockContent>
+          </CodeBlock>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">{t(UI_TEXT.ruledOutTitle)}</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-2">
-                {attr.ruledOut.map((item, idx) => (
-                  <div key={idx} className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <XCircleIcon className="shrink-0" />
-                    <span>{t(item)}</span>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          </div>
-        </ResizablePanel>
-
-        <ResizableHandle withHandle />
-
-        <ResizablePanel defaultSize={50} minSize={30} className="p-4">
-          <Card>
+          <Card className="min-w-0">
             <CardHeader>
-              <CardTitle className="text-base">{t(UI_TEXT.evidenceLinksTitle)}</CardTitle>
+              <CardTitle className="text-base">{t(UI_TEXT.ruledOutTitle)}</CardTitle>
             </CardHeader>
-            <CardContent>
-              <Tabs defaultValue="metric">
-                <TabsList>
-                  <TabsTrigger value="metric">{t(UI_TEXT.tabMetric)}</TabsTrigger>
-                  <TabsTrigger value="log">{t(UI_TEXT.tabLog)}</TabsTrigger>
-                  <TabsTrigger value="trace">{t(UI_TEXT.tabTrace)}</TabsTrigger>
-                  <TabsTrigger value="query">{t(UI_TEXT.tabQuery)}</TabsTrigger>
-                </TabsList>
-                <TabsContent value="metric">
-                  <CodeBlock size="sm">
-                    <CodeBlockContent>
-                      <CodeBlockLine>{attr.evidenceMetric}</CodeBlockLine>
-                    </CodeBlockContent>
-                  </CodeBlock>
-                </TabsContent>
-                <TabsContent value="log">
-                  <CodeBlock size="sm">
-                    <CodeBlockContent>
-                      <CodeBlockLine>{attr.evidenceLog}</CodeBlockLine>
-                    </CodeBlockContent>
-                  </CodeBlock>
-                </TabsContent>
-                <TabsContent value="trace">
-                  <Trace className="pt-2">
-                    <TraceLine status="error">
-                      <TraceTitle>{attr.evidenceTrace}</TraceTitle>
-                      <TraceDescription>{attr.commitSha}</TraceDescription>
-                    </TraceLine>
-                  </Trace>
-                </TabsContent>
-                <TabsContent value="query">
-                  <CodeBlock size="sm">
-                    <CodeBlockHeader>
-                      <CodeBlockActions>
-                        <CodeBlockCopyButton value={attr.evidenceQuery} />
-                      </CodeBlockActions>
-                    </CodeBlockHeader>
-                    <CodeBlockContent>
-                      <CodeBlockLine>{attr.evidenceQuery}</CodeBlockLine>
-                    </CodeBlockContent>
-                  </CodeBlock>
-                </TabsContent>
-              </Tabs>
+            <CardContent className="flex flex-col gap-2">
+              {attr.ruledOut.map((item, idx) => (
+                <div key={idx} className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <XCircleIcon className="shrink-0" />
+                  <span>{t(item)}</span>
+                </div>
+              ))}
             </CardContent>
           </Card>
-        </ResizablePanel>
-      </ResizablePanelGroup>
+        </div>
+
+        <Card className="min-w-0">
+          <CardHeader>
+            <CardTitle className="text-base">{t(UI_TEXT.evidenceLinksTitle)}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Tabs defaultValue="metric">
+              <TabsList>
+                <TabsTrigger value="metric">{t(UI_TEXT.tabMetric)}</TabsTrigger>
+                <TabsTrigger value="log">{t(UI_TEXT.tabLog)}</TabsTrigger>
+                <TabsTrigger value="trace">{t(UI_TEXT.tabTrace)}</TabsTrigger>
+                <TabsTrigger value="query">{t(UI_TEXT.tabQuery)}</TabsTrigger>
+              </TabsList>
+              <TabsContent value="metric">
+                <CodeBlock size="sm">
+                  <CodeBlockContent>
+                    <CodeBlockLine>{attr.evidenceMetric}</CodeBlockLine>
+                  </CodeBlockContent>
+                </CodeBlock>
+              </TabsContent>
+              <TabsContent value="log">
+                <CodeBlock size="sm">
+                  <CodeBlockContent>
+                    <CodeBlockLine>{attr.evidenceLog}</CodeBlockLine>
+                  </CodeBlockContent>
+                </CodeBlock>
+              </TabsContent>
+              <TabsContent value="trace">
+                <Trace className="pt-2">
+                  <TraceLine status="error">
+                    <TraceTitle>{attr.evidenceTrace}</TraceTitle>
+                    <TraceDescription>{attr.commitSha}</TraceDescription>
+                  </TraceLine>
+                </Trace>
+              </TabsContent>
+              <TabsContent value="query">
+                <CodeBlock size="sm">
+                  <CodeBlockHeader>
+                    <CodeBlockActions>
+                      <CodeBlockCopyButton value={attr.evidenceQuery} />
+                    </CodeBlockActions>
+                  </CodeBlockHeader>
+                  <CodeBlockContent>
+                    <CodeBlockLine>{attr.evidenceQuery}</CodeBlockLine>
+                  </CodeBlockContent>
+                </CodeBlock>
+              </TabsContent>
+            </Tabs>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   )
 }

@@ -162,7 +162,7 @@ export function SliBudgetPage() {
                 <XAxis dataKey="name" tickLine={false} axisLine={false} />
                 <YAxis tickLine={false} axisLine={false} unit="%" />
                 <ChartTooltip content={<ChartTooltipContent />} />
-                <Bar dataKey="rate" fill="var(--color-rate)" radius={6} />
+                <Bar isAnimationActive={false} dataKey="rate" fill="var(--color-rate)" radius={6} />
               </BarChart>
             </ChartContainer>
             <ChartContainer config={chartConfig} className="h-44 w-full">
@@ -171,7 +171,7 @@ export function SliBudgetPage() {
                 <XAxis dataKey="name" tickLine={false} axisLine={false} />
                 <YAxis tickLine={false} axisLine={false} unit="×" />
                 <ChartTooltip content={<ChartTooltipContent />} />
-                <Bar dataKey="rate" fill="var(--color-rate)" radius={6} />
+                <Bar isAnimationActive={false} dataKey="rate" fill="var(--color-rate)" radius={6} />
               </BarChart>
             </ChartContainer>
           </CardContent>

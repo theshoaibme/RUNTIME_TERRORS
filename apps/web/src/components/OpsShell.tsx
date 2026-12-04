@@ -113,6 +113,7 @@ export function OpsShell() {
     currentUser,
     role,
     isLoading,
+    backendConnected,
     activeNav,
     setActiveNav,
     degradedMode,
@@ -130,6 +131,11 @@ export function OpsShell() {
   const visibleNavItems = NAV_ITEMS.filter((item) => ROLE_NAV[role].includes(item.id))
   const firingCount = alerts.filter((a) => a.firing).length
   const activeNavItem = visibleNavItems.find((n) => n.id === activeNav) ?? visibleNavItems[0]
+  const isDark =
+    theme === "dark" ||
+    (theme === "system" &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches)
 
   const renderPage = () => {
     switch (activeNav) {
@@ -199,8 +205,8 @@ export function OpsShell() {
         </SidebarFooter>
       </Sidebar>
 
-      <SidebarInset>
-        <header className="flex flex-wrap items-center justify-between gap-3 bg-card px-4 py-3">
+      <SidebarInset className="min-w-0 overflow-x-hidden">
+        <header className="flex flex-wrap items-center justify-between gap-2 bg-card px-4 py-3">
           <div className="flex items-center gap-3">
             <SidebarTrigger />
             <Separator orientation="vertical" className="h-5" />
@@ -218,6 +224,11 @@ export function OpsShell() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Backend Connection Badge */}
+            <Badge variant={backendConnected ? "default" : "outline"}>
+              {backendConnected ? t(UI_TEXT.backendLiveBadge) : t(UI_TEXT.backendOfflineBadge)}
+            </Badge>
+
             {/* Live Kill-Switch / Degraded-Mode status badge */}
             {degradedMode ? (
               <Badge variant="destructive">{t(UI_TEXT.degradedBadge)}</Badge>
@@ -269,10 +280,10 @@ export function OpsShell() {
             <Button
               variant="outline"
               size="icon-sm"
-              aria-label={theme === "dark" ? t(UI_TEXT.switchToLight) : t(UI_TEXT.switchToDark)}
-              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              aria-label={isDark ? t(UI_TEXT.switchToLight) : t(UI_TEXT.switchToDark)}
+              onClick={() => setTheme(isDark ? "light" : "dark")}
             >
-              {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+              {isDark ? <SunIcon /> : <MoonIcon />}
             </Button>
 
             {/* Single Language Toggle Button */}
@@ -324,7 +335,7 @@ export function OpsShell() {
           </div>
         </header>
 
-        <main className="flex flex-col gap-5 p-3 sm:p-4 md:p-6">
+        <main className="flex min-w-0 flex-col gap-5 p-3 sm:p-4 md:p-6">
           {degradedMode && (
             <Alert variant="destructive">
               <AlertTriangleIcon />

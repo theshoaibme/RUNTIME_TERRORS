@@ -29,6 +29,12 @@ export function LoginPage() {
   const [password, setPassword] = useState("")
   const [error, setError] = useState(false)
 
+  const isDark =
+    theme === "dark" ||
+    (theme === "system" &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches)
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     const ok = loginWithCredentials(email, password)
@@ -46,10 +52,10 @@ export function LoginPage() {
           <Button
             variant="outline"
             size="icon-sm"
-            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            onClick={() => setTheme(isDark ? "light" : "dark")}
           >
-            {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+            {isDark ? <SunIcon /> : <MoonIcon />}
           </Button>
           <Button
             variant="outline"

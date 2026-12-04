@@ -1,4 +1,4 @@
-import { Area, AreaChart } from "recharts"
+import { Area, AreaChart, YAxis } from "recharts"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
@@ -20,33 +20,41 @@ const sparkConfig = {
 
 export function KpiSparklineGrid() {
   const { t } = useLanguage()
-  const { activeScenario, computedSli, scenarios } = useOps()
+  const { activeScenario, computedSli, scenarios, liveSamples } = useOps()
 
   const activeCount = scenarios.filter((s) => s.status !== "RESOLVED").length
-  const sliSeries = [
-    { val: 99.9 },
-    { val: 99.8 },
-    { val: 96.4 },
-    { val: computedSli.sliSuccessPct },
-  ]
-  const budgetSeries = [
-    { val: 65 },
-    { val: 58 },
-    { val: 50 },
-    { val: activeScenario.budgetRemainingPct },
-  ]
-  const burnSeries = [
-    { val: 1.0 },
-    { val: 4.2 },
-    { val: 9.8 },
-    { val: computedSli.burnRate },
-  ]
-  const incidentSeries = [
-    { val: 1 },
-    { val: 2 },
-    { val: 3 },
-    { val: activeCount },
-  ]
+
+  const sliSeries =
+    liveSamples.length >= 2
+      ? liveSamples.map((s) => ({ val: s.sli }))
+      : [
+          { val: Number(Math.min(100, computedSli.sliSuccessPct + 2.4).toFixed(2)) },
+          { val: Number(Math.min(100, computedSli.sliSuccessPct + 1.1).toFixed(2)) },
+          { val: computedSli.sliSuccessPct },
+        ]
+
+  const budgetSeries =
+    liveSamples.length >= 2
+      ? liveSamples.map((s) => ({ val: s.budget }))
+      : [
+          { val: Number(Math.min(100, activeScenario.budgetRemainingPct + 8).toFixed(1)) },
+          { val: Number(Math.min(100, activeScenario.budgetRemainingPct + 3).toFixed(1)) },
+          { val: activeScenario.budgetRemainingPct },
+        ]
+
+  const burnSeries =
+    liveSamples.length >= 2
+      ? liveSamples.map((s) => ({ val: s.burnRate }))
+      : [
+          { val: Number(Math.max(0.1, computedSli.burnRate * 0.4).toFixed(1)) },
+          { val: Number(Math.max(0.1, computedSli.burnRate * 0.75).toFixed(1)) },
+          { val: computedSli.burnRate },
+        ]
+
+  const incidentSeries =
+    liveSamples.length >= 2
+      ? liveSamples.map((s) => ({ val: s.activeCount }))
+      : [{ val: Math.max(0, activeCount - 1) }, { val: activeCount }, { val: activeCount }]
 
   const kpis = [
     {
@@ -86,10 +94,10 @@ export function KpiSparklineGrid() {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {kpis.map((item) => (
-        <Card key={item.id}>
+        <Card key={item.id} className="min-w-0">
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
-              <CardDescription>{item.label}</CardDescription>
+              <CardDescription className="truncate">{item.label}</CardDescription>
               <Badge variant={item.destructive ? "destructive" : "secondary"}>
                 {item.badge}
               </Badge>
@@ -98,8 +106,10 @@ export function KpiSparklineGrid() {
           </CardHeader>
           <CardContent>
             <ChartContainer config={sparkConfig} className="h-12 w-full">
-              <AreaChart data={item.data}>
+              <AreaChart data={item.data} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+                <YAxis hide domain={["dataMin - 1", "dataMax + 1"]} />
                 <Area
+                  isAnimationActive={false}
                   type="monotone"
                   dataKey="val"
                   stroke="var(--color-val)"

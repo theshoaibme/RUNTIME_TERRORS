@@ -148,7 +148,7 @@ export function ProfilePage() {
           </CardTitle>
         </CardHeader>
         <form onSubmit={handleSave}>
-          <CardContent>
+          <CardContent className="pb-6">
             <FieldGroup>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field>
