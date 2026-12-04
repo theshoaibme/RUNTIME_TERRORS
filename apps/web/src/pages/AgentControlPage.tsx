@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ShieldAlertIcon, ShieldCheckIcon } from "lucide-react"
+import { ShieldAlertIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { AUTONOMY_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
@@ -33,11 +33,11 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { LlmConfigDialog } from "@/components/ops/LlmConfigDialog"
 import {
-  StatProgressCard,
-  StatSegmentedCard,
-  StatSplitCard,
-  StatTrendCard,
-} from "@/components/ops/StatCards"
+  SparklineCapsuleBarsCard,
+  SparklineLollipopCard,
+  SparklineSmoothAreaCard,
+  SparklineThresholdCard,
+} from "@/components/ops/SparklineStats"
 import { TrajectoryViewer } from "@/components/ops/TrajectoryViewer"
 import { TourTarget } from "@/components/ui/tour"
 
@@ -125,50 +125,68 @@ export function AgentControlPage() {
         </TourTarget>
       </div>
 
-      {/* ReUI Agent Stats Row */}
+      {/* ReUI Sparkline Agent Stats Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatProgressCard
+        <SparklineThresholdCard
+          id="agent-guardrails"
           label={t(UI_TEXT.statGuardrailPassRateLabel)}
           value={`${passPct}%`}
-          percent={passPct}
-          captionLeft={`${t(UI_TEXT.statPassedLabel)}: ${passCount}/${steps.length}`}
-          captionRight={`${t(UI_TEXT.statBlockedLabel)}: ${blockedCount}`}
+          threshold={90}
+          color={blockedCount === 0 ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 25)"}
+          data={
+            steps.length > 0
+              ? steps.map((s) => ({
+                  label: `S${s.step}`,
+                  val: s.guardrailStatus === "pass" ? 100 : s.guardrailStatus === "warn" ? 60 : 20,
+                }))
+              : [
+                  { label: "S1", val: 100 },
+                  { label: "S2", val: 100 },
+                ]
+          }
           badge={{
             label: blockedCount === 0 ? t(UI_TEXT.statPassedLabel) : t(UI_TEXT.statBlockedLabel),
-            variant: blockedCount === 0 ? "secondary" : "destructive",
-            className: blockedCount === 0 ? STAT_TONE.healthy : undefined,
+            tone: blockedCount === 0 ? "healthy" : "critical",
           }}
         />
-        <StatSplitCard
+        <SparklineCapsuleBarsCard
           label={t(UI_TEXT.statTrajectoryTokensLabel)}
           value={String(steps.length)}
-          badge={{ label: `${totalTokens} tok`, variant: "outline" }}
-          items={[
-            { label: t(UI_TEXT.statPassedLabel), value: String(passCount) },
-            { label: t(UI_TEXT.statWarnLabel), value: String(warnCount) },
-            { label: t(UI_TEXT.statBlockedLabel), value: String(blockedCount) },
-            { label: "Tokens", value: String(totalTokens) },
-          ]}
+          footnote={`${totalTokens} ${t(UI_TEXT.statTokensLabel)}`}
+          color="oklch(0.62 0.19 255)"
+          data={
+            steps.length > 0
+              ? steps.map((s) => ({ label: `S${s.step}`, val: s.tokens }))
+              : [
+                  { label: "S1", val: 0 },
+                  { label: "S2", val: 0 },
+                ]
+          }
+          badge={{ label: `${totalTokens}`, tone: "neutral" }}
         />
-        <StatTrendCard
+        <SparklineLollipopCard
           label={t(UI_TEXT.statMeanLatencyLabel)}
           value={`${meanLatencyMs}ms`}
-          footnote={`${autonomy} · ${reasoningAdapter} / ${telemetryAdapter}`}
+          calloutLeft={autonomy}
+          calloutRight={`${reasoningAdapter} / ${telemetryAdapter}`}
+          color="oklch(0.62 0.22 300)"
+          points={steps.length > 0 ? steps.map((s) => s.durationMs) : [120, 140, 110]}
           badge={{
             label: autonomy,
-            variant: autonomy === "L0" ? "destructive" : "secondary",
-            className: autonomy !== "L0" ? STAT_TONE.info : undefined,
+            tone: autonomy === "L0" ? "critical" : "healthy",
           }}
         />
-        <StatSegmentedCard
+        <SparklineSmoothAreaCard
+          id="agent-verdicts"
           label={t(UI_TEXT.guardrailsTitle)}
-          value={String(steps.length)}
-          badge={{ label: reasoningAdapter, variant: "outline" }}
-          segments={[
-            { label: t(UI_TEXT.statPassedLabel), count: passCount, colorClass: "bg-emerald-500" },
-            { label: t(UI_TEXT.statWarnLabel), count: warnCount, colorClass: "bg-amber-500" },
-            { label: t(UI_TEXT.statBlockedLabel), count: blockedCount, colorClass: "bg-rose-500" },
+          value={`${passCount}/${steps.length}`}
+          color={blockedCount > 0 ? "oklch(0.62 0.22 25)" : "oklch(0.646 0.222 142.495)"}
+          data={[
+            { label: t(UI_TEXT.statPassedLabel), val: passCount },
+            { label: t(UI_TEXT.statWarnLabel), val: warnCount },
+            { label: t(UI_TEXT.statBlockedLabel), val: blockedCount },
           ]}
+          badge={{ label: reasoningAdapter, tone: "neutral" }}
         />
       </div>
 
@@ -225,9 +243,9 @@ export function AgentControlPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectItem value="llm">LLM</SelectItem>
-                      <SelectItem value="rules">Rules</SelectItem>
-                      <SelectItem value="fault">Fault</SelectItem>
+                      <SelectItem value="llm">{t(UI_TEXT.adapterLlm)}</SelectItem>
+                      <SelectItem value="rules">{t(UI_TEXT.adapterRules)}</SelectItem>
+                      <SelectItem value="fault">{t(UI_TEXT.adapterFault)}</SelectItem>
                     </SelectGroup>
                   </SelectContent>
                 </Select>
@@ -244,8 +262,8 @@ export function AgentControlPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectItem value="fixture">Fixture</SelectItem>
-                      <SelectItem value="live">Live OTel</SelectItem>
+                      <SelectItem value="fixture">{t(UI_TEXT.adapterFixture)}</SelectItem>
+                      <SelectItem value="live">{t(UI_TEXT.adapterLiveOtel)}</SelectItem>
                     </SelectGroup>
                   </SelectContent>
                 </Select>
@@ -256,53 +274,6 @@ export function AgentControlPage() {
         </TourTarget>
       </div>
       )}
-
-      {/* ReUI Agent Stats Row */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatProgressCard
-          label={t(UI_TEXT.statGuardrailPassRateLabel)}
-          value={`${passPct}%`}
-          percent={passPct}
-          captionLeft={`${t(UI_TEXT.statPassedLabel)}: ${passCount}/${steps.length}`}
-          captionRight={`${t(UI_TEXT.statBlockedLabel)}: ${blockedCount}`}
-          badge={{
-            label: blockedCount === 0 ? t(UI_TEXT.statPassedLabel) : t(UI_TEXT.statBlockedLabel),
-            variant: blockedCount === 0 ? "secondary" : "destructive",
-            className: blockedCount === 0 ? STAT_TONE.healthy : undefined,
-          }}
-        />
-        <StatSplitCard
-          label={t(UI_TEXT.statTrajectoryTokensLabel)}
-          value={String(steps.length)}
-          badge={{ label: `${totalTokens} tok`, variant: "outline" }}
-          items={[
-            { label: t(UI_TEXT.statPassedLabel), value: String(passCount) },
-            { label: t(UI_TEXT.statWarnLabel), value: String(warnCount) },
-            { label: t(UI_TEXT.statBlockedLabel), value: String(blockedCount) },
-            { label: "Tokens", value: String(totalTokens) },
-          ]}
-        />
-        <StatTrendCard
-          label={t(UI_TEXT.statMeanLatencyLabel)}
-          value={`${meanLatencyMs}ms`}
-          footnote={`${autonomy} · ${reasoningAdapter} / ${telemetryAdapter}`}
-          badge={{
-            label: autonomy,
-            variant: autonomy === "L0" ? "destructive" : "secondary",
-            className: autonomy !== "L0" ? STAT_TONE.info : undefined,
-          }}
-        />
-        <StatSegmentedCard
-          label={t(UI_TEXT.guardrailsTitle)}
-          value={String(steps.length)}
-          badge={{ label: reasoningAdapter, variant: "outline" }}
-          segments={[
-            { label: t(UI_TEXT.statPassedLabel), count: passCount, colorClass: "bg-emerald-500" },
-            { label: t(UI_TEXT.statWarnLabel), count: warnCount, colorClass: "bg-amber-500" },
-            { label: t(UI_TEXT.statBlockedLabel), count: blockedCount, colorClass: "bg-rose-500" },
-          ]}
-        />
-      </div>
 
       {/* Clarification if needed */}
       {activeScenario.clarificationQuestion && (
@@ -328,10 +299,7 @@ export function AgentControlPage() {
       {/* 5 External Guardrail Layers (R16) */}
       <Card>
         <CardHeader>
-          <div className="flex items-center gap-2">
-            <ShieldCheckIcon className="size-4 text-emerald-600 dark:text-emerald-400" />
-            <CardTitle className="text-base">{t(UI_TEXT.guardrailsTitle)}</CardTitle>
-          </div>
+          <CardTitle className="text-base">{t(UI_TEXT.guardrailsTitle)}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
           {[

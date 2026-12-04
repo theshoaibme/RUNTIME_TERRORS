@@ -23,11 +23,11 @@ import {
   SafetyGatesTimeline,
 } from "@/components/ops/SafetyAndRecoveryTimelines"
 import {
-  StatProgressCard,
-  StatSegmentedCard,
-  StatSplitCard,
-  StatTrendCard,
-} from "@/components/ops/StatCards"
+  SparklineCapsuleBarsCard,
+  SparklineDottedAreaCard,
+  SparklineLollipopCard,
+  SparklineSmoothAreaCard,
+} from "@/components/ops/SparklineStats"
 import { GitHubConfigDialog } from "@/components/ops/GitHubConfigDialog"
 import { TourTarget } from "@/components/ui/tour"
 
@@ -46,6 +46,7 @@ export function RecoveryPage() {
     closeIncident,
     reopenIncident,
     editPlanAction,
+    selfRollback,
   } = useOps()
 
   const canApprove = !degradedMode && hasPermission(role, "incident:approve")
@@ -113,52 +114,63 @@ export function RecoveryPage() {
         </Alert>
       )}
 
-      {/* ReUI Recovery Stats Row */}
+      {/* ReUI Sparkline Recovery Stats Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatSegmentedCard
+        <SparklineCapsuleBarsCard
           label={t(UI_TEXT.statGatesSummaryLabel)}
           value={`${passedGates}/${activeScenario.safetyGates.length}`}
+          footnote={`${t(UI_TEXT.statBlockedLabel)}: ${blockedGates}`}
+          color={blockedGates === 0 ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 25)"}
+          data={activeScenario.safetyGates.map((g, idx) => ({
+            label: `G${idx + 1}`,
+            val: g.passed ? 100 : 25,
+          }))}
           badge={{
             label: blockedGates === 0 ? t(UI_TEXT.statPassedLabel) : t(UI_TEXT.statBlockedLabel),
-            variant: blockedGates === 0 ? "secondary" : "destructive",
-            className: blockedGates === 0 ? STAT_TONE.healthy : undefined,
+            tone: blockedGates === 0 ? "healthy" : "critical",
           }}
-          segments={[
-            { label: t(UI_TEXT.statPassedLabel), count: passedGates, colorClass: "bg-emerald-500" },
-            { label: t(UI_TEXT.statBlockedLabel), count: blockedGates, colorClass: "bg-rose-500" },
-          ]}
         />
-        <StatProgressCard
+        <SparklineSmoothAreaCard
+          id="recovery-ladder"
           label={t(UI_TEXT.statLadderCompletionLabel)}
           value={`${ladderPct}%`}
-          percent={ladderPct}
-          captionLeft={`${t(UI_TEXT.statExecutedLabel)}: ${executedActions}/${activeScenario.plan.length}`}
-          captionRight={t(STATUS_LABELS[activeScenario.status])}
+          color={ladderPct === 100 ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.19 255)"}
+          data={
+            activeScenario.plan.length > 0
+              ? activeScenario.plan.map((a, idx) => ({
+                  label: `A${idx + 1}`,
+                  val: a.status === "executed" || a.status === "replayed" ? 100 : 30,
+                }))
+              : [{ label: "A1", val: 0 }, { label: "A2", val: 0 }]
+          }
           badge={{
             label: `${executedActions}/${activeScenario.plan.length}`,
-            variant: "secondary",
-            className: ladderPct === 100 ? STAT_TONE.healthy : STAT_TONE.info,
+            tone: ladderPct === 100 ? "healthy" : "neutral",
           }}
         />
-        <StatSplitCard
+        <SparklineLollipopCard
           label={t(UI_TEXT.statActionsBreakdownLabel)}
           value={String(activeScenario.plan.length)}
-          badge={{ label: activeScenario.service, variant: "outline" }}
-          items={[
-            { label: t(UI_TEXT.statExecutedLabel), value: String(executedActions) },
-            { label: t(UI_TEXT.statPendingLabel), value: String(pendingActions) },
-            { label: t(UI_TEXT.statRefusedLabel), value: String(refusedActions) },
-            { label: t(UI_TEXT.statPassedLabel), value: String(passedGates) },
-          ]}
+          calloutLeft={activeScenario.service}
+          calloutRight={`${executedActions} / ${pendingActions} / ${refusedActions}`}
+          color="oklch(0.75 0.16 70)"
+          points={[executedActions, pendingActions, refusedActions, passedGates]}
+          badge={{ label: activeScenario.service, tone: "neutral" }}
         />
-        <StatTrendCard
+        <SparklineDottedAreaCard
+          id="recovery-verify"
           label={t(UI_TEXT.verifiedLabel)}
           value={activeScenario.verifiedRecovered ? t(UI_TEXT.verifiedLabel) : t(UI_TEXT.unverifiedLabel)}
-          footnote={`${t(STATUS_LABELS[activeScenario.status])} · ${activeScenario.severity}`}
+          footnote={t(STATUS_LABELS[activeScenario.status])}
+          color={activeScenario.verifiedRecovered ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 25)"}
+          data={[
+            { label: "T-3", val: 25 },
+            { label: "T-2", val: ladderPct },
+            { label: "T-1", val: activeScenario.verifiedRecovered ? 100 : Math.max(20, ladderPct) },
+          ]}
           badge={{
             label: activeScenario.severity,
-            variant: activeScenario.verifiedRecovered ? "secondary" : "destructive",
-            className: activeScenario.verifiedRecovered ? STAT_TONE.healthy : undefined,
+            tone: activeScenario.verifiedRecovered ? "healthy" : "critical",
             pulse: activeScenario.verifiedRecovered,
           }}
         />
@@ -179,7 +191,7 @@ export function RecoveryPage() {
       </TourTarget>
 
       {/* Lifecycle Action Controls */}
-      {(canReject || canEscalate || canVerify || canClose || canReopen) && (
+      {(canReject || canEscalate || canExecute || canVerify || canClose || canReopen) && (
         <Card>
           <CardContent className="flex flex-wrap justify-between gap-2 pt-6">
             <div className="flex flex-wrap gap-2">
@@ -191,6 +203,11 @@ export function RecoveryPage() {
               {canEscalate && (
                 <Button variant="outline" size="sm" onClick={escalateIncident}>
                   {t(UI_TEXT.escalateBtn)}
+                </Button>
+              )}
+              {canExecute && (
+                <Button variant="outline" size="sm" onClick={selfRollback}>
+                  {t(UI_TEXT.selfRollbackBtn)}
                 </Button>
               )}
             </div>

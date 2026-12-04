@@ -961,7 +961,7 @@ export function createHttpApp(container: AppContainer): Hono {
     assertSafeLlmBaseUrl(body.baseUrl);
     const verified = await container.verifyGitUserToken(body);
     if (!verified.ok) {
-      throw new AppError(401, 'UNAUTHORIZED', verified.message, 'Verify Git provider token', 'error.forbidden');
+      throw new AppError(401, 'UNAUTHORIZED', verified.message, 'Verify Git provider token', 'error.unauthorized');
     }
     return c.json({
       authenticated: true,

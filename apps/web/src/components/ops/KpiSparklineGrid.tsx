@@ -1,12 +1,7 @@
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
-import { STAT_TONE } from "@/lib/status-styles"
-import {
-  StatProgressCard,
-  StatSparklineCard,
-  StatSplitCard,
-} from "@/components/ops/StatCards"
+import { SparklineMiniLineCard } from "@/components/ops/SparklineStats"
 
 export function KpiSparklineGrid() {
   const { t } = useLanguage()
@@ -17,20 +12,38 @@ export function KpiSparklineGrid() {
 
   const sliSeries =
     liveSamples.length >= 2
-      ? liveSamples.map((s) => ({ val: s.sli }))
+      ? liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: s.sli }))
       : [
-          { val: Number(Math.min(100, computedSli.sliSuccessPct + 2.4).toFixed(2)) },
-          { val: Number(Math.min(100, computedSli.sliSuccessPct + 1.1).toFixed(2)) },
-          { val: computedSli.sliSuccessPct },
+          { label: "T-3", val: Number(Math.min(100, computedSli.sliSuccessPct + 2.4).toFixed(2)) },
+          { label: "T-2", val: Number(Math.min(100, computedSli.sliSuccessPct + 1.1).toFixed(2)) },
+          { label: "T-1", val: computedSli.sliSuccessPct },
+        ]
+
+  const budgetSeries =
+    liveSamples.length >= 2
+      ? liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: s.budget }))
+      : [
+          { label: "T-3", val: Number(Math.min(100, activeScenario.budgetRemainingPct + 8).toFixed(1)) },
+          { label: "T-2", val: Number(Math.min(100, activeScenario.budgetRemainingPct + 3).toFixed(1)) },
+          { label: "T-1", val: activeScenario.budgetRemainingPct },
         ]
 
   const burnSeries =
     liveSamples.length >= 2
-      ? liveSamples.map((s) => ({ val: s.burnRate }))
+      ? liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: s.burnRate }))
       : [
-          { val: Number(Math.max(0.1, computedSli.burnRate * 0.4).toFixed(1)) },
-          { val: Number(Math.max(0.1, computedSli.burnRate * 0.75).toFixed(1)) },
-          { val: computedSli.burnRate },
+          { label: "T-3", val: Number(Math.max(0.1, computedSli.burnRate * 0.4).toFixed(1)) },
+          { label: "T-2", val: Number(Math.max(0.1, computedSli.burnRate * 0.75).toFixed(1)) },
+          { label: "T-1", val: computedSli.burnRate },
+        ]
+
+  const incidentSeries =
+    liveSamples.length >= 2
+      ? liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: s.activeCount }))
+      : [
+          { label: "T-3", val: Math.max(0, activeCount - 1) },
+          { label: "T-2", val: activeCount },
+          { label: "T-1", val: activeCount },
         ]
 
   const sliHealthy = computedSli.userVisibleErrorRatePct <= 1
@@ -39,68 +52,61 @@ export function KpiSparklineGrid() {
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <StatSparklineCard
-        id="dashboard-sli"
+      <SparklineMiniLineCard
         label={t(UI_TEXT.kpiEdgeSli)}
         value={`${computedSli.sliSuccessPct}%`}
-        color={sliHealthy ? "oklch(0.646 0.222 142.495)" : "oklch(0.577 0.245 27.325)"}
+        caption={`${t(UI_TEXT.statTargetLabel)}: ${exclusions.sloObjective}%`}
         data={sliSeries}
+        strokeColor={sliHealthy ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 25)"}
         badge={{
           label: `${computedSli.userVisibleErrorRatePct}%`,
-          variant: sliHealthy ? "secondary" : "destructive",
-          className: sliHealthy ? STAT_TONE.healthy : undefined,
+          tone: sliHealthy ? "healthy" : "critical",
           pulse: sliHealthy,
         }}
       />
 
-      <StatProgressCard
+      <SparklineMiniLineCard
         label={t(UI_TEXT.kpiBudgetLeft)}
         value={`${activeScenario.budgetRemainingPct}%`}
-        percent={activeScenario.budgetRemainingPct}
-        captionLeft={`${t(UI_TEXT.statConsumedLabel)}: ${activeScenario.budgetConsumedPct}%`}
-        captionRight={`${t(UI_TEXT.statTargetLabel)}: ${exclusions.sloObjective}%`}
+        caption={`${t(UI_TEXT.statConsumedLabel)}: ${activeScenario.budgetConsumedPct}%`}
+        data={budgetSeries}
+        strokeColor={budgetHealthy ? "oklch(0.62 0.19 255)" : "oklch(0.75 0.16 70)"}
         badge={{
           label: `-${activeScenario.budgetConsumedPct}%`,
-          variant: "secondary",
-          className: budgetHealthy ? STAT_TONE.healthy : STAT_TONE.warning,
+          tone: budgetHealthy ? "healthy" : "warning",
           pulse: budgetHealthy,
         }}
       />
 
-      <StatSparklineCard
-        id="dashboard-burn"
+      <SparklineMiniLineCard
         label={t(UI_TEXT.kpiBurnRate)}
         value={`${computedSli.burnRate}×`}
-        color={burnHealthy ? "oklch(0.646 0.222 142.495)" : "oklch(0.577 0.245 27.325)"}
+        caption={`${activeScenario.service}`}
         data={burnSeries}
+        strokeColor={burnHealthy ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 25)"}
         badge={{
           label: `${computedSli.burnRate}× / ${(computedSli.burnRate * 1.1).toFixed(1)}×`,
-          variant: burnHealthy ? "secondary" : "destructive",
-          className: burnHealthy ? STAT_TONE.healthy : undefined,
+          tone: burnHealthy ? "healthy" : "critical",
           pulse: burnHealthy,
         }}
       />
 
-      <StatSplitCard
+      <SparklineMiniLineCard
         label={t(UI_TEXT.kpiActiveIncidents)}
         value={String(activeCount)}
+        caption={`${t(UI_TEXT.statResolvedLabel)}: ${resolvedCount}`}
+        data={incidentSeries}
+        strokeColor={activeCount === 0 ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 300)"}
         badge={{
           label: activeScenario.severity,
-          variant: activeScenario.severity === "SEV-1" ? "destructive" : "secondary",
-          className:
+          tone:
             activeCount === 0
-              ? STAT_TONE.healthy
+              ? "healthy"
               : activeScenario.severity === "SEV-1"
-                ? undefined
-                : STAT_TONE.warning,
+                ? "critical"
+                : "warning",
           pulse: activeCount === 0,
         }}
-        items={[
-          { label: t(UI_TEXT.statOpenLabel), value: String(activeCount) },
-          { label: t(UI_TEXT.statResolvedLabel), value: String(resolvedCount) },
-          { label: t(UI_TEXT.tableService), value: activeScenario.service },
-          { label: t(UI_TEXT.statRoutesLabel), value: String(activeScenario.affectedRoutes.length) },
-        ]}
       />
     </div>
   )

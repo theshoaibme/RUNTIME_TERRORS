@@ -178,6 +178,7 @@
   "error.invalidInput": "অবৈধ ইনপুট: {detail}",
   "error.notFound": "রেকর্ড পাওয়া যায়নি: {entity}",
   "error.forbidden": "অনুমতি প্রত্যাখ্যাত: {role} ভূমিকা প্রয়োজন",
+  "error.unauthorized": "প্রমাণীকরণ ব্যর্থ: আপনার Git টোকেন যাচাই করুন",
   "error.conflictApproval": "কার্যকর করার আগে {role}-এর অনুমোদন প্রয়োজন।",
   "error.conflictTransition": "বর্তমান অবস্থা {status} থেকে অবৈধ রূপান্তর।",
   "error.conflictHumanRecency": "লক্ষ্যবস্তু সম্প্রতি {principal} দ্বারা ({minutesAgo}মি আগে) পরিবর্তিত হয়েছে; রিভিউ প্রয়োজন।",

@@ -7,11 +7,13 @@ import { STAT_TONE } from "@/lib/status-styles"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
+import { SegmentedTickGaugeGrid } from "@/components/ops/RadialCharts"
 import {
-  StatSegmentedCard,
-  StatSplitCard,
-  StatTrendCard,
-} from "@/components/ops/StatCards"
+  SparklineCapsuleBarsCard,
+  SparklineDottedAreaCard,
+  SparklineSmoothAreaCard,
+  SparklineThresholdCard,
+} from "@/components/ops/SparklineStats"
 import {
   Table,
   TableBody,
@@ -81,61 +83,132 @@ export function ObservabilityPage() {
     <div className="animate-in fade-in duration-200 flex flex-col gap-6">
       <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.obsPageTitle)}</h1>
 
-      {/* 14B Platform Health Metrics */}
+      {/* 14B Platform Health Sparkline Stats */}
       <TourTarget tourId="obs-platform-health" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTrendCard
+        <SparklineDottedAreaCard
+          id="obs-worker-hb"
           label={t(UI_TEXT.obsWorkerHealth)}
           value={workerHealthy ? t(UI_TEXT.statusClear) : t(UI_TEXT.statusActive)}
-          footnote={`${t(UI_TEXT.obsQueueDepthLabel)}: ${health?.queueDepth ?? 0} / ${Math.round((health?.oldestQueuedAgeMs ?? 0) / 1000)}s`}
+          footnote={`${t(UI_TEXT.obsQueueDepthLabel)}: ${health?.queueDepth ?? 0}`}
+          color={workerHealthy ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 25)"}
+          data={[
+            { label: "T-3", val: workerHealthy ? 95 : 30 },
+            { label: "T-2", val: workerHealthy ? 98 : 25 },
+            { label: "T-1", val: workerHealthy ? 100 : 20 },
+          ]}
           badge={{
             label: workerHealthy ? t(UI_TEXT.workerHealthyBadge) : t(UI_TEXT.workerStalledBadge),
-            variant: workerHealthy ? "secondary" : "destructive",
-            className: workerHealthy ? STAT_TONE.healthy : undefined,
+            tone: workerHealthy ? "healthy" : "critical",
             pulse: workerHealthy,
           }}
         />
 
-        <StatSplitCard
+        <SparklineCapsuleBarsCard
           label={t(UI_TEXT.obsActionCountsLabel)}
           value={`${health?.actionSuccessCount ?? 0} / ${health?.actionFailureCount ?? 0}`}
-          badge={{
-            label: String(health?.queueDepth ?? 0),
-            variant: "outline",
-          }}
-          items={[
-            { label: t(UI_TEXT.statCompletedLabel), value: String(health?.actionSuccessCount ?? 0) },
-            { label: t(UI_TEXT.statFailedLabel), value: String(health?.actionFailureCount ?? 0) },
-            { label: t(UI_TEXT.obsQueueDepthLabel), value: String(health?.queueDepth ?? 0) },
-            { label: t(UI_TEXT.workerHeartbeatAge), value: `${Math.round((health?.oldestQueuedAgeMs ?? 0) / 1000)}s` },
+          footnote={`${t(UI_TEXT.obsQueueDepthLabel)}: ${health?.queueDepth ?? 0}`}
+          color="oklch(0.646 0.222 142.495)"
+          data={[
+            { label: t(UI_TEXT.statCompletedLabel), val: health?.actionSuccessCount ?? 0 },
+            { label: t(UI_TEXT.statFailedLabel), val: health?.actionFailureCount ?? 0 },
+            { label: t(UI_TEXT.obsQueueDepthLabel), val: health?.queueDepth ?? 0 },
           ]}
+          badge={{ label: String(health?.queueDepth ?? 0), tone: "neutral" }}
         />
 
-        <StatTrendCard
+        <SparklineThresholdCard
+          id="obs-p99"
           label={t(UI_TEXT.obsPlatformTrafficLabel)}
-          value={`${health?.platformRequestCount ?? 0} · ${health?.platformP99LatencyMs ?? 0}ms`}
-          footnote={`${t(UI_TEXT.statFailedLabel)}: ${health?.platformErrorCount ?? 0} (p99)`}
+          value={`${health?.platformP99LatencyMs ?? 0}ms`}
+          threshold={300}
+          color={(health?.platformErrorCount ?? 0) > 0 ? "oklch(0.62 0.22 25)" : "oklch(0.62 0.19 255)"}
+          data={[
+            { label: "T-3", val: Math.max(10, Math.round((health?.platformP99LatencyMs ?? 40) * 0.8)) },
+            { label: "T-2", val: Math.max(12, Math.round((health?.platformP99LatencyMs ?? 40) * 0.9)) },
+            { label: "T-1", val: health?.platformP99LatencyMs ?? 0 },
+          ]}
           badge={{
-            label: `${health?.platformP99LatencyMs ?? 0}ms`,
-            variant: (health?.platformErrorCount ?? 0) > 0 ? "destructive" : "secondary",
-            className: (health?.platformErrorCount ?? 0) === 0 ? STAT_TONE.healthy : undefined,
+            label: `${health?.platformRequestCount ?? 0} req`,
+            tone: (health?.platformErrorCount ?? 0) > 0 ? "critical" : "healthy",
           }}
         />
 
-        <StatSegmentedCard
+        <SparklineSmoothAreaCard
+          id="obs-otlp"
           label={t(UI_TEXT.obsOtlpLabel)}
           value={String(
             (health?.otlpExportedSpans ?? 0) +
               (health?.otlpExportedMetrics ?? 0) +
               (health?.otlpExportedLogs ?? 0)
           )}
-          badge={{ label: "OTLP", variant: "outline" }}
-          segments={[
-            { label: "Spans", count: health?.otlpExportedSpans ?? 0, colorClass: "bg-blue-500" },
-            { label: "Metrics", count: health?.otlpExportedMetrics ?? 0, colorClass: "bg-emerald-500" },
-            { label: "Logs", count: health?.otlpExportedLogs ?? 0, colorClass: "bg-amber-500" },
+          color="oklch(0.75 0.16 70)"
+          data={[
+            { label: t(UI_TEXT.obsSpansLabel), val: health?.otlpExportedSpans ?? 0 },
+            { label: t(UI_TEXT.obsMetricsLabel), val: health?.otlpExportedMetrics ?? 0 },
+            { label: t(UI_TEXT.obsLogsLabel), val: health?.otlpExportedLogs ?? 0 },
           ]}
+          badge={{ label: "OTLP", tone: "neutral" }}
         />
       </TourTarget>
+
+      {/* 48-Tick Segmented Radial Gauges */}
+      <SegmentedTickGaugeGrid
+        title={t(UI_TEXT.radialGaugeGridTitle)}
+        items={[
+          {
+            id: "obs-worker",
+            label: t(UI_TEXT.obsWorkerHealth),
+            percent: workerHealthy ? 100 : 20,
+            primaryValue: workerHealthy ? t(UI_TEXT.statusClear) : t(UI_TEXT.statusActive),
+            deltaLabel: `${health?.queueDepth ?? 0} ${t(UI_TEXT.statQueuedLabel)}`,
+            tone: workerHealthy ? "healthy" : "critical",
+            latestValue: `${Math.round((health?.oldestQueuedAgeMs ?? 0) / 1000)}s`,
+            limitValue: "15s",
+            alertLabel: workerHealthy ? t(UI_TEXT.statusClear) : t(UI_TEXT.statusActive),
+          },
+          {
+            id: "obs-actions",
+            label: t(UI_TEXT.obsActionCountsLabel),
+            percent:
+              (health?.actionSuccessCount ?? 0) + (health?.actionFailureCount ?? 0) > 0
+                ? ((health?.actionSuccessCount ?? 0) /
+                    ((health?.actionSuccessCount ?? 0) + (health?.actionFailureCount ?? 0))) *
+                  100
+                : 100,
+            primaryValue: `${health?.actionSuccessCount ?? 0}/${health?.actionFailureCount ?? 0}`,
+            deltaLabel: `${health?.actionFailureCount ?? 0} ${t(UI_TEXT.statFailedLabel)}`,
+            tone: (health?.actionFailureCount ?? 0) > 0 ? "warning" : "healthy",
+            latestValue: String(health?.actionSuccessCount ?? 0),
+            limitValue: "100%",
+            alertLabel: String(health?.actionFailureCount ?? 0),
+          },
+          {
+            id: "obs-latency",
+            label: t(UI_TEXT.obsPlatformTrafficLabel),
+            percent: Math.max(15, 100 - Math.min(85, ((health?.platformP99LatencyMs ?? 0) / 500) * 100)),
+            primaryValue: `${health?.platformP99LatencyMs ?? 0}ms`,
+            deltaLabel: `${health?.platformRequestCount ?? 0} req`,
+            tone: (health?.platformP99LatencyMs ?? 0) > 300 ? "warning" : "healthy",
+            latestValue: `${health?.platformP99LatencyMs ?? 0}ms`,
+            limitValue: "500ms",
+            alertLabel: String(health?.platformErrorCount ?? 0),
+          },
+          {
+            id: "obs-alerts",
+            label: t(UI_TEXT.statAlertClearRatioLabel),
+            percent:
+              alertRules.length > 0
+                ? (alertRules.filter((r) => !r.firing).length / alertRules.length) * 100
+                : 100,
+            primaryValue: `${alertRules.filter((r) => !r.firing).length}/${alertRules.length}`,
+            deltaLabel: `${alertRules.filter((r) => r.firing).length} ${t(UI_TEXT.statusActive)}`,
+            tone: alertRules.some((r) => r.firing) ? "warning" : "healthy",
+            latestValue: String(alertRules.filter((r) => !r.firing).length),
+            limitValue: String(alertRules.length),
+            alertLabel: String(alertRules.filter((r) => r.firing).length),
+          },
+        ]}
+      />
 
       {/* 3 Mandatory Alerts with Condition / Observation Window / Recovery Condition */}
       <Card>
@@ -143,26 +216,32 @@ export function ObservabilityPage() {
           <CardTitle className="text-base">{t(UI_TEXT.obsAlertRulesTitle)}</CardTitle>
         </CardHeader>
         <CardContent className="overflow-x-auto">
-          <Table>
+          <Table className="w-full table-fixed">
             <TableHeader>
               <TableRow>
-                <TableHead>{t(UI_TEXT.tableService)}</TableHead>
+                <TableHead className="w-44">{t(UI_TEXT.tableService)}</TableHead>
                 <TableHead>{t(UI_TEXT.obsConditionLabel)}</TableHead>
-                <TableHead>{t(UI_TEXT.obsWindowLabel)}</TableHead>
+                <TableHead className="w-24">{t(UI_TEXT.obsWindowLabel)}</TableHead>
                 <TableHead>{t(UI_TEXT.obsRecoveryLabel)}</TableHead>
-                <TableHead>{t(UI_TEXT.tableStatus)}</TableHead>
+                <TableHead className="w-24 text-right">{t(UI_TEXT.tableStatus)}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {alertRules.map((rule) => (
                 <TableRow key={rule.id}>
-                  <TableCell className="font-medium">{rule.name}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{rule.condition}</TableCell>
-                  <TableCell className="font-mono text-xs">{rule.observationWindow}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
+                  <TableCell className="whitespace-normal break-words font-medium">
+                    {rule.name}
+                  </TableCell>
+                  <TableCell className="whitespace-normal break-words text-xs text-muted-foreground">
+                    {rule.condition}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs whitespace-nowrap">
+                    {rule.observationWindow}
+                  </TableCell>
+                  <TableCell className="whitespace-normal break-words text-xs text-muted-foreground">
                     {rule.recoveryCondition}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="text-right">
                     <Badge
                       variant={rule.firing ? "destructive" : "secondary"}
                       className={rule.firing ? undefined : STAT_TONE.healthy}

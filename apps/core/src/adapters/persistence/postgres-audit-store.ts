@@ -1,0 +1,581 @@
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import postgres, { type Sql } from 'postgres';
+import type { AuditStore } from '../../domain/ports';
+import type {
+  AgentTrajectoryStep,
+  CalibrationRecord,
+  HistoryEvent,
+  Incident,
+  OperatorCorrection,
+  OutboxEntry,
+  VerificationRecord,
+  WorkerLogEntry,
+} from '../../domain/types/incident';
+import type { Severity } from '../../domain/types/services';
+import type { TelemetryBundle } from '../../domain/types/telemetry';
+
+function shouldUseSsl(connectionString: string): boolean {
+  if (process.env.DATABASE_SSL === 'false') return false;
+  if (process.env.DATABASE_SSL === 'true') return true;
+  if (connectionString.includes('sslmode=require')) return true;
+  return !connectionString.includes('localhost') && !connectionString.includes('127.0.0.1');
+}
+
+export class PostgresAuditStore implements AuditStore {
+  private readonly sql: Sql;
+  private initialized = false;
+
+  constructor(connectionString: string) {
+    this.sql = postgres(connectionString, {
+      max: 10,
+      idle_timeout: 20,
+      connect_timeout: 10,
+      ssl: shouldUseSsl(connectionString) ? 'require' : false,
+    });
+  }
+
+  async init(): Promise<void> {
+    if (this.initialized) return;
+
+    await this.sql.unsafe(`
+      CREATE TABLE IF NOT EXISTS incidents (
+        id TEXT PRIMARY KEY,
+        scenario_id TEXT NOT NULL,
+        service_id TEXT NOT NULL,
+        severity TEXT NOT NULL,
+        status TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS telemetry_bundles (
+        scenario_id TEXT PRIMARY KEY,
+        data_json TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS history_events (
+        id TEXT PRIMARY KEY,
+        entity_id TEXT NOT NULL,
+        incident_id TEXT NOT NULL,
+        timestamp TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_pg_history_entity ON history_events(entity_id);
+      CREATE INDEX IF NOT EXISTS idx_pg_history_incident ON history_events(incident_id);
+      CREATE INDEX IF NOT EXISTS idx_pg_history_ts ON history_events(timestamp DESC);
+      CREATE TABLE IF NOT EXISTS idempotency_keys (
+        key TEXT PRIMARY KEY,
+        status_code INTEGER NOT NULL,
+        response_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS outbox (
+        id TEXT PRIMARY KEY,
+        incident_id TEXT NOT NULL,
+        action_id TEXT NOT NULL,
+        plan_id TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        status TEXT NOT NULL,
+        attempts INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_pg_outbox_status_created ON outbox(status, created_at ASC);
+      CREATE TABLE IF NOT EXISTS worker_logs (
+        id TEXT PRIMARY KEY,
+        worker_id TEXT NOT NULL,
+        timestamp TEXT NOT NULL,
+        level TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        incident_id TEXT,
+        data_json TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_pg_worker_logs_ts ON worker_logs(timestamp DESC);
+      CREATE INDEX IF NOT EXISTS idx_pg_worker_logs_event ON worker_logs(event_type);
+      CREATE TABLE IF NOT EXISTS trajectories (
+        id TEXT PRIMARY KEY,
+        incident_id TEXT NOT NULL,
+        step_number INTEGER NOT NULL,
+        data_json TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_pg_traj_incident ON trajectories(incident_id, step_number ASC);
+      CREATE TABLE IF NOT EXISTS calibrations (
+        id TEXT PRIMARY KEY,
+        incident_id TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS corrections (
+        id TEXT PRIMARY KEY,
+        service_id TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS system_flags (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+    `);
+
+    this.initialized = true;
+  }
+
+  async close(): Promise<void> {
+    await this.sql.end({ timeout: 5 });
+  }
+
+  async isHealthy(): Promise<boolean> {
+    try {
+      await this.sql`SELECT 1`;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async saveTelemetryBundle(bundle: TelemetryBundle): Promise<void> {
+    const json = JSON.stringify(bundle);
+    await this.sql`
+      INSERT INTO telemetry_bundles (scenario_id, data_json)
+      VALUES (${bundle.scenarioId}, ${json})
+      ON CONFLICT (scenario_id) DO UPDATE SET data_json = EXCLUDED.data_json
+    `;
+  }
+
+  async getTelemetryBundle(scenarioId: string): Promise<TelemetryBundle | null> {
+    const rows = await this.sql<Array<{ data_json: string }>>`
+      SELECT data_json FROM telemetry_bundles WHERE scenario_id = ${scenarioId} LIMIT 1
+    `;
+    return rows[0] ? (JSON.parse(rows[0].data_json) as TelemetryBundle) : null;
+  }
+
+  async saveIncident(incident: Incident): Promise<void> {
+    const json = JSON.stringify(incident);
+    await this.sql`
+      INSERT INTO incidents (id, scenario_id, service_id, severity, status, updated_at, data_json)
+      VALUES (${incident.id}, ${incident.scenarioId}, ${incident.serviceId}, ${incident.severity}, ${incident.status}, ${incident.updatedAt}, ${json})
+      ON CONFLICT (id) DO UPDATE SET
+        scenario_id = EXCLUDED.scenario_id,
+        service_id = EXCLUDED.service_id,
+        severity = EXCLUDED.severity,
+        status = EXCLUDED.status,
+        updated_at = EXCLUDED.updated_at,
+        data_json = EXCLUDED.data_json
+    `;
+  }
+
+  async getIncident(id: string): Promise<Incident | null> {
+    const rows = await this.sql<Array<{ data_json: string }>>`
+      SELECT data_json FROM incidents WHERE id = ${id} LIMIT 1
+    `;
+    return rows[0] ? (JSON.parse(rows[0].data_json) as Incident) : null;
+  }
+
+  async listIncidents(filter?: {
+    severity?: Severity;
+    status?: string;
+    service?: string;
+  }): Promise<Incident[]> {
+    const rows = await this.sql<Array<{ data_json: string }>>`
+      SELECT data_json FROM incidents ORDER BY updated_at DESC
+    `;
+    let items = rows.map((r) => JSON.parse(r.data_json) as Incident);
+    if (filter?.severity) items = items.filter((i) => i.severity === filter.severity);
+    if (filter?.status) items = items.filter((i) => i.status === filter.status);
+    if (filter?.service) items = items.filter((i) => i.serviceId === filter.service);
+    return items;
+  }
+
+  async appendHistory(event: HistoryEvent): Promise<void> {
+    const json = JSON.stringify(event);
+    await this.sql`
+      INSERT INTO history_events (id, entity_id, incident_id, timestamp, data_json)
+      VALUES (${event.id}, ${event.entityId}, ${event.incidentId}, ${event.timestamp}, ${json})
+      ON CONFLICT (id) DO NOTHING
+    `;
+  }
+
+  async getHistory(entityId: string): Promise<HistoryEvent[]> {
+    const rows = await this.sql<Array<{ data_json: string }>>`
+      SELECT data_json FROM history_events
+      WHERE entity_id = ${entityId} OR incident_id = ${entityId}
+      ORDER BY timestamp ASC
+    `;
+    return rows.map((r) => JSON.parse(r.data_json) as HistoryEvent);
+  }
+
+  async getIdempotencyRecord(
+    key: string
+  ): Promise<{ statusCode: number; responseJson: string } | null> {
+    const rows = await this.sql<Array<{ status_code: number; response_json: string }>>`
+      SELECT status_code, response_json FROM idempotency_keys WHERE key = ${key} LIMIT 1
+    `;
+    if (!rows[0]) return null;
+    return { statusCode: rows[0].status_code, responseJson: rows[0].response_json };
+  }
+
+  async saveIdempotencyRecord(
+    key: string,
+    statusCode: number,
+    responseJson: string,
+    createdAt: string
+  ): Promise<void> {
+    await this.sql`
+      INSERT INTO idempotency_keys (key, status_code, response_json, created_at)
+      VALUES (${key}, ${statusCode}, ${responseJson}, ${createdAt})
+      ON CONFLICT (key) DO NOTHING
+    `;
+  }
+
+  async enqueueOutbox(entry: OutboxEntry): Promise<void> {
+    const json = JSON.stringify(entry);
+    await this.sql`
+      INSERT INTO outbox (id, incident_id, action_id, plan_id, idempotency_key, status, attempts, created_at, updated_at, data_json)
+      VALUES (${entry.id}, ${entry.incidentId}, ${entry.actionId}, ${entry.planId}, ${entry.idempotencyKey}, ${entry.status}, ${entry.attempts}, ${entry.createdAt}, ${entry.updatedAt}, ${json})
+    `;
+  }
+
+  async claimNextOutbox(_workerId: string): Promise<OutboxEntry | null> {
+    return this.sql.begin(async (tx) => {
+      const txSql = tx as unknown as Sql;
+      const rows = await txSql<Array<{ data_json: string }>>`
+        SELECT data_json FROM outbox
+        WHERE status = 'queued'
+        ORDER BY created_at ASC
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED
+      `;
+      if (!rows[0]) return null;
+      const entry = JSON.parse(rows[0].data_json) as OutboxEntry;
+      entry.status = 'processing';
+      entry.attempts += 1;
+      entry.updatedAt = new Date().toISOString();
+      const json = JSON.stringify(entry);
+      await txSql`
+        UPDATE outbox
+        SET status = ${entry.status}, attempts = ${entry.attempts}, updated_at = ${entry.updatedAt}, data_json = ${json}
+        WHERE id = ${entry.id}
+      `;
+      return entry;
+    });
+  }
+
+  async completeOutbox(id: string, status: 'completed' | 'failed'): Promise<void> {
+    const rows = await this.sql<Array<{ data_json: string }>>`
+      SELECT data_json FROM outbox WHERE id = ${id} LIMIT 1
+    `;
+    if (!rows[0]) return;
+    const entry = JSON.parse(rows[0].data_json) as OutboxEntry;
+    entry.status = status;
+    entry.updatedAt = new Date().toISOString();
+    const json = JSON.stringify(entry);
+    await this.sql`
+      UPDATE outbox SET status = ${status}, updated_at = ${entry.updatedAt}, data_json = ${json}
+      WHERE id = ${id}
+    `;
+  }
+
+  async listOutbox(): Promise<OutboxEntry[]> {
+    const rows = await this.sql<Array<{ data_json: string }>>`
+      SELECT data_json FROM outbox ORDER BY created_at DESC
+    `;
+    return rows.map((r) => JSON.parse(r.data_json) as OutboxEntry);
+  }
+
+  async retryOutbox(id: string): Promise<OutboxEntry | null> {
+    const rows = await this.sql<Array<{ data_json: string }>>`
+      SELECT data_json FROM outbox WHERE id = ${id} LIMIT 1
+    `;
+    if (!rows[0]) return null;
+    const entry = JSON.parse(rows[0].data_json) as OutboxEntry;
+    entry.status = 'queued';
+    entry.updatedAt = new Date().toISOString();
+    const json = JSON.stringify(entry);
+    await this.sql`
+      UPDATE outbox SET status = ${entry.status}, updated_at = ${entry.updatedAt}, data_json = ${json}
+      WHERE id = ${id}
+    `;
+    return entry;
+  }
+
+  async appendWorkerLog(entry: WorkerLogEntry): Promise<void> {
+    const json = JSON.stringify(entry);
+    await this.sql`
+      INSERT INTO worker_logs (id, worker_id, timestamp, level, event_type, incident_id, data_json)
+      VALUES (${entry.id}, ${entry.workerId}, ${entry.timestamp}, ${entry.level}, ${entry.eventType}, ${entry.incidentId ?? null}, ${json})
+      ON CONFLICT (id) DO NOTHING
+    `;
+  }
+
+  async listWorkerLogs(filters?: {
+    level?: string;
+    eventType?: string;
+    incidentId?: string;
+    q?: string;
+    limit?: number;
+  }): Promise<WorkerLogEntry[]> {
+    const limit = Math.min(Math.max(filters?.limit ?? 200, 1), 500);
+    const rows = await this.sql<Array<{ data_json: string }>>`
+      SELECT data_json FROM worker_logs ORDER BY timestamp DESC LIMIT 500
+    `;
+    let items = rows.map((r) => JSON.parse(r.data_json) as WorkerLogEntry);
+    if (filters?.level && filters.level !== 'ALL') {
+      items = items.filter((item) => item.level === filters.level);
+    }
+    if (filters?.eventType && filters.eventType !== 'ALL') {
+      items = items.filter((item) => item.eventType === filters.eventType);
+    }
+    if (filters?.incidentId) {
+      items = items.filter((item) => item.incidentId === filters.incidentId);
+    }
+    if (filters?.q) {
+      const needle = filters.q.trim().toLowerCase();
+      if (needle) {
+        items = items.filter(
+          (item) =>
+            item.message.toLowerCase().includes(needle) ||
+            item.eventType.toLowerCase().includes(needle) ||
+            (item.incidentId?.toLowerCase().includes(needle) ?? false) ||
+            (item.actionId?.toLowerCase().includes(needle) ?? false) ||
+            item.workerId.toLowerCase().includes(needle)
+        );
+      }
+    }
+    return items.slice(0, limit);
+  }
+
+  async listAllHistory(limit = 200): Promise<HistoryEvent[]> {
+    const capped = Math.min(Math.max(limit, 1), 500);
+    const rows = await this.sql<Array<{ data_json: string }>>`
+      SELECT data_json FROM history_events ORDER BY timestamp DESC LIMIT ${capped}
+    `;
+    return rows.map((r) => JSON.parse(r.data_json) as HistoryEvent);
+  }
+
+  async listAllTrajectories(limit = 200): Promise<AgentTrajectoryStep[]> {
+    const capped = Math.min(Math.max(limit, 1), 500);
+    const rows = await this.sql<Array<{ data_json: string }>>`
+      SELECT data_json FROM trajectories ORDER BY step_number DESC LIMIT ${capped}
+    `;
+    return rows.map((r) => JSON.parse(r.data_json) as AgentTrajectoryStep);
+  }
+
+  async appendTrajectoryStep(step: AgentTrajectoryStep): Promise<void> {
+    const json = JSON.stringify(step);
+    await this.sql`
+      INSERT INTO trajectories (id, incident_id, step_number, data_json)
+      VALUES (${step.id}, ${step.incidentId}, ${step.stepNumber}, ${json})
+      ON CONFLICT (id) DO NOTHING
+    `;
+  }
+
+  async getTrajectory(incidentId: string): Promise<AgentTrajectoryStep[]> {
+    const rows = await this.sql<Array<{ data_json: string }>>`
+      SELECT data_json FROM trajectories WHERE incident_id = ${incidentId} ORDER BY step_number ASC
+    `;
+    return rows.map((r) => JSON.parse(r.data_json) as AgentTrajectoryStep);
+  }
+
+  async saveCalibration(record: CalibrationRecord): Promise<void> {
+    const json = JSON.stringify(record);
+    await this.sql`
+      INSERT INTO calibrations (id, incident_id, data_json)
+      VALUES (${record.id}, ${record.incidentId}, ${json})
+      ON CONFLICT (id) DO UPDATE SET data_json = EXCLUDED.data_json
+    `;
+  }
+
+  async listCalibrations(): Promise<CalibrationRecord[]> {
+    const rows = await this.sql<Array<{ data_json: string }>>`
+      SELECT data_json FROM calibrations
+    `;
+    return rows.map((r) => JSON.parse(r.data_json) as CalibrationRecord);
+  }
+
+  async saveCorrection(correction: OperatorCorrection): Promise<void> {
+    const json = JSON.stringify(correction);
+    await this.sql`
+      INSERT INTO corrections (id, service_id, data_json)
+      VALUES (${correction.id}, ${correction.serviceId}, ${json})
+      ON CONFLICT (id) DO UPDATE SET data_json = EXCLUDED.data_json
+    `;
+  }
+
+  async listCorrections(serviceId?: string): Promise<OperatorCorrection[]> {
+    const rows = serviceId
+      ? await this.sql<Array<{ data_json: string }>>`
+          SELECT data_json FROM corrections WHERE service_id = ${serviceId}
+        `
+      : await this.sql<Array<{ data_json: string }>>`
+          SELECT data_json FROM corrections
+        `;
+    return rows.map((r) => JSON.parse(r.data_json) as OperatorCorrection);
+  }
+
+  async getSystemFlag(key: string): Promise<string | null> {
+    const rows = await this.sql<Array<{ value: string }>>`
+      SELECT value FROM system_flags WHERE key = ${key} LIMIT 1
+    `;
+    return rows[0]?.value ?? null;
+  }
+
+  async setSystemFlag(key: string, value: string): Promise<void> {
+    await this.sql`
+      INSERT INTO system_flags (key, value)
+      VALUES (${key}, ${value})
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+    `;
+  }
+
+  async getGlobalKillSwitch(): Promise<boolean> {
+    return (await this.getSystemFlag('kill_switch')) === 'true';
+  }
+
+  async setGlobalKillSwitch(active: boolean): Promise<void> {
+    await this.setSystemFlag('kill_switch', active ? 'true' : 'false');
+  }
+
+  private getEncryptionKey(): Buffer {
+    const seed = process.env.LLM_VAULT_KEY || 'cha-bagan-ops-local-vault-v1';
+    return createHash('sha256').update(seed).digest();
+  }
+
+  private encryptSecret(plainText: string): string {
+    if (!plainText) return '';
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', this.getEncryptionKey(), iv);
+    const encrypted = Buffer.concat([cipher.update(plainText, 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return `${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`;
+  }
+
+  private decryptSecret(payload: string): string {
+    if (!payload) return '';
+    const parts = payload.split(':');
+    if (parts.length !== 3) return '';
+    try {
+      const iv = Buffer.from(parts[0], 'base64');
+      const tag = Buffer.from(parts[1], 'base64');
+      const encrypted = Buffer.from(parts[2], 'base64');
+      const decipher = createDecipheriv('aes-256-gcm', this.getEncryptionKey(), iv);
+      decipher.setAuthTag(tag);
+      return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
+    } catch {
+      return '';
+    }
+  }
+
+  async getPersistedLlmConfig(): Promise<{
+    enabled?: boolean;
+    baseUrl?: string;
+    model?: string;
+    apiKey?: string;
+  } | null> {
+    const value = await this.getSystemFlag('llm_config_v1');
+    if (!value) return null;
+    try {
+      const parsed = JSON.parse(value) as {
+        enabled?: boolean;
+        baseUrl?: string;
+        model?: string;
+        encryptedApiKey?: string;
+      };
+      return {
+        enabled: parsed.enabled,
+        baseUrl: parsed.baseUrl,
+        model: parsed.model,
+        apiKey: parsed.encryptedApiKey ? this.decryptSecret(parsed.encryptedApiKey) : undefined,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async savePersistedLlmConfig(cfg: {
+    enabled: boolean;
+    baseUrl: string;
+    model: string;
+    apiKey: string;
+  }): Promise<void> {
+    const payload = JSON.stringify({
+      enabled: cfg.enabled,
+      baseUrl: cfg.baseUrl,
+      model: cfg.model,
+      encryptedApiKey: cfg.apiKey ? this.encryptSecret(cfg.apiKey) : '',
+    });
+    await this.setSystemFlag('llm_config_v1', payload);
+  }
+
+  async getPersistedGitHubConfig(): Promise<{
+    provider?: 'github' | 'gitlab' | 'gitea' | 'bitbucket' | 'custom';
+    baseUrl?: string;
+    enabled?: boolean;
+    owner?: string;
+    repo?: string;
+    baseBranch?: string;
+    token?: string;
+  } | null> {
+    const value = await this.getSystemFlag('github_config_v1');
+    if (!value) return null;
+    try {
+      const parsed = JSON.parse(value) as {
+        provider?: 'github' | 'gitlab' | 'gitea' | 'bitbucket' | 'custom';
+        baseUrl?: string;
+        enabled?: boolean;
+        owner?: string;
+        repo?: string;
+        baseBranch?: string;
+        encryptedToken?: string;
+      };
+      return {
+        provider: parsed.provider ?? 'github',
+        baseUrl: parsed.baseUrl,
+        enabled: parsed.enabled,
+        owner: parsed.owner,
+        repo: parsed.repo,
+        baseBranch: parsed.baseBranch,
+        token: parsed.encryptedToken ? this.decryptSecret(parsed.encryptedToken) : undefined,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async savePersistedGitHubConfig(cfg: {
+    provider?: 'github' | 'gitlab' | 'gitea' | 'bitbucket' | 'custom';
+    baseUrl?: string;
+    enabled: boolean;
+    owner: string;
+    repo: string;
+    baseBranch: string;
+    token: string;
+  }): Promise<void> {
+    const payload = JSON.stringify({
+      provider: cfg.provider ?? 'github',
+      baseUrl: cfg.baseUrl ?? '',
+      enabled: cfg.enabled,
+      owner: cfg.owner,
+      repo: cfg.repo,
+      baseBranch: cfg.baseBranch,
+      encryptedToken: cfg.token ? this.encryptSecret(cfg.token) : '',
+    });
+    await this.setSystemFlag('github_config_v1', payload);
+  }
+
+  async getVerification(incidentId: string): Promise<VerificationRecord | null> {
+    const inc = await this.getIncident(incidentId);
+    return inc?.verification ?? null;
+  }
+
+  async resetAll(): Promise<void> {
+    await this.sql.unsafe(`
+      DELETE FROM incidents;
+      DELETE FROM telemetry_bundles;
+      DELETE FROM history_events;
+      DELETE FROM idempotency_keys;
+      DELETE FROM outbox;
+      DELETE FROM worker_logs;
+      DELETE FROM trajectories;
+      DELETE FROM calibrations;
+      DELETE FROM corrections;
+      DELETE FROM system_flags WHERE key NOT IN ('llm_config_v1', 'github_config_v1');
+    `);
+  }
+}

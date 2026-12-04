@@ -369,7 +369,9 @@ export function OpsShell() {
               <AlertDescription>{t(UI_TEXT.degradedBannerDesc)}</AlertDescription>
             </Alert>
           )}
-          <div className="flex flex-col gap-5">{renderPage()}</div>
+          <div key={activeNav} className="animate-in fade-in duration-200 flex flex-col gap-5">
+            {renderPage()}
+          </div>
         </div>
       </SidebarInset>
       <RoleGuideTourDialog

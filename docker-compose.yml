@@ -7,6 +7,7 @@ services:
       - CORE_PORT=4001
       - CORE_INSTANCE_ID=core-api-1
       - DATABASE_PATH=/app/data/cha-bagan.db
+      - DATABASE_URL=${DATABASE_URL:-}
       - SLO_CONFIG_PATH=/app/config/slo.config.json
       - PLATFORM_CONFIG_PATH=/app/config/platform.config.json
       - REMEDIATION_EXECUTION_MODE=${REMEDIATION_EXECUTION_MODE:-async}
@@ -36,6 +37,7 @@ services:
       - CORE_PORT=4001
       - CORE_INSTANCE_ID=core-api-2
       - DATABASE_PATH=/app/data/cha-bagan.db
+      - DATABASE_URL=${DATABASE_URL:-}
       - SLO_CONFIG_PATH=/app/config/slo.config.json
       - PLATFORM_CONFIG_PATH=/app/config/platform.config.json
       - REMEDIATION_EXECUTION_MODE=${REMEDIATION_EXECUTION_MODE:-async}
@@ -65,6 +67,7 @@ services:
     environment:
       - CORE_INSTANCE_ID=core-worker-1
       - DATABASE_PATH=/app/data/cha-bagan.db
+      - DATABASE_URL=${DATABASE_URL:-}
       - SLO_CONFIG_PATH=/app/config/slo.config.json
       - PLATFORM_CONFIG_PATH=/app/config/platform.config.json
       - REMEDIATION_EXECUTION_MODE=${REMEDIATION_EXECUTION_MODE:-async}

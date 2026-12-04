@@ -828,3 +828,25 @@ export async function fetchUnifiedLogs(params: {
   const suffix = qs.toString() ? `?${qs.toString()}` : ""
   return apiFetch<{ logs: UnifiedLogItem[]; total: number }>(`/logs${suffix}`)
 }
+
+export interface ChangeRevisionItem {
+  id: string
+  source: string
+  object_kind: string
+  object_name: string
+  field: string
+  previous_value: string
+  current_value: string
+  commit_sha: string
+  author: string
+  committed_at: string
+  message: string
+  is_emergency: boolean
+}
+
+export async function fetchRevisions(scenarioCode: string): Promise<ChangeRevisionItem[]> {
+  const res = await apiFetch<{ revisions: ChangeRevisionItem[] }>(
+    `/revisions?scenario=${encodeURIComponent(scenarioCode)}`
+  )
+  return res.revisions ?? []
+}

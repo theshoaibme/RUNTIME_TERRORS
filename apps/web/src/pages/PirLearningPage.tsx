@@ -7,7 +7,7 @@ import { postBackendAction } from "@/lib/backend-sync"
 import { STAT_TONE } from "@/lib/status-styles"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Table,
   TableBody,
@@ -117,7 +117,6 @@ export function PirLearningPage() {
                 {pir?.severity ?? activeScenario.severity}
               </Badge>
             </div>
-            <CardDescription>{t(activeScenario.title)}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3 text-sm">
             <div>
@@ -151,17 +150,19 @@ export function PirLearningPage() {
       <div className="grid gap-4 sm:grid-cols-2">
         <Card size="sm">
           <CardHeader>
-            <CardDescription>{t(UI_TEXT.pirCalibrationTitle)}</CardDescription>
-            <CardTitle className="flex items-center gap-2 text-2xl tabular-nums">
+            <CardTitle className="text-base">{t(UI_TEXT.pirCalibrationTitle)}</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-1 text-xs text-muted-foreground tabular-nums">
+            <div className="flex items-center gap-2 text-2xl font-semibold text-foreground">
               {Math.round((calibration?.summary.precision ?? 1) * 100)}%
               <Badge variant="secondary" className={STAT_TONE.healthy}>
                 {t(UI_TEXT.pirPrecisionLabel)}
               </Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground tabular-nums">
-            {t(UI_TEXT.pirTotalPredictions)}: {calibration?.summary.correct ?? 0} /{" "}
-            {calibration?.summary.total ?? 0}
+            </div>
+            <div>
+              {t(UI_TEXT.pirTotalPredictions)}: {calibration?.summary.correct ?? 0} /{" "}
+              {calibration?.summary.total ?? 0}
+            </div>
           </CardContent>
         </Card>
       </div>

@@ -3,7 +3,6 @@ import { Badge } from "@/components/ui/badge"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
@@ -49,7 +48,9 @@ export function StatTrendCard({ label, value, footnote, badge }: StatTrendCardPr
     <Card size="sm" className="h-full min-w-0">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-2">
-          <CardDescription className="truncate">{label}</CardDescription>
+          <CardTitle className="truncate text-sm font-medium text-muted-foreground">
+            {label}
+          </CardTitle>
           {badge && <StatBadge {...badge} />}
         </div>
         <CardTitle className="text-2xl font-semibold tracking-tight tabular-nums">
@@ -85,7 +86,9 @@ export function StatProgressCard({
     <Card size="sm" className="h-full min-w-0">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-2">
-          <CardDescription className="truncate">{label}</CardDescription>
+          <CardTitle className="truncate text-sm font-medium text-muted-foreground">
+            {label}
+          </CardTitle>
           {badge && <StatBadge {...badge} />}
         </div>
         <CardTitle className="text-2xl font-semibold tracking-tight tabular-nums">
@@ -125,7 +128,9 @@ export function StatSparklineCard({
     <Card size="sm" className="h-full min-w-0">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-2">
-          <CardDescription className="truncate">{label}</CardDescription>
+          <CardTitle className="truncate text-sm font-medium text-muted-foreground">
+            {label}
+          </CardTitle>
           {badge && <StatBadge {...badge} />}
         </div>
         <CardTitle className="text-2xl font-semibold tracking-tight tabular-nums">
@@ -174,7 +179,9 @@ export function StatSplitCard({ label, value, items, badge }: StatSplitCardProps
     <Card size="sm" className="h-full min-w-0">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-2">
-          <CardDescription className="truncate">{label}</CardDescription>
+          <CardTitle className="truncate text-sm font-medium text-muted-foreground">
+            {label}
+          </CardTitle>
           {badge && <StatBadge {...badge} />}
         </div>
         <CardTitle className="text-2xl font-semibold tracking-tight tabular-nums">
@@ -219,7 +226,9 @@ export function StatSegmentedCard({
     <Card size="sm" className="h-full min-w-0">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-2">
-          <CardDescription className="truncate">{label}</CardDescription>
+          <CardTitle className="truncate text-sm font-medium text-muted-foreground">
+            {label}
+          </CardTitle>
           {badge && <StatBadge {...badge} />}
         </div>
         <CardTitle className="text-2xl font-semibold tracking-tight tabular-nums">

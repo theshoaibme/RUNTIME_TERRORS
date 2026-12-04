@@ -1,13 +1,22 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { AlertTriangleIcon, CheckCircle2Icon, XCircleIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
 import { hasPermission } from "@/lib/routes"
+import { fetchRevisions, type ChangeRevisionItem } from "@/lib/backend-sync"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import {
   CodeBlock,
   CodeBlockActions,
@@ -36,25 +45,70 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace"
-import { STAT_TONE } from "@/lib/status-styles"
 import {
-  StatProgressCard,
-  StatSegmentedCard,
-  StatSplitCard,
-  StatTrendCard,
-} from "@/components/ops/StatCards"
+  SparklineCapsuleBarsCard,
+  SparklineDottedAreaCard,
+  SparklineLollipopCard,
+  SparklineSmoothAreaCard,
+} from "@/components/ops/SparklineStats"
 import { TourTarget } from "@/components/ui/tour"
 
 export function AttributionPage() {
   const { t } = useLanguage()
-  const { activeScenario, degradedMode, role, correctAttribution } = useOps()
+  const { activeScenario, backendConnected, degradedMode, role, correctAttribution, setActiveNav } = useOps()
   const canCorrect = !degradedMode && hasPermission(role, "incident:propose")
   const attr = activeScenario.attribution
 
   const [open, setOpen] = useState(false)
+  const [prevScenarioId, setPrevScenarioId] = useState(activeScenario.id)
   const [objName, setObjName] = useState(attr.objectName)
   const [field, setField] = useState(attr.field)
   const [note, setNote] = useState("")
+  const [revisions, setRevisions] = useState<ChangeRevisionItem[]>([])
+
+  useEffect(() => {
+    if (!backendConnected) return
+    let cancelled = false
+    fetchRevisions(activeScenario.code)
+      .then((rows) => {
+        if (!cancelled) setRevisions(rows)
+      })
+      .catch(() => {
+        // fallback handled below
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeScenario.code, backendConnected])
+
+  const displayRevisions: ChangeRevisionItem[] =
+    backendConnected && revisions.length > 0
+      ? revisions
+      : attr.hasCause
+        ? [
+            {
+              id: `REV-${activeScenario.code}`,
+              source: "gitops",
+              object_kind: attr.objectKind,
+              object_name: attr.objectName,
+              field: attr.field,
+              previous_value: attr.previousValue,
+              current_value: attr.currentValue,
+              commit_sha: attr.commitSha,
+              author: attr.author,
+              committed_at: attr.committedAt,
+              message: t(attr.plainReason),
+              is_emergency: false,
+            },
+          ]
+        : []
+
+  if (prevScenarioId !== activeScenario.id) {
+    setPrevScenarioId(activeScenario.id)
+    setObjName(attr.objectName)
+    setField(attr.field)
+    setNote("")
+  }
 
   const handleSave = () => {
     if (!objName.trim() || !field.trim()) return
@@ -120,48 +174,70 @@ export function AttributionPage() {
         )}
       </div>
 
-      {/* ReUI Attribution Stats Row */}
+      {/* ReUI Sparkline Attribution Stats Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatProgressCard
+        <SparklineSmoothAreaCard
+          id="attr-conf"
           label={t(UI_TEXT.statConfidenceLabel)}
           value={`${confidencePct}%`}
-          percent={confidencePct}
-          captionLeft={`${t(UI_TEXT.statEvidenceLabel)}: ${evidenceCount}/3`}
-          captionRight={attr.objectKind || "—"}
+          color={attr.hasCause ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 25)"}
+          data={[
+            { label: "Metric", val: attr.evidenceMetric ? 90 : 20 },
+            { label: "Log", val: attr.evidenceLog ? 95 : 25 },
+            { label: "Trace", val: attr.evidenceTrace ? confidencePct : 30 },
+          ]}
           badge={{
-            label: attr.hasCause ? activeScenario.severity : "ABSTAIN",
-            variant: attr.hasCause ? "secondary" : "destructive",
-            className: attr.hasCause ? STAT_TONE.healthy : undefined,
+            label: attr.hasCause ? activeScenario.severity : t(UI_TEXT.abstainLabel),
+            tone: attr.hasCause ? "healthy" : "critical",
           }}
         />
-        <StatSplitCard
+        <SparklineCapsuleBarsCard
           label={t(UI_TEXT.statEvidenceLabel)}
           value={String(evidenceCount)}
-          badge={{ label: activeScenario.service, variant: "outline" }}
-          items={[
-            { label: t(UI_TEXT.statEvidenceLabel), value: String(evidenceCount) },
-            { label: t(UI_TEXT.statRuledOutLabel), value: String(attr.ruledOut.length) },
-            { label: t(UI_TEXT.statRoutesLabel), value: String(activeScenario.affectedRoutes.length) },
-            { label: t(UI_TEXT.statConsumedLabel), value: `${activeScenario.budgetConsumedPct}%` },
+          footnote={activeScenario.service}
+          color="oklch(0.62 0.19 255)"
+          data={[
+            { label: t(UI_TEXT.statEvidenceLabel), val: evidenceCount },
+            { label: t(UI_TEXT.statRuledOutLabel), val: attr.ruledOut.length },
+            { label: t(UI_TEXT.statRoutesLabel), val: activeScenario.affectedRoutes.length },
           ]}
+          badge={{ label: activeScenario.service, tone: "neutral" }}
         />
-        <StatTrendCard
+        <SparklineLollipopCard
           label={t(UI_TEXT.statChangeWindowLabel)}
           value={attr.commitSha ? attr.commitSha.slice(0, 8) : "—"}
-          footnote={`${attr.author || "system"} · ${attr.committedAt || "—"}`}
-          badge={{ label: attr.objectName || "—", variant: "secondary" }}
+          calloutLeft={attr.author || t(UI_TEXT.systemActorLabel)}
+          calloutRight={attr.committedAt || "—"}
+          color="oklch(0.75 0.16 70)"
+          points={[1, evidenceCount, attr.ruledOut.length, activeScenario.affectedRoutes.length]}
+          badge={{ label: attr.objectName || "—", tone: "neutral" }}
         />
-        <StatSegmentedCard
+        <SparklineDottedAreaCard
+          id="attr-routes"
           label={t(UI_TEXT.statRoutesLabel)}
           value={String(activeScenario.affectedRoutes.length)}
-          badge={{ label: activeScenario.severity, variant: activeScenario.severity === "SEV-1" ? "destructive" : "secondary" }}
-          segments={[
-            { label: t(UI_TEXT.statEvidenceLabel), count: evidenceCount, colorClass: "bg-emerald-500" },
-            { label: t(UI_TEXT.statRuledOutLabel), count: attr.ruledOut.length, colorClass: "bg-blue-500" },
-            { label: t(UI_TEXT.statRoutesLabel), count: activeScenario.affectedRoutes.length, colorClass: "bg-amber-500" },
+          footnote={`${activeScenario.budgetConsumedPct}%`}
+          color={activeScenario.severity === "SEV-1" ? "oklch(0.62 0.22 25)" : "oklch(0.75 0.16 70)"}
+          data={[
+            { label: "T-3", val: 1 },
+            { label: "T-2", val: activeScenario.affectedRoutes.length },
+            { label: "T-1", val: activeScenario.affectedRoutes.length },
           ]}
+          badge={{
+            label: activeScenario.severity,
+            tone: activeScenario.severity === "SEV-1" ? "critical" : "warning",
+          }}
         />
       </div>
+
+      {/* Explicit AI-Failure / Degraded Mode Banner */}
+      {degradedMode && (
+        <Alert variant="destructive">
+          <AlertTriangleIcon />
+          <AlertTitle>{t(UI_TEXT.aiUnavailableTitle)}</AlertTitle>
+          <AlertDescription>{t(UI_TEXT.aiUnavailableDesc)}</AlertDescription>
+        </Alert>
+      )}
 
       {/* Main Cause Summary or Insufficient Evidence */}
       <TourTarget tourId="attribution-cause">
@@ -253,19 +329,25 @@ export function AttributionPage() {
                 <TabsTrigger value="trace">{t(UI_TEXT.tabTrace)}</TabsTrigger>
                 <TabsTrigger value="query">{t(UI_TEXT.tabQuery)}</TabsTrigger>
               </TabsList>
-              <TabsContent value="metric">
+              <TabsContent value="metric" className="flex flex-col gap-2">
                 <CodeBlock size="sm">
                   <CodeBlockContent>
                     <CodeBlockLine>{attr.evidenceMetric}</CodeBlockLine>
                   </CodeBlockContent>
                 </CodeBlock>
+                <Button size="sm" variant="outline" className="w-fit" onClick={() => setActiveNav("observability")}>
+                  {t(UI_TEXT.openObservabilityBtn)}
+                </Button>
               </TabsContent>
-              <TabsContent value="log">
+              <TabsContent value="log" className="flex flex-col gap-2">
                 <CodeBlock size="sm">
                   <CodeBlockContent>
                     <CodeBlockLine>{attr.evidenceLog}</CodeBlockLine>
                   </CodeBlockContent>
                 </CodeBlock>
+                <Button size="sm" variant="outline" className="w-fit" onClick={() => setActiveNav("logs")}>
+                  {t(UI_TEXT.openLogsBtn)}
+                </Button>
               </TabsContent>
               <TabsContent value="trace">
                 <Trace className="pt-2">
@@ -291,6 +373,54 @@ export function AttributionPage() {
           </CardContent>
         </Card>
       </TourTarget>
+
+      {/* Git & Change Revisions */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">{t(UI_TEXT.revisionsTitle)}</CardTitle>
+        </CardHeader>
+        <CardContent className="overflow-x-auto">
+          {displayRevisions.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t(UI_TEXT.revisionsEmptyLabel)}</p>
+          ) : (
+            <Table className="w-full table-fixed">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-36">{t(UI_TEXT.revisionsCommitLabel)}</TableHead>
+                  <TableHead className="w-48">{t(UI_TEXT.objectNameLabel)}</TableHead>
+                  <TableHead>{t(UI_TEXT.revisionsFieldDiffLabel)}</TableHead>
+                  <TableHead className="w-36">{t(UI_TEXT.tableWho)}</TableHead>
+                  <TableHead className="w-40">{t(UI_TEXT.tableTime)}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {displayRevisions.map((rev) => (
+                  <TableRow key={rev.id}>
+                    <TableCell className="font-mono text-xs whitespace-nowrap">
+                      <div className="flex items-center gap-1.5">
+                        <Badge variant="outline">{rev.source}</Badge>
+                        <span>{rev.commit_sha ? rev.commit_sha.slice(0, 8) : "—"}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="truncate font-mono text-xs">
+                      {rev.object_kind}/{rev.object_name}
+                    </TableCell>
+                    <TableCell className="whitespace-normal break-words font-mono text-xs">
+                      {rev.field}: {rev.previous_value} → {rev.current_value}
+                    </TableCell>
+                    <TableCell className="truncate text-xs">
+                      {rev.author || t(UI_TEXT.systemActorLabel)}
+                    </TableCell>
+                    <TableCell className="truncate font-mono text-xs tabular-nums">
+                      {rev.committed_at}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }

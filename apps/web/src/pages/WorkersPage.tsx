@@ -16,12 +16,13 @@ import type {
   WorkerStatusSnapshot,
 } from "@/types/ops"
 import { LogDetailSheet } from "@/components/ops/LogDetailSheet"
+import { SegmentedTickGaugeGrid } from "@/components/ops/RadialCharts"
 import {
-  StatProgressCard,
-  StatSegmentedCard,
-  StatSplitCard,
-  StatTrendCard,
-} from "@/components/ops/StatCards"
+  SparklineCapsuleBarsCard,
+  SparklineDottedAreaCard,
+  SparklineLollipopCard,
+  SparklineThresholdCard,
+} from "@/components/ops/SparklineStats"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -234,7 +235,6 @@ export function WorkersPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-0.5">
           <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.workersTitle)}</h1>
-          <p className="text-sm text-muted-foreground">{t(UI_TEXT.workersSubtitle)}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -275,70 +275,136 @@ export function WorkersPage() {
         </div>
       </div>
 
-      {/* Worker KPI Cards */}
+      {/* ReUI Sparkline Worker KPI Cards */}
       <TourTarget tourId="workers-status" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTrendCard
+        <SparklineThresholdCard
+          id="worker-hb"
           label={t(UI_TEXT.workerHealthLabel)}
-          value={snapshot?.workerId ?? "worker-core-api-1"}
-          footnote={`${t(UI_TEXT.workerHeartbeatAge)}: ${heartbeatAgeSec}s · ${t(UI_TEXT.workerThresholdsLabel)}: ${snapshot?.pollIntervalMs ?? 1000}ms`}
+          value={`${heartbeatAgeSec}s`}
+          threshold={(snapshot?.stallThresholdMs ?? 15000) / 1000}
+          color={isHealthy ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 25)"}
+          data={[
+            { label: "T-4", val: Number(((snapshot?.heartbeatAgeMs ?? 0) / 1000).toFixed(1)) },
+            { label: "T-3", val: Number((((snapshot?.heartbeatAgeMs ?? 0) * 0.7) / 1000).toFixed(1)) },
+            { label: "T-2", val: Number((((snapshot?.heartbeatAgeMs ?? 0) * 0.9) / 1000).toFixed(1)) },
+            { label: "T-1", val: Number(heartbeatAgeSec) },
+          ]}
           badge={{
             label: isHealthy ? t(UI_TEXT.workerHealthyBadge) : t(UI_TEXT.workerStalledBadge),
-            variant: isHealthy ? "secondary" : "destructive",
-            className: isHealthy ? STAT_TONE.healthy : undefined,
+            tone: isHealthy ? "healthy" : "critical",
             pulse: isHealthy,
           }}
         />
 
-        <StatProgressCard
+        <SparklineCapsuleBarsCard
           label={t(UI_TEXT.workerQueueDepth)}
           value={String(counts.queued + counts.processing)}
-          percent={
-            counts.queued + counts.processing + counts.completed + counts.failed > 0
-              ? ((counts.completed) /
-                  (counts.queued + counts.processing + counts.completed + counts.failed)) *
-                100
-              : 100
-          }
-          captionLeft={`${t(UI_TEXT.statQueuedLabel)}: ${counts.queued}`}
-          captionRight={`${t(UI_TEXT.statProcessingLabel)}: ${counts.processing}`}
+          footnote={`${t(UI_TEXT.statQueuedLabel)}: ${counts.queued}`}
+          color={counts.queued > 0 ? "oklch(0.75 0.16 70)" : "oklch(0.646 0.222 142.495)"}
+          data={[
+            { label: t(UI_TEXT.statQueuedLabel), val: counts.queued },
+            { label: t(UI_TEXT.statProcessingLabel), val: counts.processing },
+            { label: t(UI_TEXT.statCompletedLabel), val: counts.completed },
+            { label: t(UI_TEXT.statFailedLabel), val: counts.failed },
+          ]}
           badge={{
-            label: `${counts.queued + counts.processing}`,
-            variant: "secondary",
-            className: counts.queued > 0 ? STAT_TONE.warning : STAT_TONE.healthy,
+            label: String(counts.queued + counts.processing),
+            tone: counts.queued > 0 ? "warning" : "healthy",
           }}
         />
 
-        <StatSplitCard
+        <SparklineLollipopCard
           label={t(UI_TEXT.workerExecutionsLabel)}
           value={`${counts.completed} / ${counts.failed}`}
-          badge={{
-            label: `${snapshot?.selfHealReverts ?? 0}`,
-            variant: (snapshot?.selfHealReverts ?? 0) > 0 ? "destructive" : "secondary",
-            className: (snapshot?.selfHealReverts ?? 0) === 0 ? STAT_TONE.healthy : undefined,
-          }}
-          items={[
-            { label: t(UI_TEXT.statCompletedLabel), value: String(counts.completed) },
-            { label: t(UI_TEXT.statFailedLabel), value: String(counts.failed) },
-            { label: t(UI_TEXT.statRevertsLabel), value: String(snapshot?.selfHealReverts ?? 0) },
-            { label: t(UI_TEXT.workerTabLogs), value: String(filteredLogs.length) },
+          calloutLeft={t(UI_TEXT.workerTabLogs)}
+          calloutRight={String(filteredLogs.length)}
+          color={counts.failed > 0 ? "oklch(0.62 0.22 25)" : "oklch(0.646 0.222 142.495)"}
+          points={[
+            Math.max(1, counts.completed - 2),
+            Math.max(1, counts.completed - 1),
+            counts.completed,
+            counts.failed,
+            filteredLogs.length,
           ]}
+          badge={{
+            label: `${counts.failed} ${t(UI_TEXT.statFailedLabel)}`,
+            tone: counts.failed > 0 ? "critical" : "healthy",
+          }}
         />
 
-        <StatSegmentedCard
-          label={t(UI_TEXT.workerTabOutbox)}
-          value={String(counts.queued + counts.processing + counts.completed + counts.failed)}
-          badge={{
-            label: `${((snapshot?.stallThresholdMs ?? 15000) / 1000).toFixed(0)}s`,
-            variant: "outline",
-          }}
-          segments={[
-            { label: t(UI_TEXT.statCompletedLabel), count: counts.completed, colorClass: "bg-emerald-500" },
-            { label: t(UI_TEXT.statQueuedLabel), count: counts.queued, colorClass: "bg-amber-500" },
-            { label: t(UI_TEXT.statProcessingLabel), count: counts.processing, colorClass: "bg-blue-500" },
-            { label: t(UI_TEXT.statFailedLabel), count: counts.failed, colorClass: "bg-rose-500" },
+        <SparklineDottedAreaCard
+          id="worker-reverts"
+          label={t(UI_TEXT.statRevertsLabel)}
+          value={String(snapshot?.selfHealReverts ?? 0)}
+          footnote={`${snapshot?.pollIntervalMs ?? 1000}ms`}
+          color={(snapshot?.selfHealReverts ?? 0) > 0 ? "oklch(0.62 0.22 25)" : "oklch(0.62 0.19 255)"}
+          data={[
+            { label: "T-3", val: 0 },
+            { label: "T-2", val: snapshot?.selfHealReverts ?? 0 },
+            { label: "T-1", val: snapshot?.selfHealReverts ?? 0 },
           ]}
+          badge={{
+            label: (snapshot?.selfHealReverts ?? 0) > 0 ? t(UI_TEXT.statusActive) : t(UI_TEXT.statusClear),
+            tone: (snapshot?.selfHealReverts ?? 0) > 0 ? "critical" : "healthy",
+          }}
         />
       </TourTarget>
+
+      {/* 48-Tick Segmented Radial Gauges */}
+      <SegmentedTickGaugeGrid
+        title={t(UI_TEXT.radialGaugeGridTitle)}
+        items={[
+          {
+            id: "hb-health",
+            label: t(UI_TEXT.workerHealthLabel),
+            percent: isHealthy
+              ? Math.max(25, 100 - ((snapshot?.heartbeatAgeMs ?? 0) / Math.max(1, snapshot?.stallThresholdMs ?? 15000)) * 60)
+              : 15,
+            primaryValue: `${heartbeatAgeSec}s`,
+            deltaLabel: isHealthy ? t(UI_TEXT.workerHealthyBadge) : t(UI_TEXT.workerStalledBadge),
+            tone: isHealthy ? "healthy" : "critical",
+            latestValue: `${heartbeatAgeSec}s`,
+            limitValue: `${((snapshot?.stallThresholdMs ?? 15000) / 1000).toFixed(0)}s`,
+            alertLabel: isHealthy ? t(UI_TEXT.statusClear) : t(UI_TEXT.statusActive),
+          },
+          {
+            id: "outbox-success",
+            label: t(UI_TEXT.workerExecutionsLabel),
+            percent:
+              counts.completed + counts.failed > 0
+                ? (counts.completed / (counts.completed + counts.failed)) * 100
+                : 100,
+            primaryValue: `${counts.completed}/${counts.completed + counts.failed}`,
+            deltaLabel: `${counts.failed} ${t(UI_TEXT.statFailedLabel)}`,
+            tone: counts.failed > 0 ? "warning" : "healthy",
+            latestValue: String(counts.completed),
+            limitValue: "0 err",
+            alertLabel: String(counts.failed),
+          },
+          {
+            id: "queue-capacity",
+            label: t(UI_TEXT.workerQueueDepth),
+            percent: Math.max(0, 100 - Math.min(100, (counts.queued + counts.processing) * 10)),
+            primaryValue: String(counts.queued + counts.processing),
+            deltaLabel: `${counts.queued} ${t(UI_TEXT.statQueuedLabel)}`,
+            tone: counts.queued > 3 ? "warning" : "healthy",
+            latestValue: String(counts.queued),
+            limitValue: `${((snapshot?.maxQueueAgeMs ?? 30000) / 1000).toFixed(0)}s`,
+            alertLabel: String(counts.processing),
+          },
+          {
+            id: "self-heal",
+            label: t(UI_TEXT.statRevertsLabel),
+            percent: Math.max(10, 100 - (snapshot?.selfHealReverts ?? 0) * 25),
+            primaryValue: String(snapshot?.selfHealReverts ?? 0),
+            deltaLabel: (snapshot?.selfHealReverts ?? 0) > 0 ? t(UI_TEXT.statusActive) : t(UI_TEXT.statusClear),
+            tone: (snapshot?.selfHealReverts ?? 0) > 0 ? "critical" : "healthy",
+            latestValue: String(snapshot?.selfHealReverts ?? 0),
+            limitValue: "0",
+            alertLabel: String(filteredLogs.length),
+          },
+        ]}
+      />
 
       {/* Tabbed Worker Logs & Outbox Queue */}
       <Tabs defaultValue="logs" className="flex flex-col gap-4">
