@@ -485,6 +485,14 @@ export const UI_TEXT = {
     bn: "সব পঠিত করুন",
     en: "Mark all read",
   },
+  clearAllBtn: {
+    bn: "সব মুছুন",
+    en: "Clear all",
+  },
+  alertOkBadge: {
+    bn: "স্বাভাবিক",
+    en: "OK",
+  },
   unreadLabel: {
     bn: "অপঠিত",
     en: "Unread",
@@ -1039,6 +1047,22 @@ export const UI_TEXT = {
   llmSavedToast: {
     bn: "এআই মডেল কনফিগারেশন আপডেট হয়েছে",
     en: "AI model configuration updated",
+  },
+  settingsTabTheme: {
+    bn: "থিম",
+    en: "Theme",
+  },
+  settingsTabTypography: {
+    bn: "ফন্ট",
+    en: "Typography",
+  },
+  settingsTabWorkspace: {
+    bn: "পছন্দ",
+    en: "Preferences",
+  },
+  settingsTabAi: {
+    bn: "এআই মডেল",
+    en: "AI Model",
   },
   errorBoundaryFallback: {
     bn: "অপ্রত্যাশিত ত্রুটি ঘটেছে",
