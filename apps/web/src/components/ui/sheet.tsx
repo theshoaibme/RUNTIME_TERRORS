@@ -72,8 +72,7 @@ function SheetContent({
               />
             }
           >
-            <XIcon
-            />
+            <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
             <span className="sr-only">{closeLabel}</span>
           </SheetPrimitive.Close>
         )}
