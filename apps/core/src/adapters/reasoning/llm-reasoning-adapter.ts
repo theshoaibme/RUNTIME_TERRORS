@@ -26,13 +26,39 @@ export class LlmReasoningAdapter implements Reasoning {
     return Date.now() < this.circuitOpenUntil ? 'open' : 'closed';
   }
 
+  public getPublicConfig(): {
+    enabled: boolean;
+    baseUrl: string;
+    model: string;
+    hasApiKey: boolean;
+  } {
+    return {
+      enabled: this.config.enabled,
+      baseUrl: this.config.baseUrl,
+      model: this.config.model,
+      hasApiKey: Boolean(this.config.apiKey && this.config.apiKey !== 'placeholder-key'),
+    };
+  }
+
+  public updateConfig(patch: Partial<Pick<LlmAdapterConfig, 'enabled' | 'baseUrl' | 'apiKey' | 'model'>>): void {
+    if (typeof patch.enabled === 'boolean') this.config.enabled = patch.enabled;
+    if (typeof patch.baseUrl === 'string' && patch.baseUrl.trim()) this.config.baseUrl = patch.baseUrl.trim();
+    if (typeof patch.model === 'string' && patch.model.trim()) this.config.model = patch.model.trim();
+    if (typeof patch.apiKey === 'string' && patch.apiKey.trim()) this.config.apiKey = patch.apiKey.trim();
+    this.failures = 0;
+    this.circuitOpenUntil = 0;
+  }
+
   async analyze(input: ReasoningInput): Promise<ReasoningOutput> {
-    if (!this.config.enabled || this.getCircuitState() === 'open') {
+    const isConfigured = Boolean(
+      this.config.enabled && this.config.baseUrl && this.config.model && this.config.apiKey
+    );
+    if (!isConfigured || this.getCircuitState() === 'open') {
       const fb = await this.fallback.analyze(input);
       return {
         ...fb,
         adapterUsed: `${this.fallback.adapterName} (circuit-breaker-fallback)`,
-        degraded: !this.config.enabled ? false : true,
+        degraded: !isConfigured ? false : true,
       };
     }
 

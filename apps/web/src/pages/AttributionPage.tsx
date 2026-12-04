@@ -35,6 +35,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace"
+import { TourTarget } from "@/components/ui/tour"
 
 export function AttributionPage() {
   const { t } = useLanguage()
@@ -105,6 +106,7 @@ export function AttributionPage() {
       </div>
 
       {/* Main Cause Summary or Insufficient Evidence */}
+      <TourTarget tourId="attribution-cause">
       {!attr.hasCause ||
       activeScenario.status === "NEEDS_REVIEW" ||
       attr.objectName === "-" ? (
@@ -144,9 +146,10 @@ export function AttributionPage() {
           </AlertDescription>
         </Alert>
       )}
+      </TourTarget>
 
       {/* Responsive Split-Pane Attribution & Evidence */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <TourTarget tourId="attribution-evidence" className="grid gap-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
           <CodeBlock size="sm">
             <CodeBlockHeader>
@@ -165,7 +168,7 @@ export function AttributionPage() {
             </CodeBlockContent>
           </CodeBlock>
 
-          <Card className="min-w-0">
+          <Card>
             <CardHeader>
               <CardTitle className="text-base">{t(UI_TEXT.ruledOutTitle)}</CardTitle>
             </CardHeader>
@@ -180,7 +183,7 @@ export function AttributionPage() {
           </Card>
         </div>
 
-        <Card className="min-w-0">
+        <Card>
           <CardHeader>
             <CardTitle className="text-base">{t(UI_TEXT.evidenceLinksTitle)}</CardTitle>
           </CardHeader>
@@ -229,7 +232,7 @@ export function AttributionPage() {
             </Tabs>
           </CardContent>
         </Card>
-      </div>
+      </TourTarget>
     </div>
   )
 }

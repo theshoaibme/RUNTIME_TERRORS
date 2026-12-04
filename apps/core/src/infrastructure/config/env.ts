@@ -95,9 +95,9 @@ export function loadAppConfig(): {
     },
     llm: {
       enabled: process.env.LLM_ENABLED === 'true',
-      baseUrl: process.env.LLM_BASE_URL ?? 'http://localhost:11434/v1',
-      apiKey: process.env.LLM_API_KEY ?? 'placeholder-key',
-      model: process.env.LLM_MODEL ?? 'qwen2.5-coder:7b',
+      baseUrl: process.env.LLM_BASE_URL ?? '',
+      apiKey: process.env.LLM_API_KEY ?? '',
+      model: process.env.LLM_MODEL ?? '',
       timeoutMs: Number(process.env.LLM_TIMEOUT_MS ?? 8000),
       circuitBreakerThreshold: Number(process.env.LLM_CIRCUIT_BREAKER_THRESHOLD ?? 3),
       circuitBreakerResetMs: Number(process.env.LLM_CIRCUIT_BREAKER_RESET_MS ?? 30000),

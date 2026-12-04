@@ -69,7 +69,6 @@ interface LiveSample {
 interface OpsContextValue extends OpsState {
   currentUser: UserAccount | null
   role: RoleId
-  isLoading: boolean
   backendConnected: boolean
   liveSamples: LiveSample[]
   activeScenario: ScenarioIncident
@@ -171,14 +170,8 @@ function loadInitialState(): OpsState {
 export function OpsProvider({ children }: { children: React.ReactNode }) {
   const { t } = useLanguage()
   const [state, setState] = useState<OpsState>(loadInitialState)
-  const [isLoading, setIsLoading] = useState(false)
   const [backendConnected, setBackendConnected] = useState(false)
   const [liveSamples, setLiveSamples] = useState<LiveSample[]>([])
-
-  const triggerBriefLoad = () => {
-    setIsLoading(true)
-    setTimeout(() => setIsLoading(false), 160)
-  }
 
   const syncFromBackend = async (preferScenarioCode?: string) => {
     try {
@@ -235,6 +228,22 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       if (!active) return
       setBackendConnected(ready)
       if (ready) {
+        try {
+          const cachedLlm = localStorage.getItem("chabagan-ops-llm-client")
+          if (cachedLlm) {
+            const parsed = JSON.parse(cachedLlm) as {
+              enabled?: boolean
+              baseUrl?: string
+              model?: string
+              apiKey?: string
+            }
+            if (parsed.baseUrl && parsed.model) {
+              await postBackendAction("/config/llm", "POST", parsed)
+            }
+          }
+        } catch {
+          // ignore client cache sync errors
+        }
         await syncFromBackend()
       }
     }
@@ -389,7 +398,6 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   }
 
   const setActiveNav = (activeNav: NavSection) => {
-    triggerBriefLoad()
     setState((p) => ({ ...p, activeNav }))
   }
 
@@ -506,13 +514,11 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   }
 
   const setActiveScenarioId = (activeScenarioId: string) => {
-    triggerBriefLoad()
     setState((p) => ({ ...p, activeScenarioId }))
   }
 
   const replayScenario = async (code: string) => {
     if (blockIfReadOnly()) return
-    triggerBriefLoad()
     if (backendConnected) {
       try {
         await postBackendAction(`/scenarios/${code}/replay`, "POST", {})
@@ -995,7 +1001,6 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         markAllNotificationsRead,
         currentUser,
         role,
-        isLoading,
         backendConnected,
         liveSamples,
         activeScenario,

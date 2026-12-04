@@ -1,5 +1,6 @@
 import { CheckCircle2Icon, ShieldAlertIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
+import { STAT_TONE } from "@/lib/status-styles"
 import { UI_TEXT } from "@/i18n/translations"
 import type { RecoveryAction, SafetyGateResult } from "@/types/ops"
 import { Badge } from "@/components/ui/badge"
@@ -45,14 +46,13 @@ export function RecoveryTimeline({
                 </Badge>
                 <span className="font-medium">{t(act.actionName)}</span>
                 <Badge
-                  variant={
+                  variant={act.status === "refused" ? "destructive" : "secondary"}
+                  className={
                     act.status === "executed"
-                      ? "default"
-                      : act.status === "refused"
-                        ? "destructive"
-                        : act.status === "approved"
-                          ? "secondary"
-                          : "outline"
+                      ? STAT_TONE.healthy
+                      : act.status === "approved"
+                        ? STAT_TONE.warning
+                        : undefined
                   }
                 >
                   {act.status}
@@ -136,7 +136,12 @@ export function SafetyGatesTimeline({ gates }: { gates: SafetyGateResult[] }) {
               <span className="text-xs font-mono text-muted-foreground">#{idx + 1}</span>
               <span className="text-sm font-medium">{t(gate.name)}</span>
             </div>
-            <Badge variant={gate.passed ? "default" : "destructive"}>{t(gate.reason)}</Badge>
+            <Badge
+              variant={gate.passed ? "secondary" : "destructive"}
+              className={gate.passed ? STAT_TONE.healthy : undefined}
+            >
+              {t(gate.reason)}
+            </Badge>
           </div>
         ))}
       </CardContent>

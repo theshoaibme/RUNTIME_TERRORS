@@ -3,6 +3,8 @@ import { BellRingIcon, CheckCircle2Icon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
+import { STAT_TONE } from "@/lib/status-styles"
+import { TourTarget } from "@/components/ui/tour"
 import type { HistoryEvent } from "@/types/ops"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -49,22 +51,26 @@ export function AlertsHistoryPage() {
       <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.alertsTitle)}</h1>
 
       {/* 3 Clean Alerts */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <TourTarget tourId="alerts-history" className="grid gap-4 md:grid-cols-3">
         {alerts.map((al) => (
           <Alert key={al.id} variant={al.firing ? "destructive" : "default"}>
             {al.firing ? <BellRingIcon /> : <CheckCircle2Icon />}
             <AlertTitle className="flex items-center justify-between gap-2">
               <span>{t(al.title)}</span>
-              <Badge variant={al.firing ? "destructive" : "secondary"}>
+              <Badge
+                variant={al.firing ? "destructive" : "secondary"}
+                className={al.firing ? undefined : STAT_TONE.healthy}
+              >
                 {al.firing ? t(UI_TEXT.statusActive) : t(UI_TEXT.statusClear)}
               </Badge>
             </AlertTitle>
             <AlertDescription>{t(al.plainMeaning)}</AlertDescription>
           </Alert>
         ))}
-      </div>
+      </TourTarget>
 
       {/* Faceted Audit History Table + Slide-Over Inspector */}
+      <TourTarget tourId="audit-timeline">
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -123,6 +129,7 @@ export function AlertsHistoryPage() {
           )}
         </CardContent>
       </Card>
+      </TourTarget>
 
       <Sheet open={inspected !== null} onOpenChange={(o) => !o && setInspected(null)}>
         <SheetContent side="right">

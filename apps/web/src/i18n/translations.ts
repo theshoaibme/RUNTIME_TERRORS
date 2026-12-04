@@ -636,6 +636,90 @@ export const UI_TEXT = {
     bn: "এসআরই কন্ট্রোল প্যানেল",
     en: "SRE On-Call Panel",
   },
+  themePresetLabel: {
+    bn: "থিম প্রিসেট",
+    en: "Theme Preset",
+  },
+  themePresetDesc: {
+    bn: "তাৎক্ষণিকভাবে পুরো সিস্টেমের থিম, রঙ ও ফন্ট পরিবর্তন করুন",
+    en: "Switch theme colors, radius, and typography dynamically",
+  },
+  activePresetBadge: {
+    bn: "সক্রিয়",
+    en: "Active",
+  },
+  fontInter: {
+    bn: "Inter (প্রিসেট ফন্ট)",
+    en: "Inter (Preset Font)",
+  },
+  themeColorLabel: {
+    bn: "থিমের রঙ",
+    en: "Theme Color",
+  },
+  themeModeLabel: {
+    bn: "থিম মোড",
+    en: "Theme Mode",
+  },
+  themeModeLight: {
+    bn: "লাইট",
+    en: "Light",
+  },
+  themeModeDark: {
+    bn: "ডার্ক",
+    en: "Dark",
+  },
+  themeModeSystem: {
+    bn: "সিস্টেম",
+    en: "System",
+  },
+  llmConfigTitle: {
+    bn: "এআই মডেল কনফিগারেশন (ক্লায়েন্ট-সাইড)",
+    en: "AI Model Configuration (Client-Side)",
+  },
+  llmEnabledLabel: {
+    bn: "লাইভ এলএলএম চালু",
+    en: "Enable Live LLM",
+  },
+  llmBaseUrlLabel: {
+    bn: "প্রোভাইডার বেস ইউআরএল",
+    en: "Provider Base URL",
+  },
+  llmModelLabel: {
+    bn: "মডেল আইডি",
+    en: "Model ID",
+  },
+  llmApiKeyLabel: {
+    bn: "এপিআই কী",
+    en: "API Key",
+  },
+  llmApiKeyPlaceholder: {
+    bn: "নতুন এপিআই কী লিখুন...",
+    en: "Enter API key...",
+  },
+  llmConfiguredBadge: {
+    bn: "কী সেট আছে",
+    en: "Key Set",
+  },
+  llmSaveBtn: {
+    bn: "মডেল সংরক্ষণ ও প্রয়োগ করুন",
+    en: "Save & Apply Model",
+  },
+  llmSavedToast: {
+    bn: "এআই মডেল কনফিগারেশন আপডেট হয়েছে",
+    en: "AI model configuration updated",
+  },
+  errorBoundaryTitle: {
+    bn: "কিছু একটা সমস্যা হয়েছে",
+    en: "Something went wrong",
+  },
+  errorBoundaryReload: {
+    bn: "পুনরায় লোড করুন",
+    en: "Reload App",
+  },
+  errorBoundaryFallback: {
+    bn: "অপ্রত্যাশিত ত্রুটি ঘটেছে",
+    en: "Unexpected error",
+  },
   platformPanelTitle: {
     bn: "প্ল্যাটফর্ম ও গিট-অপস প্যানেল",
     en: "Platform & GitOps Panel",
@@ -792,6 +876,58 @@ export const UI_TEXT = {
     bn: "লগআউট সম্পন্ন হয়েছে",
     en: "Signed out",
   },
+  guideMenuLabel: {
+    bn: "গাইড",
+    en: "Guide",
+  },
+  guideMenuTitle: {
+    bn: "রোল-ভিত্তিক গাইড তালিকা",
+    en: "Role-Based Guide List",
+  },
+  guideStartFull: {
+    bn: "সম্পূর্ণ ট্যুর শুরু করুন",
+    en: "Start Full Guide",
+  },
+  guideSkipAll: {
+    bn: "সম্পূর্ণ গাইড স্কিপ করুন",
+    en: "Skip Full Guide",
+  },
+  guidePrev: {
+    bn: "পূর্ববর্তী",
+    en: "Previous",
+  },
+  guideNext: {
+    bn: "পরবর্তী",
+    en: "Next",
+  },
+  guideFinish: {
+    bn: "সম্পন্ন",
+    en: "Finish",
+  },
+  guideStepPrefix: {
+    bn: "ধাপ",
+    en: "Step",
+  },
+  guideOfLabel: {
+    bn: "এর মধ্যে",
+    en: "of",
+  },
+  guideTourAgain: {
+    bn: "আবার ট্যুর করুন",
+    en: "Tour Again",
+  },
+  guideCompletedLabel: {
+    bn: "সম্পন্ন",
+    en: "Done",
+  },
+  guidePendingLabel: {
+    bn: "বাকি",
+    en: "Pending",
+  },
+  guideToursCountLabel: {
+    bn: "টি ফিচার",
+    en: "tours",
+  },
   toastProfileSaved: {
     bn: "প্রোফাইল তথ্য সংরক্ষণ করা হয়েছে",
     en: "Profile updated",
@@ -903,4 +1039,413 @@ export const STATUS_LABELS: Record<IncidentStatus, LocalizedText> = {
   VERIFYING: { bn: "যাচাই চলছে", en: "Verifying" },
   RESOLVED: { bn: "সমাধান শেষ", en: "Resolved" },
   ESCALATED: { bn: "মানুষের হাতে", en: "Escalated" },
+}
+
+export interface RoleGuideStep {
+  id: string
+  nav: "overview" | "sli" | "attribution" | "recovery" | "agent" | "alerts" | "profile"
+  target: string
+  title: LocalizedText
+  description: LocalizedText
+}
+
+export const ROLE_GUIDE_STEPS: Record<RoleId, RoleGuideStep[]> = {
+  sre: [
+    {
+      id: "sre-replay",
+      nav: "overview",
+      target: "scenario-replay",
+      title: { bn: "সিনারিও রিপ্লে (A–R)", en: "Scenario Replay (A–R)" },
+      description: {
+        bn: "যেকোনো সিনারিও (A–R) বেছে Replay চাপলে পুরো পোর্টালে লাইভ ডেটা লোড হবে।",
+        en: "Select any scenario (A–R) and click Replay to load live incident telemetry.",
+      },
+    },
+    {
+      id: "sre-kpi",
+      nav: "overview",
+      target: "kpi-grid",
+      title: { bn: "SLI ও বার্ন রেট কার্ড", en: "SLI & Burn Rate KPIs" },
+      description: {
+        bn: "ইউজার-ভিজিবল SLI, বাজেট, বার্ন রেট এবং হেলদি হার্টবিট পালস এখানে দেখুন।",
+        en: "Monitor user-visible SLI, budget left, burn rate, and healthy heartbeat pulse.",
+      },
+    },
+    {
+      id: "sre-inc-grid",
+      nav: "overview",
+      target: "incident-grid",
+      title: { bn: "ইনসিডেন্ট ডেটা টেবিল", en: "Incident Data Grid" },
+      description: {
+        bn: "সব সক্রিয় ও পূর্ববর্তী ইনসিডেন্টের স্ট্যাটাস ও সিভিয়ারিটি এখানে তুলনা করুন।",
+        en: "Compare status and severity across active and historical incidents.",
+      },
+    },
+    {
+      id: "sre-slo-cfg",
+      nav: "sli",
+      target: "slo-config",
+      title: { bn: "SLO ও এক্সক্লুশন কনফিগ", en: "SLO & Exclusion Config" },
+      description: {
+        bn: "টার্গেট SLO (৯৯.৯% → ৯৯%) এবং ক্যানারি/রেট-লিমিট/রিট্রাই টগল বদলে রিকম্পিউট দেখুন।",
+        en: "Adjust SLO objective and exclusion toggles to see burn rate recompute live.",
+      },
+    },
+    {
+      id: "sre-exclusions",
+      nav: "sli",
+      target: "exclusions-breakdown",
+      title: { bn: "এক্সক্লুশন ব্রেকডাউন", en: "Exclusions Breakdown" },
+      description: {
+        bn: "প্রতিটি এক্সক্লুশন কতগুলো রিকোয়েস্ট বাদ দিয়েছে এবং না বাদ দিলে SLI কত হতো তা দেখুন।",
+        en: "See how many requests each exclusion removed and the counterfactual SLI.",
+      },
+    },
+    {
+      id: "sre-attr-cause",
+      nav: "attribution",
+      target: "attribution-cause",
+      title: { bn: "মূল কারণ ও AI সংশোধন", en: "Root Cause & AI Correction" },
+      description: {
+        bn: "দায়ী অবজেক্ট ও ফিল্ড দেখুন; AI ভুল করলে Correct বাটনে সঠিক কারণ সেভ করুন।",
+        en: "Inspect the attributed object/field diff or submit a correction if AI guessed wrong.",
+      },
+    },
+    {
+      id: "sre-attr-evidence",
+      nav: "attribution",
+      target: "attribution-evidence",
+      title: { bn: "ডিফ, লগ ও ট্রেস প্রমাণ", en: "Diff, Logs & Trace Evidence" },
+      description: {
+        bn: "কনফিগ ডিফ, প্রক্সি লগ, ট্রেস ও PromQL/LogQL কুয়েরি এখানে যাচাই করুন।",
+        en: "Verify config diffs, proxy logs, trace spans, and supporting queries side by side.",
+      },
+    },
+    {
+      id: "sre-rec-ladder",
+      nav: "recovery",
+      target: "recovery-ladder",
+      title: { bn: "রিকভারি ল্যাডার ও অনুমোদন", en: "Recovery Ladder & Approval" },
+      description: {
+        bn: "কম ঝুঁকি থেকে বেশি ঝুঁকির ধাপগুলো অনুমোদন, এডিট বা এক্সিকিউট করুন।",
+        en: "Approve, edit, execute, or verify recovery steps ordered least-to-most invasive.",
+      },
+    },
+    {
+      id: "sre-rec-gates",
+      nav: "recovery",
+      target: "recovery-gates",
+      title: { bn: "৮-ধাপের সেফটি গেট", en: "8-Step Safety Gates" },
+      description: {
+        bn: "৩০-মিনিট হিউম্যান চেঞ্জ বা GitOps কনফ্লিক্ট থাকলে অ্যাকশন কেন আটকালো তা দেখুন।",
+        en: "See why an action was held or refused by human-recency or GitOps guards.",
+      },
+    },
+    {
+      id: "sre-agent-ks",
+      nav: "agent",
+      target: "agent-killswitch",
+      title: { bn: "এজেন্ট রান ও কিল সুইচ", en: "Run Agent & Kill Switch" },
+      description: {
+        bn: "এজেন্ট চালান, Take Over নিন অথবা Kill Switch দিয়ে সব অটোমেশন L0-এ নামান।",
+        en: "Run the bounded agent, take over manually, or drop everything to L0 via Kill Switch.",
+      },
+    },
+    {
+      id: "sre-agent-auto",
+      nav: "agent",
+      target: "agent-autonomy",
+      title: { bn: "অটোনমি লেভেল (L0–L3)", en: "Autonomy Level (L0–L3)" },
+      description: {
+        bn: "এজেন্টের কাজের সীমা L0 (Observe) থেকে L3 (Auto-Safe) পর্যন্ত নিয়ন্ত্রণ করুন।",
+        en: "Control agent autonomy boundaries from L0 (Observe) to L3 (Auto-Safe).",
+      },
+    },
+    {
+      id: "sre-agent-traj",
+      nav: "agent",
+      target: "agent-trajectory",
+      title: { bn: "এজেন্ট ট্র্যাজেক্টরি ভিউয়ার", en: "Agent Trajectory Viewer" },
+      description: {
+        bn: "এজেন্টের প্রতিটি টুল কল, ইনপুট/আউটপুট ও গার্ডরেল ডিসিশন ধাপে ধাপে দেখুন।",
+        en: "Replay every tool call, reasoning summary, and guardrail decision step by step.",
+      },
+    },
+    {
+      id: "sre-alerts",
+      nav: "alerts",
+      target: "alerts-history",
+      title: { bn: "৩টি লাইভ প্ল্যাটফর্ম অ্যালার্ট", en: "3 Live Platform Alerts" },
+      description: {
+        bn: "বার্ন থ্রেশহোল্ড, ওয়ার্কার স্টল ও GitOps রিভার্ট অ্যালার্টের লাইভ অবস্থা দেখুন।",
+        en: "Monitor page burn, worker stall, and GitOps revert alerts in real time.",
+      },
+    },
+    {
+      id: "sre-history",
+      nav: "alerts",
+      target: "audit-timeline",
+      title: { bn: "UTC+6 অডিট টাইমলাইন", en: "UTC+6 Audit Timeline" },
+      description: {
+        bn: "সিস্টেম ও মানুষের প্রতিটি সিদ্ধান্তের টাইমলাইন সার্চ ও অডিট করুন।",
+        en: "Search and audit every lifecycle transition and actor decision in UTC+6.",
+      },
+    },
+    {
+      id: "sre-profile",
+      nav: "profile",
+      target: "profile-card",
+      title: { bn: "রোল ও পারমিশন", en: "Role & Permissions" },
+      description: {
+        bn: "বর্তমান ইউজার রোল, অনুমোদিত পারমিশন ও প্রোফাইল এখানে দেখুন।",
+        en: "Inspect your active role permissions and profile details here.",
+      },
+    },
+  ],
+  platform: [
+    {
+      id: "plat-replay",
+      nav: "overview",
+      target: "scenario-replay",
+      title: { bn: "মেশ সিনারিও রিপ্লে", en: "Mesh Scenario Replay" },
+      description: {
+        bn: "এখান থেকে মেশ বা GitOps সিনারিও (যেমন C, E, M) সিলেক্ট করে Replay করুন।",
+        en: "Select a mesh or GitOps scenario (e.g., C, E, M) and click Replay.",
+      },
+    },
+    {
+      id: "plat-kpi",
+      nav: "overview",
+      target: "kpi-grid",
+      title: { bn: "মেশ হেলথ কার্ড", en: "Mesh Health KPIs" },
+      description: {
+        bn: "ইউজার-ভিজিবল SLI, বার্ন রেট ও অ্যাক্টিভ ইনসিডেন্টের অবস্থা দেখুন।",
+        en: "Track user-visible SLI, burn rate, and active mesh incidents.",
+      },
+    },
+    {
+      id: "plat-attr-cause",
+      nav: "attribution",
+      target: "attribution-cause",
+      title: { bn: "অবজেক্ট ও ফিল্ড অ্যাট্রিবিউশন", en: "Object & Field Attribution" },
+      description: {
+        bn: "কোন DestinationRule বা VirtualService-এর কোন ফিল্ড বদলেছে তা দেখুন।",
+        en: "Inspect the exact DestinationRule or VirtualService object and field change.",
+      },
+    },
+    {
+      id: "plat-attr-ev",
+      nav: "attribution",
+      target: "attribution-evidence",
+      title: { bn: "কনফিগ ডিফ ও ট্রেস", en: "Config Diff & Traces" },
+      description: {
+        bn: "Git কমিট ডিফ ও এনভয় প্রক্সি লগ মিলিয়ে নিশ্চিত হোন।",
+        en: "Cross-check Git commit diffs with Envoy proxy logs and trace spans.",
+      },
+    },
+    {
+      id: "plat-rec-ladder",
+      nav: "recovery",
+      target: "recovery-ladder",
+      title: { bn: "রিকভারি ল্যাডার ও Git PR", en: "Recovery Ladder & Git PR" },
+      description: {
+        bn: "সবচেয়ে কম ঝুঁকির সমাধান থেকে GitOps PR বা ক্লাস্টার অ্যাকশন চালান।",
+        en: "Execute safe ladder steps or Git PR remediation actions.",
+      },
+    },
+    {
+      id: "plat-rec-gates",
+      nav: "recovery",
+      target: "recovery-gates",
+      title: { bn: "GitOps সেলফ-হিল গেট", en: "GitOps Self-Heal Gates" },
+      description: {
+        bn: "GitOps কন্ট্রোলার অ্যাকশন উল্টে দেবে কি না তা সেফটি গেটে যাচাই করুন।",
+        en: "Verify controller conflict refusals so fixes never fight GitOps sync.",
+      },
+    },
+    {
+      id: "plat-slo-cfg",
+      nav: "sli",
+      target: "slo-config",
+      title: { bn: "SLO ও এক্সক্লুশন সেটিংস", en: "SLO & Exclusion Settings" },
+      description: {
+        bn: "ক্যানারি ও রেট-লিমিট এক্সক্লুশন নিয়মগুলো কনফিগার ও টেস্ট করুন।",
+        en: "Configure and test canary and mesh rate-limit exclusion rules.",
+      },
+    },
+    {
+      id: "plat-agent-adp",
+      nav: "agent",
+      target: "agent-adapters",
+      title: { bn: "লাইভ অ্যাডাপ্টার সুইচার", en: "Live Adapter Switcher" },
+      description: {
+        bn: "রানটাইমে Reasoning ও Telemetry অ্যাডাপ্টার (Fixture ↔ Live OTel) সুইচ করুন।",
+        en: "Swap Reasoning and Telemetry adapters live at runtime.",
+      },
+    },
+    {
+      id: "plat-agent-traj",
+      nav: "agent",
+      target: "agent-trajectory",
+      title: { bn: "টুল গার্ডরেল ট্র্যাজেক্টরি", en: "Tool Guardrail Trajectory" },
+      description: {
+        bn: "এজেন্টের অনুমোদিত টুল কল ও গার্ডরেল ডিসিশন দেখুন।",
+        en: "Review allowlisted tool calls and external guardrail checks.",
+      },
+    },
+    {
+      id: "plat-profile",
+      nav: "profile",
+      target: "profile-card",
+      title: { bn: "প্ল্যাটফর্ম রোল পারমিশন", en: "Platform Role Permissions" },
+      description: {
+        bn: "প্ল্যাটফর্ম ইঞ্জিনিয়ারের রোল ও অনুমোদিত অ্যাক্সেস দেখুন।",
+        en: "Inspect Platform Engineer permissions and scope.",
+      },
+    },
+  ],
+  owner: [
+    {
+      id: "owner-kpi",
+      nav: "overview",
+      target: "kpi-grid",
+      title: { bn: "সার্ভিস ইমপ্যাক্ট কার্ড", en: "Service Impact KPIs" },
+      description: {
+        bn: "আপনার সার্ভিসে ইউজার-ভিজিবল এরর ও বাজেট ইমপ্যাক্ট এখানে দেখুন।",
+        en: "Review user-visible error impact and budget consumption on your service.",
+      },
+    },
+    {
+      id: "owner-inc-grid",
+      nav: "overview",
+      target: "incident-grid",
+      title: { bn: "সার্ভিস ইনসিডেন্ট তালিকা", en: "Service Incident List" },
+      description: {
+        bn: "আপনার টিমের সার্ভিস-সম্পর্কিত ইনসিডেন্টগুলোর অবস্থা দেখুন।",
+        en: "Track incidents affecting your team's owned services.",
+      },
+    },
+    {
+      id: "owner-attr-cause",
+      nav: "attribution",
+      target: "attribution-cause",
+      title: { bn: "কারণ যাচাই ও সংশোধন", en: "Verify or Correct Cause" },
+      description: {
+        bn: "আপনার সার্ভিসকে দায়ী করা হলে প্রমাণ দেখে গ্রহণ বা AI-এর ভুল সংশোধন করুন।",
+        en: "Accept attribution from evidence or submit a correction if AI guessed wrong.",
+      },
+    },
+    {
+      id: "owner-attr-ev",
+      nav: "attribution",
+      target: "attribution-evidence",
+      title: { bn: "লগ ও ট্রেস প্রমাণ", en: "Logs & Trace Evidence" },
+      description: {
+        bn: "কনফিগ ডিফ, লগ ও ট্রেস স্প্যান দেখে নিশ্চিত হোন আপনার সার্ভিস দায়ী কি না।",
+        en: "Inspect config diffs, logs, and trace spans before confirming ownership.",
+      },
+    },
+    {
+      id: "owner-rec-ladder",
+      nav: "recovery",
+      target: "recovery-ladder",
+      title: { bn: "রিকভারি অনুমোদন", en: "Approve Recovery Step" },
+      description: {
+        bn: "সার্ভিস মালিক হিসেবে নিরাপদ রিকভারি ধাপগুলো অনুমোদন করুন।",
+        en: "Approve proposed recovery actions as Service Owner.",
+      },
+    },
+    {
+      id: "owner-rec-gates",
+      nav: "recovery",
+      target: "recovery-gates",
+      title: { bn: "সেফটি চেক স্ট্যাটাস", en: "Safety Gate Status" },
+      description: {
+        bn: "প্রস্তাবিত সমাধানটি কোন কোন সেফটি গেট পাস করেছে তা দেখুন।",
+        en: "Check which safety gates passed or held the proposed action.",
+      },
+    },
+    {
+      id: "owner-alerts",
+      nav: "alerts",
+      target: "alerts-history",
+      title: { bn: "সার্ভিস অ্যালার্ট স্ট্যাটাস", en: "Service Alert Status" },
+      description: {
+        bn: "প্ল্যাটফর্মের সক্রিয় অ্যালার্ট ও ক্লিয়ার স্ট্যাটাস দেখুন।",
+        en: "Monitor active platform alerts and clearing status.",
+      },
+    },
+    {
+      id: "owner-profile",
+      nav: "profile",
+      target: "profile-card",
+      title: { bn: "মালিকানাধীন সার্ভিস ও রোল", en: "Owned Services & Role" },
+      description: {
+        bn: "আপনার টিমের মালিকানাধীন সার্ভিস ও অনুমোদন ক্ষমতা দেখুন।",
+        en: "View your team's owned services and approval permissions.",
+      },
+    },
+  ],
+  manager: [
+    {
+      id: "mgr-kpi",
+      nav: "overview",
+      target: "kpi-grid",
+      title: { bn: "ত্রিশ দিনের এরর বাজেট", en: "30-Day Error Budget KPIs" },
+      description: {
+        bn: "বাকি থাকা এরর বাজেট ও বর্তমান বার্ন রেট এখানে এক নজরে দেখুন।",
+        en: "Monitor remaining 30-day error budget and burn rate at a glance.",
+      },
+    },
+    {
+      id: "mgr-budgets",
+      nav: "overview",
+      target: "manager-budgets",
+      title: { bn: "সার্ভিস বাজেট টেবিল", en: "Service Budget Table" },
+      description: {
+        bn: "কোন সার্ভিস ও কোন ইনসিডেন্ট কত বাজেট খরচ করছে তার বিস্তারিত টেবিল দেখুন।",
+        en: "Inspect per-service reliability and budget consumption in this table.",
+      },
+    },
+    {
+      id: "mgr-exclusions",
+      nav: "sli",
+      target: "exclusions-breakdown",
+      title: { bn: "প্রকৃত বনাম ড্যাশবোর্ড এরর", en: "True vs. Dashboard Errors" },
+      description: {
+        bn: "ভুয়া নয়েজ বাদ দিয়ে সার্ভিসের প্রকৃত ইউজার-ভিজিবল পারফরম্যান্স বুঝুন।",
+        en: "Understand true user-visible reliability after noise exclusions.",
+      },
+    },
+    {
+      id: "mgr-alerts",
+      nav: "alerts",
+      target: "alerts-history",
+      title: { bn: "লাইভ প্ল্যাটফর্ম অ্যালার্ট", en: "Live Platform Alerts" },
+      description: {
+        bn: "সিস্টেমের ৩টি মূল অ্যালার্টের অবস্থা এখানে পর্যবেক্ষণ করুন।",
+        en: "Track the 3 mandatory platform health alerts.",
+      },
+    },
+    {
+      id: "mgr-history",
+      nav: "alerts",
+      target: "audit-timeline",
+      title: { bn: "সিদ্ধান্ত ও অডিট ইতিহাস", en: "Audit & Decision History" },
+      description: {
+        bn: "মেশিন কী প্রস্তাব করেছে এবং মানুষ কী অনুমোদন করেছে তার UTC+6 রেকর্ড দেখুন।",
+        en: "Audit the complete UTC+6 timeline of machine proposals and human approvals.",
+      },
+    },
+    {
+      id: "mgr-profile",
+      nav: "profile",
+      target: "profile-card",
+      title: { bn: "ম্যানেজার রিড-অনলি রোল", en: "Manager Read-Only Scope" },
+      description: {
+        bn: "ইঞ্জিনিয়ারিং ম্যানেজারের রিড-অনলি ও বাজেট পর্যবেক্ষণ পারমিশন দেখুন।",
+        en: "Review Engineering Manager read-only and budget oversight permissions.",
+      },
+    },
+  ],
 }

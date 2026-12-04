@@ -3,6 +3,7 @@ import { ShieldAlertIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { STATUS_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
+import { STAT_TONE } from "@/lib/status-styles"
 import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -20,6 +21,7 @@ import {
   RecoveryTimeline,
   SafetyGatesTimeline,
 } from "@/components/ops/SafetyAndRecoveryTimelines"
+import { TourTarget } from "@/components/ui/tour"
 
 export function RecoveryPage() {
   const { t } = useLanguage()
@@ -63,7 +65,10 @@ export function RecoveryPage() {
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.recoveryTitle)}</h1>
         <div className="flex items-center gap-2">
           <Badge variant="outline">{t(STATUS_LABELS[activeScenario.status])}</Badge>
-          <Badge variant={activeScenario.verifiedRecovered ? "default" : "destructive"}>
+          <Badge
+            variant={activeScenario.verifiedRecovered ? "secondary" : "destructive"}
+            className={activeScenario.verifiedRecovered ? STAT_TONE.healthy : undefined}
+          >
             {activeScenario.verifiedRecovered
               ? t(UI_TEXT.verifiedLabel)
               : t(UI_TEXT.unverifiedLabel)}
@@ -83,15 +88,17 @@ export function RecoveryPage() {
       )}
 
       {/* Ordered Recovery Ladder Timeline */}
-      <RecoveryTimeline
-        plan={activeScenario.plan}
-        canApprove={canApprove}
-        canExecute={canExecute}
-        onEdit={openEditor}
-        onApprove={approveAction}
-        onExecute={executeAction}
-        onReplay={replayAction}
-      />
+      <TourTarget tourId="recovery-ladder">
+        <RecoveryTimeline
+          plan={activeScenario.plan}
+          canApprove={canApprove}
+          canExecute={canExecute}
+          onEdit={openEditor}
+          onApprove={approveAction}
+          onExecute={executeAction}
+          onReplay={replayAction}
+        />
+      </TourTarget>
 
       {/* Lifecycle Action Controls */}
       <Card>
@@ -134,7 +141,9 @@ export function RecoveryPage() {
       </Card>
 
       {/* Chain-of-Responsibility Safety Gates Timeline */}
-      <SafetyGatesTimeline gates={activeScenario.safetyGates} />
+      <TourTarget tourId="recovery-gates">
+        <SafetyGatesTimeline gates={activeScenario.safetyGates} />
+      </TourTarget>
 
       {/* Edit Plan Step Dialog */}
       <Dialog open={editingId !== null} onOpenChange={(o) => !o && setEditingId(null)}>

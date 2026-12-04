@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useLanguage } from "@/i18n/context"
 import { SCENARIO_LABELS, STATUS_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
+import { STAT_TONE } from "@/lib/status-styles"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -30,6 +31,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { KpiSparklineGrid } from "@/components/ops/KpiSparklineGrid"
+import { TourTarget } from "@/components/ui/tour"
 import { IncidentDataGrid } from "@/components/ops/IncidentDataGrid"
 import { ExclusionsBreakdown } from "@/components/ops/ExclusionsBreakdown"
 import { SafetyGatesTimeline } from "@/components/ops/SafetyAndRecoveryTimelines"
@@ -72,7 +74,7 @@ export function OverviewPage() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <TourTarget tourId="scenario-replay" className="flex flex-wrap items-center gap-2">
           <Select value={selectedCode} onValueChange={(v) => v && setSelectedCode(v)}>
             <SelectTrigger className="w-64" aria-label={t(UI_TEXT.replayScenarioLabel)}>
               <SelectValue>{t(SCENARIO_LABELS[selectedCode] ?? SCENARIO_LABELS.A)}</SelectValue>
@@ -94,13 +96,15 @@ export function OverviewPage() {
           >
             {t(UI_TEXT.replayButton)}
           </Button>
-        </div>
+        </TourTarget>
       </div>
 
       {/* Role 1: SRE On-Call — War-room KPIs + Quick Actions + Incident Grid */}
       {role === "sre" && (
         <>
-          <KpiSparklineGrid />
+          <TourTarget tourId="kpi-grid">
+        <KpiSparklineGrid />
+      </TourTarget>
           <Card>
             <CardHeader>
               <CardTitle className="text-base">{t(UI_TEXT.srePanelTitle)}</CardTitle>
@@ -131,7 +135,9 @@ export function OverviewPage() {
               </Button>
             </CardFooter>
           </Card>
-          <IncidentDataGrid />
+          <TourTarget tourId="incident-grid">
+            <IncidentDataGrid />
+          </TourTarget>
         </>
       )}
 
@@ -203,14 +209,19 @@ export function OverviewPage() {
               )}
             </CardFooter>
           </Card>
-          <IncidentDataGrid />
+          <TourTarget tourId="incident-grid">
+            <IncidentDataGrid />
+          </TourTarget>
         </>
       )}
 
       {/* Role 4: Engineering Manager — Executive Error Budget & Service Health Table */}
       {role === "manager" && (
         <>
-          <KpiSparklineGrid />
+          <TourTarget tourId="kpi-grid">
+        <KpiSparklineGrid />
+      </TourTarget>
+          <TourTarget tourId="manager-budgets">
           <Card>
             <CardHeader>
               <CardTitle className="text-base">{t(UI_TEXT.serviceBudgetsTitle)}</CardTitle>
@@ -234,7 +245,10 @@ export function OverviewPage() {
                       <TableCell className="font-medium">{svc.name}</TableCell>
                       <TableCell className="tabular-nums">{svc.currentSli}%</TableCell>
                       <TableCell>
-                        <Badge variant={svc.burnRate >= 14 ? "destructive" : "default"}>
+                        <Badge
+                          variant={svc.burnRate >= 14 ? "destructive" : "secondary"}
+                          className={svc.burnRate >= 14 ? undefined : STAT_TONE.healthy}
+                        >
                           {svc.burnRate}×
                         </Badge>
                       </TableCell>
@@ -255,6 +269,7 @@ export function OverviewPage() {
               </Button>
             </CardFooter>
           </Card>
+          </TourTarget>
         </>
       )}
     </div>

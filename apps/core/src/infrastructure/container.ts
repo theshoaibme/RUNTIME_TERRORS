@@ -32,6 +32,13 @@ export interface AppContainer {
   workerService: WorkerService;
   switchAdapters: (next: Partial<AppConfig['adapters']>) => AppConfig['adapters'];
   getActiveAdapters: () => AppConfig['adapters'];
+  getLlmConfig: () => { enabled: boolean; baseUrl: string; model: string; hasApiKey: boolean };
+  updateLlmConfig: (patch: { enabled?: boolean; baseUrl?: string; model?: string; apiKey?: string }) => {
+    enabled: boolean;
+    baseUrl: string;
+    model: string;
+    hasApiKey: boolean;
+  };
 }
 
 export function createContainer(
@@ -163,6 +170,16 @@ export function createContainer(
     },
     getActiveAdapters() {
       return { ...activeAdapters };
+    },
+    getLlmConfig() {
+      return llmReasoning.getPublicConfig();
+    },
+    updateLlmConfig(patch) {
+      llmReasoning.updateConfig(patch);
+      if (patch.enabled) {
+        activeAdapters.reasoning = 'llm';
+      }
+      return llmReasoning.getPublicConfig();
     },
   };
 }

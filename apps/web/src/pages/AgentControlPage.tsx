@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { TrajectoryViewer } from "@/components/ops/TrajectoryViewer"
+import { TourTarget } from "@/components/ui/tour"
 
 const LEVELS: AutonomyLevel[] = ["L0", "L1", "L2", "L3"]
 
@@ -54,7 +55,7 @@ export function AgentControlPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.agentTitle)}</h1>
 
-        <div className="flex flex-wrap gap-2">
+        <TourTarget tourId="agent-killswitch" className="flex flex-wrap gap-2">
           <Button
             variant="secondary"
             size="sm"
@@ -88,11 +89,12 @@ export function AgentControlPage() {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-        </div>
+        </TourTarget>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
         {/* Autonomy Selector */}
+        <TourTarget tourId="agent-autonomy">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">{t(UI_TEXT.autonomyTitle)}</CardTitle>
@@ -114,8 +116,10 @@ export function AgentControlPage() {
             </ToggleGroup>
           </CardContent>
         </Card>
+        </TourTarget>
 
         {/* Live Adapter Switcher */}
+        <TourTarget tourId="agent-adapters">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">{t(UI_TEXT.adaptersTitle)}</CardTitle>
@@ -162,6 +166,7 @@ export function AgentControlPage() {
             </FieldGroup>
           </CardContent>
         </Card>
+        </TourTarget>
       </div>
 
       {/* Clarification if needed */}
@@ -186,7 +191,9 @@ export function AgentControlPage() {
       )}
 
       {/* Interactive Step-by-Step Trajectory Viewer */}
-      <TrajectoryViewer steps={activeScenario.trajectory} />
+      <TourTarget tourId="agent-trajectory">
+        <TrajectoryViewer steps={activeScenario.trajectory} />
+      </TourTarget>
     </div>
   )
 }
