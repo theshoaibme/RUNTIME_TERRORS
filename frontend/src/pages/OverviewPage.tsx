@@ -1,8 +1,12 @@
 import {
   AlertTriangleIcon,
   ArrowRightIcon,
+  CheckCircle2Icon,
+  GitBranchIcon,
+  PieChartIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
+  UserCheckIcon,
   WrenchIcon,
 } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
@@ -18,6 +22,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Progress } from "@/components/ui/progress"
 import { Separator } from "@/components/ui/separator"
 
 export function OverviewPage() {
@@ -25,10 +30,19 @@ export function OverviewPage() {
   const {
     activeScenario,
     scenarios,
+    services,
+    role,
     setActiveScenarioId,
     setActiveNav,
     computedSli,
+    approveAction,
+    verifyRecovery,
   } = useOps()
+
+  const pendingApprovalAction = activeScenario.plan.find(
+    (a) => a.requiresApproval && a.status === "pending"
+  )
+  const gitOpsGate = activeScenario.safetyGates.find((g) => g.id === "g3")
 
   return (
     <div className="flex flex-col gap-6">
@@ -45,6 +59,168 @@ export function OverviewPage() {
           <p className="text-sm text-muted-foreground">{t(activeScenario.plainSummary)}</p>
         </div>
       </div>
+
+      {/* Role-Specific Control Panel */}
+      {role === "sre" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <ShieldCheckIcon />
+              <span>
+                {lang === "bn" ? "এসআরই কন্ট্রোল প্যানেল" : "SRE On-Call Control Panel"}
+              </span>
+            </CardTitle>
+            <CardDescription>
+              {lang === "bn"
+                ? "দ্রুত অনুমোদন দিন, সমাধান চালান বা সুস্থতা যাচাই করুন।"
+                : "Approve pending fixes, run recovery, or verify health."}
+            </CardDescription>
+          </CardHeader>
+          <CardFooter className="flex flex-wrap gap-2">
+            {pendingApprovalAction && (
+              <Button size="sm" onClick={() => approveAction(pendingApprovalAction.id)}>
+                <CheckCircle2Icon data-icon="inline-start" />
+                {t(UI_TEXT.approveBtn)}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={activeScenario.verifiedRecovered}
+              onClick={verifyRecovery}
+            >
+              <ShieldCheckIcon data-icon="inline-start" />
+              {t(UI_TEXT.verifyBtn)}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setActiveNav("recovery")}>
+              {t(UI_TEXT.navRecovery)}
+              <ArrowRightIcon data-icon="inline-end" />
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setActiveNav("agent")}>
+              {t(UI_TEXT.navAgent)}
+              <ArrowRightIcon data-icon="inline-end" />
+            </Button>
+          </CardFooter>
+        </Card>
+      )}
+
+      {role === "platform" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <GitBranchIcon />
+              <span>
+                {lang === "bn"
+                  ? "প্ল্যাটফর্ম ও গিট-অপস প্যানেল"
+                  : "Platform & GitOps Control Panel"}
+              </span>
+            </CardTitle>
+            <CardDescription>
+              {activeScenario.attribution.objectKind}/{activeScenario.attribution.objectName} •{" "}
+              {activeScenario.attribution.field}: {activeScenario.attribution.previousValue} →{" "}
+              {activeScenario.attribution.currentValue}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-center gap-3 text-sm">
+            <Badge variant="outline">Commit: {activeScenario.attribution.commitSha}</Badge>
+            {gitOpsGate && (
+              <Badge variant={gitOpsGate.passed ? "secondary" : "destructive"}>
+                {t(gitOpsGate.reason)}
+              </Badge>
+            )}
+          </CardContent>
+          <CardFooter className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => setActiveNav("attribution")}>
+              {t(UI_TEXT.navAttribution)}
+              <ArrowRightIcon data-icon="inline-end" />
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setActiveNav("recovery")}>
+              {t(UI_TEXT.safetyGatesTitle)}
+              <ArrowRightIcon data-icon="inline-end" />
+            </Button>
+          </CardFooter>
+        </Card>
+      )}
+
+      {role === "owner" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <UserCheckIcon />
+              <span>
+                {lang === "bn"
+                  ? "সার্ভিস মালিক পর্যালোচনা প্যানেল"
+                  : "Service Owner Review Panel"}
+              </span>
+            </CardTitle>
+            <CardDescription>
+              {lang === "bn"
+                ? `দায়ী সার্ভিস: ${activeScenario.service} — প্রমাণ দেখে গ্রহণ বা সংশোধন করুন।`
+                : `Affected service: ${activeScenario.service} — review evidence or correct the cause.`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="text-sm text-muted-foreground">
+            {t(activeScenario.attribution.plainReason)}
+          </CardContent>
+          <CardFooter className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => setActiveNav("attribution")}>
+              {t(UI_TEXT.correctCauseBtn)}
+              <ArrowRightIcon data-icon="inline-end" />
+            </Button>
+            {pendingApprovalAction && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => approveAction(pendingApprovalAction.id)}
+              >
+                <CheckCircle2Icon data-icon="inline-start" />
+                {t(UI_TEXT.approveBtn)}
+              </Button>
+            )}
+          </CardFooter>
+        </Card>
+      )}
+
+      {role === "manager" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <PieChartIcon />
+              <span>
+                {lang === "bn"
+                  ? "ম্যানেজার বাজেট ড্যাশবোর্ড"
+                  : "Manager Budget Dashboard"}
+              </span>
+            </CardTitle>
+            <CardDescription>
+              {lang === "bn"
+                ? `এই ঘটনায় খরচ হয়েছে: ${activeScenario.budgetConsumedPct}% | বাকি আছে: ${activeScenario.budgetRemainingPct}%`
+                : `Consumed by this case: ${activeScenario.budgetConsumedPct}% | Remaining: ${activeScenario.budgetRemainingPct}%`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-3">
+            {services.slice(0, 3).map((svc) => (
+              <div key={svc.id} className="flex flex-col gap-1.5 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="font-medium">{svc.name}</span>
+                  <span className="text-xs text-muted-foreground">{svc.budgetRemainingPct}%</span>
+                </div>
+                <Progress value={svc.budgetRemainingPct} />
+              </div>
+            ))}
+          </CardContent>
+          <CardFooter className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => setActiveNav("sli")}>
+              {t(UI_TEXT.navSli)}
+              <ArrowRightIcon data-icon="inline-end" />
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setActiveNav("alerts")}>
+              {t(UI_TEXT.navAlerts)}
+              <ArrowRightIcon data-icon="inline-end" />
+            </Button>
+          </CardFooter>
+        </Card>
+      )}
 
       {/* 3 Simple Questions */}
       <div className="grid gap-4 md:grid-cols-3">
