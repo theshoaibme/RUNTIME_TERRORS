@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useNavigate } from "react-router-dom"
 import { CheckCircle2Icon, LogOutIcon, SaveIcon, ShieldAlertIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
@@ -50,6 +51,7 @@ const ROLE_PERMISSIONS: Record<
 }
 
 export function ProfilePage() {
+  const navigate = useNavigate()
   const { t, lang } = useLanguage()
   const { currentUser, services, degradedMode, updateProfile, logout } = useOps()
 
@@ -78,7 +80,14 @@ export function ProfilePage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.profileTitle)}</h1>
-        <Button variant="outline" size="sm" onClick={logout}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            logout()
+            navigate("/", { replace: true })
+          }}
+        >
           <LogOutIcon data-icon="inline-start" />
           {t(UI_TEXT.logoutBtn)}
         </Button>

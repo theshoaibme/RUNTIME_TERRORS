@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { Link, useNavigate } from "react-router-dom"
 import { LanguagesIcon, LogInIcon, MoonIcon, SunIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
@@ -21,11 +22,8 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 
-type LoginPageProps = {
-  onBack?: () => void
-}
-
-export function LoginPage({ onBack }: LoginPageProps) {
+export function LoginPage() {
+  const navigate = useNavigate()
   const { lang, setLang, t } = useLanguage()
   const { theme, setTheme } = useTheme()
   const { users, loginWithCredentials, loginAsDemoUser } = useOps()
@@ -40,22 +38,27 @@ export function LoginPage({ onBack }: LoginPageProps) {
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-color-scheme: dark)").matches)
 
+  const enterApp = () => {
+    navigate("/", { replace: true })
+  }
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     const ok = loginWithCredentials(email, password)
     setError(!ok)
+    if (ok) enterApp()
   }
 
   return (
     <div className="flex min-h-svh flex-col justify-between p-4 md:p-6">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          {onBack && (
-            <Button variant="ghost" size="sm" onClick={onBack}>
-              {t(UI_TEXT.loginBack)}
-            </Button>
-          )}
-          <BrandLogo compact />
+          <Button variant="ghost" size="sm" onClick={() => navigate("/")}>
+            {t(UI_TEXT.loginBack)}
+          </Button>
+          <Link to="/" className="inline-flex">
+            <BrandLogo compact />
+          </Link>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -154,7 +157,10 @@ export function LoginPage({ onBack }: LoginPageProps) {
                       type="button"
                       variant="outline"
                       className="justify-between"
-                      onClick={() => loginAsDemoUser(u.id)}
+                      onClick={() => {
+                        loginAsDemoUser(u.id)
+                        enterApp()
+                      }}
                     >
                       <span className="flex items-center gap-2">
                         <Avatar className="size-6">

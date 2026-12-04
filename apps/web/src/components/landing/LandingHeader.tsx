@@ -1,3 +1,4 @@
+import { Link, useNavigate } from "react-router-dom"
 import { LanguagesIcon, MoonIcon, SunIcon } from "lucide-react"
 import { BrandLogo } from "@/components/ops/BrandLogo"
 import { useLanguage } from "@/i18n/context"
@@ -5,11 +6,8 @@ import { UI_TEXT } from "@/i18n/translations"
 import { useTheme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
 
-type LandingHeaderProps = {
-  onLogin: () => void
-}
-
-export function LandingHeader({ onLogin }: LandingHeaderProps) {
+export function LandingHeader() {
+  const navigate = useNavigate()
   const { lang, setLang, t } = useLanguage()
   const { theme, setTheme } = useTheme()
 
@@ -22,7 +20,9 @@ export function LandingHeader({ onLogin }: LandingHeaderProps) {
   return (
     <header className="sticky top-0 z-40 bg-background/95 backdrop-blur-sm">
       <nav className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-        <BrandLogo compact />
+        <Link to="/" className="inline-flex">
+          <BrandLogo compact />
+        </Link>
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
@@ -40,7 +40,7 @@ export function LandingHeader({ onLogin }: LandingHeaderProps) {
             <LanguagesIcon data-icon="inline-start" />
             {lang === "bn" ? "English" : "বাংলা"}
           </Button>
-          <Button size="sm" onClick={onLogin}>
+          <Button size="sm" onClick={() => navigate("/login")}>
             {t(UI_TEXT.landingNavLogin)}
           </Button>
         </div>

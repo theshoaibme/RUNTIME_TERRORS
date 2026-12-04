@@ -1,14 +1,12 @@
+import { useNavigate } from "react-router-dom"
 import { ArchitectureDiagram } from "@/components/landing/ArchitectureDiagram"
 import { LandingVideo } from "@/components/landing/LandingVideo"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { Button } from "@/components/ui/button"
 
-type LandingArchitectureProps = {
-  onLogin: () => void
-}
-
-export function LandingArchitecture({ onLogin }: LandingArchitectureProps) {
+export function LandingArchitecture() {
+  const navigate = useNavigate()
   const { t } = useLanguage()
 
   return (
@@ -21,7 +19,7 @@ export function LandingArchitecture({ onLogin }: LandingArchitectureProps) {
           <p className="max-w-xl text-base text-foreground/75 md:text-lg">
             {t(UI_TEXT.landingHeroTitle)}
           </p>
-          <Button size="lg" onClick={onLogin}>
+          <Button size="lg" onClick={() => navigate("/login")}>
             {t(UI_TEXT.landingHeroCta)}
           </Button>
         </div>

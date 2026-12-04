@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
+import { Navigate, useNavigate } from "react-router-dom"
 import {
   ActivityIcon,
   AlertTriangleIcon,
@@ -57,8 +58,6 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar"
-import { LandingPage } from "@/pages/LandingPage"
-import { LoginPage } from "@/pages/LoginPage"
 import { OverviewPage } from "@/pages/OverviewPage"
 import { SliBudgetPage } from "@/pages/SliBudgetPage"
 import { AttributionPage } from "@/pages/AttributionPage"
@@ -84,10 +83,9 @@ const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof ty
 ]
 
 export function OpsShell() {
+  const navigate = useNavigate()
   const { lang, setLang, t } = useLanguage()
   const { theme, setTheme } = useTheme()
-  // Unauthenticated entry is always the landing homepage; login is opt-in only.
-  const [authView, setAuthView] = useState<"landing" | "login">("landing")
   const {
     currentUser,
     role,
@@ -100,18 +98,10 @@ export function OpsShell() {
     logout,
     resetDemo,
   } = useOps()
-  const hadSessionRef = useRef(Boolean(currentUser))
-
-  useEffect(() => {
-    if (hadSessionRef.current && !currentUser) {
-      setAuthView("landing")
-    }
-    hadSessionRef.current = Boolean(currentUser)
-  }, [currentUser])
 
   const handleLogout = () => {
     logout()
-    setAuthView("landing")
+    navigate("/", { replace: true })
   }
 
   const [guideOpen, setGuideOpen] = useState(() => {
@@ -177,18 +167,7 @@ export function OpsShell() {
   }
 
   if (!currentUser) {
-    if (authView === "login") {
-      return (
-        <LoginPage
-          onBack={() => setAuthView("landing")}
-        />
-      )
-    }
-    return (
-      <LandingPage
-        onLogin={() => setAuthView("login")}
-      />
-    )
+    return <Navigate to="/" replace />
   }
 
   const visibleNavItems = NAV_ITEMS.filter((item) => ROLE_NAV[role].includes(item.id))
