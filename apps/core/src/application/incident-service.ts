@@ -554,6 +554,7 @@ export class IncidentService implements IncidentCommand {
       severity: incident.severity,
       title: incident.summary,
       message: incident.severityReason.key,
+      params: incident.severityReason.params,
       timestamp: nowIso,
     });
 

@@ -484,6 +484,10 @@ export const UI_TEXT = {
     bn: "সক্রিয়",
     en: "ACTIVE",
   },
+  statusFiring: {
+    bn: "সক্রিয় অ্যালার্ট",
+    en: "FIRING",
+  },
   statusClear: {
     bn: "স্বাভাবিক",
     en: "CLEAR",

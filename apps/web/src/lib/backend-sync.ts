@@ -140,6 +140,7 @@ interface BackendNotification {
   severity: SeverityLevel
   title: string
   message: string
+  params?: Record<string, string | number>
   timestamp: string
   read: boolean
 }
@@ -473,8 +474,8 @@ function localizeNotification(n: BackendNotification): NotificationItem {
     ? titleMap[n.title]
     : n.title.includes(".")
       ? {
-          bn: translateI18nOrFallback("bn", n.title, undefined, n.title),
-          en: translateI18nOrFallback("en", n.title, undefined, n.title),
+          bn: translateI18nOrFallback("bn", n.title, n.params, n.title),
+          en: translateI18nOrFallback("en", n.title, n.params, n.title),
         }
       : {
           bn: `নতুন ঘটনা: ${n.incidentId}`,
@@ -483,8 +484,8 @@ function localizeNotification(n: BackendNotification): NotificationItem {
 
   const mappedMessage = n.message.includes(".")
     ? {
-        bn: translateI18nOrFallback("bn", n.message, undefined, n.message),
-        en: translateI18nOrFallback("en", n.message, undefined, n.message),
+        bn: translateI18nOrFallback("bn", n.message, n.params, n.message),
+        en: translateI18nOrFallback("en", n.message, n.params, n.message),
       }
     : {
         bn: `${n.incidentId} • ${mappedTitle.bn}`,

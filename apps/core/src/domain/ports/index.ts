@@ -228,6 +228,7 @@ export interface Notification {
     severity: Severity;
     title: string;
     message: string;
+    params?: Record<string, string | number>;
     timestamp: string;
   }): Promise<void>;
 }
