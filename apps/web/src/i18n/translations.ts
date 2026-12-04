@@ -149,6 +149,34 @@ export const UI_TEXT = {
     bn: "বড় (১৮px)",
     en: "Large (18px)",
   },
+  closeDrawer: {
+    bn: "বন্ধ করুন",
+    en: "Close",
+  },
+  keyAlertsSection: {
+    bn: "মূল সতর্কতা",
+    en: "Key Alerts",
+  },
+  notificationsTitle: {
+    bn: "লাইভ বিজ্ঞপ্তি",
+    en: "Live Notifications",
+  },
+  notificationsEmpty: {
+    bn: "এখনো কোনো বিজ্ঞপ্তি নেই।",
+    en: "No notifications yet.",
+  },
+  markReadBtn: {
+    bn: "পঠিত করুন",
+    en: "Mark as read",
+  },
+  markAllReadBtn: {
+    bn: "সব পঠিত করুন",
+    en: "Mark all read",
+  },
+  unreadLabel: {
+    bn: "অপঠিত",
+    en: "Unread",
+  },
   // Overview 3 core questions
   q1Title: {
     bn: "১. গ্রাহকরা কি সমস্যায় আছেন?",

@@ -8,10 +8,8 @@ import {
 import {
   ActivityIcon,
   AlertTriangleIcon,
-  BellIcon,
   BellRingIcon,
   BotIcon,
-  CheckCircle2Icon,
   FileSearchIcon,
   LanguagesIcon,
   LayoutDashboardIcon,
@@ -31,10 +29,10 @@ import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
 import type { NavSection, RoleId } from "@/types/ops"
 import { BrandLogo } from "@/components/ops/BrandLogo"
+import { NotificationBellDrawer } from "@/components/ops/NotificationBellDrawer"
 import { ProfileDropdownMenu } from "@/components/ops/ProfileDropdownMenu"
 import { SidebarSettingsDialog } from "@/components/ops/SidebarSettingsDialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -49,14 +47,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
 import {
   Sidebar,
   SidebarContent,
@@ -128,7 +118,6 @@ export function OpsShell() {
     degradedMode,
     setDegradedMode,
     autonomy,
-    alerts,
     logout,
     resetDemo,
   } = useOps()
@@ -138,7 +127,6 @@ export function OpsShell() {
   }
 
   const visibleNavItems = NAV_ITEMS.filter((item) => ROLE_NAV[role].includes(item.id))
-  const firingCount = alerts.filter((a) => a.firing).length
   const activeNavItem = visibleNavItems.find((n) => n.id === activeNav) ?? visibleNavItems[0]
   const isDark =
     theme === "dark" ||
@@ -293,41 +281,8 @@ export function OpsShell() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Notification Bell with Side Drawer */}
-            <Sheet>
-              <SheetTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={t(UI_TEXT.alertsTitle)}
-                  />
-                }
-              >
-                <BellIcon data-icon="inline-start" />
-                {firingCount > 0 && <Badge variant="destructive">{firingCount}</Badge>}
-              </SheetTrigger>
-              <SheetContent side="right">
-                <SheetHeader>
-                  <SheetTitle>{t(UI_TEXT.alertsTitle)}</SheetTitle>
-                  <SheetDescription>{t(UI_TEXT.alertsDrawerSub)}</SheetDescription>
-                </SheetHeader>
-                <div className="flex flex-col gap-3 px-4 pb-4">
-                  {alerts.map((al) => (
-                    <Alert key={al.id} variant={al.firing ? "destructive" : "default"}>
-                      {al.firing ? <BellRingIcon /> : <CheckCircle2Icon />}
-                      <AlertTitle className="flex items-center justify-between gap-2">
-                        <span>{t(al.title)}</span>
-                        <Badge variant={al.firing ? "destructive" : "secondary"}>
-                          {al.firing ? t(UI_TEXT.statusActive) : t(UI_TEXT.statusClear)}
-                        </Badge>
-                      </AlertTitle>
-                      <AlertDescription>{t(al.plainMeaning)}</AlertDescription>
-                    </Alert>
-                  ))}
-                </div>
-              </SheetContent>
-            </Sheet>
+            {/* Notification Bell with Live Alerts & Notifications Feed */}
+            <NotificationBellDrawer />
 
             {/* Single Theme Toggle Button */}
             <Button

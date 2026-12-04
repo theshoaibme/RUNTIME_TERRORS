@@ -27,6 +27,7 @@ export interface AppContainer {
   platformConfig: PlatformPolicyConfig;
   store: SqliteAuditStore;
   selfTelemetry: SelfTelemetryService;
+  notification: ConsoleWebhookNotificationAdapter;
   incidentService: IncidentService;
   workerService: WorkerService;
   switchAdapters: (next: Partial<AppConfig['adapters']>) => AppConfig['adapters'];
@@ -42,6 +43,15 @@ export function createContainer(
   const clock = new SystemClock();
   const selfTelemetry = new SelfTelemetryService(env.otelExporterOtlpEndpoint, env.instanceId);
   const notification = new ConsoleWebhookNotificationAdapter();
+  selfTelemetry.setOnAlertTransition((alert) => {
+    void notification.notify({
+      incidentId: alert.id,
+      severity: alert.firing ? 'SEV-1' : 'SEV-3',
+      title: alert.nameKey,
+      message: alert.firing ? alert.evidenceKey : alert.recoveryKey,
+      timestamp: alert.lastTransitionAt,
+    });
+  });
 
   const fixtureTelemetry = new FixtureTelemetryAdapter(store, env.fixturesDir);
   const liveOtelTelemetry = new LiveOtelTelemetryAdapter(
@@ -142,6 +152,7 @@ export function createContainer(
     platformConfig,
     store,
     selfTelemetry,
+    notification,
     incidentService,
     workerService,
     switchAdapters(next) {

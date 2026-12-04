@@ -4,6 +4,7 @@ import type {
   AgentTrajectoryStep,
   HistoryEvent,
   IncidentStatus,
+  NotificationItem,
   PlatformAlert,
   ReasoningAdapter,
   RecoveryAction,
@@ -119,11 +120,28 @@ interface BackendTrajectoryStep {
 interface BackendAlert {
   id: string
   name?: string
+  nameKey?: string
   condition?: string
+  conditionKey?: string
   window?: string
+  observationWindow?: string
   recoveryCondition?: string
+  recoveryKey?: string
+  evidence?: string
+  evidenceKey?: string
+  evidenceParams?: Record<string, string | number>
   firing: boolean
   lastTransitionAt?: string
+}
+
+interface BackendNotification {
+  id: string
+  incidentId: string
+  severity: SeverityLevel
+  title: string
+  message: string
+  timestamp: string
+  read: boolean
 }
 
 function formatUtc6(iso?: string): string {
@@ -362,6 +380,35 @@ function localizeTrajectorySummary(allowed: boolean, resultSummary: string): { b
 }
 
 function localizeAlert(a: BackendAlert): PlatformAlert {
+  if (a.nameKey && a.conditionKey && a.recoveryKey) {
+    const evKey = a.evidenceKey ?? ""
+    return {
+      id: a.id,
+      title: {
+        bn: translateI18nOrFallback("bn", a.nameKey, undefined, a.name ?? a.id),
+        en: translateI18nOrFallback("en", a.nameKey, undefined, a.name ?? a.id),
+      },
+      plainMeaning: {
+        bn: evKey
+          ? translateI18nOrFallback("bn", evKey, a.evidenceParams, a.evidence ?? a.condition ?? a.id)
+          : (a.evidence ?? a.condition ?? a.id),
+        en: evKey
+          ? translateI18nOrFallback("en", evKey, a.evidenceParams, a.evidence ?? a.condition ?? a.id)
+          : (a.evidence ?? a.condition ?? a.id),
+      },
+      condition: {
+        bn: translateI18nOrFallback("bn", a.conditionKey, undefined, a.condition ?? "-"),
+        en: translateI18nOrFallback("en", a.conditionKey, undefined, a.condition ?? "-"),
+      },
+      window: a.observationWindow ?? a.window ?? "5m",
+      recoveryCondition: {
+        bn: translateI18nOrFallback("bn", a.recoveryKey, undefined, a.recoveryCondition ?? "-"),
+        en: translateI18nOrFallback("en", a.recoveryKey, undefined, a.recoveryCondition ?? "-"),
+      },
+      firing: a.firing,
+      lastChangedAt: formatUtc6(a.lastTransitionAt),
+    }
+  }
   const norm = `${a.id} ${a.name ?? ""}`.toLowerCase()
   if (norm.includes("no_data") || norm.includes("nodata")) {
     return {
@@ -411,17 +458,73 @@ function localizeAlert(a: BackendAlert): PlatformAlert {
   }
 }
 
+function localizeNotification(n: BackendNotification): NotificationItem {
+  const titleMap: Record<string, { bn: string; en: string }> = {
+    "notif.approved": { bn: "সমাধান পরিকল্পনা অনুমোদিত", en: "Remediation Plan Approved" },
+    "notif.rejected": { bn: "সমাধান পরিকল্পনা বাতিল", en: "Remediation Plan Rejected" },
+    "notif.escalated": { bn: "ঘটনা এস্কেলেট করা হয়েছে", en: "Incident Escalated" },
+    "notif.actionExecuted": { bn: "সমাধান পদক্ষেপ কার্যকর হয়েছে", en: "Remediation Action Executed" },
+    "notif.incidentResolved": { bn: "ঘটনা সমাধান ও বন্ধ হয়েছে", en: "Incident Resolved & Closed" },
+    "notif.guardrailBlocked": { bn: "গার্ডরেইল অ্যাকশন ব্লক করেছে", en: "Blocked by Safety Guardrail" },
+    "notif.killSwitch": { bn: "জরুরি কিল সুইচ চালু হয়েছে", en: "Global Kill Switch Activated" },
+  }
+
+  const mappedTitle = titleMap[n.title]
+    ? titleMap[n.title]
+    : n.title.includes(".")
+      ? {
+          bn: translateI18nOrFallback("bn", n.title, undefined, n.title),
+          en: translateI18nOrFallback("en", n.title, undefined, n.title),
+        }
+      : {
+          bn: `নতুন ঘটনা: ${n.incidentId}`,
+          en: n.title,
+        }
+
+  const mappedMessage = n.message.includes(".")
+    ? {
+        bn: translateI18nOrFallback("bn", n.message, undefined, n.message),
+        en: translateI18nOrFallback("en", n.message, undefined, n.message),
+      }
+    : {
+        bn: `${n.incidentId} • ${mappedTitle.bn}`,
+        en: n.message,
+      }
+
+  return {
+    id: n.id,
+    incidentId: n.incidentId,
+    severity: n.severity || "SEV-2",
+    title: mappedTitle,
+    message: mappedMessage,
+    timestamp: formatUtc6(n.timestamp),
+    read: Boolean(n.read),
+  }
+}
+
+export async function markNotificationReadApi(id: string): Promise<void> {
+  await apiFetch(`/notifications/${encodeURIComponent(id)}/read`, { method: "POST" })
+}
+
+export async function markAllNotificationsReadApi(): Promise<void> {
+  await apiFetch("/notifications/read-all", { method: "POST" })
+}
+
 export async function fetchBackendState(): Promise<{
   services: ServiceBudget[]
   incidents: ScenarioIncident[]
   alerts: PlatformAlert[]
+  notifications: NotificationItem[]
   reasoningAdapter: ReasoningAdapter
   telemetryAdapter: TelemetryAdapter
 }> {
-  const [svcRes, incRes, alertRes, adpRes] = await Promise.all([
+  const [svcRes, incRes, alertRes, notifRes, adpRes] = await Promise.all([
     apiFetch<{ services: BackendService[] }>("/services"),
     apiFetch<{ incidents: BackendIncident[] }>("/incidents"),
     apiFetch<{ alerts: BackendAlert[] }>("/alerts"),
+    apiFetch<{ notifications: BackendNotification[] }>("/notifications").catch(() => ({
+      notifications: [] as BackendNotification[],
+    })),
     apiFetch<{ adapters: { reasoning?: string; metrics?: string; telemetry?: string } }>(
       "/adapter-switch"
     ),
@@ -624,6 +727,8 @@ export async function fetchBackendState(): Promise<{
 
   const alerts: PlatformAlert[] = (alertRes.alerts ?? []).map(localizeAlert)
 
+  const notifications: NotificationItem[] = (notifRes.notifications ?? []).map(localizeNotification)
+
   const reasoningAdapter: ReasoningAdapter =
     adpRes.adapters?.reasoning === "rules"
       ? "rules"
@@ -633,7 +738,7 @@ export async function fetchBackendState(): Promise<{
   const telemetryAdapter: TelemetryAdapter =
     (adpRes.adapters?.metrics ?? adpRes.adapters?.telemetry) === "live" ? "live" : "fixture"
 
-  return { services, incidents, alerts, reasoningAdapter, telemetryAdapter }
+  return { services, incidents, alerts, notifications, reasoningAdapter, telemetryAdapter }
 }
 
 export async function postBackendAction(path: string, method = "POST", body?: unknown) {

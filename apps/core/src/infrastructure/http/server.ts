@@ -465,6 +465,10 @@ export function createHttpApp(container: AppContainer): Hono {
         : 0;
     const persistedHb = await container.store.getSystemFlag('worker_last_heartbeat_ms');
     const persistedHbMs = persistedHb ? Number(persistedHb) : undefined;
+    const incidents = await container.store.listIncidents();
+    const pageBurnThreshold =
+      container.incidentService.getSloConfig().severityThresholds?.pageBurnRate5m ?? 14.4;
+    container.selfTelemetry.evaluateIncidentAlerts(incidents, pageBurnThreshold);
     container.selfTelemetry.evaluateWorkerHealth(
       container.env.workerMaxQueueAgeMs,
       oldestQueuedAgeMs,
@@ -475,6 +479,29 @@ export function createHttpApp(container: AppContainer): Hono {
       alerts: container.selfTelemetry.getAlerts(locale),
       platform: container.selfTelemetry.getMetricsSnapshot(),
       outboxQueued: queued.length,
+    });
+  });
+
+  app.get('/notifications', (c) => {
+    return c.json({
+      notifications: container.notification.listNotifications(),
+      unreadCount: container.notification.getUnreadCount(),
+    });
+  });
+
+  app.post('/notifications/:id/read', (c) => {
+    const ok = container.notification.markRead(c.req.param('id'));
+    return c.json({
+      ok,
+      unreadCount: container.notification.getUnreadCount(),
+    });
+  });
+
+  app.post('/notifications/read-all', (c) => {
+    container.notification.markAllRead();
+    return c.json({
+      ok: true,
+      unreadCount: 0,
     });
   });
 
