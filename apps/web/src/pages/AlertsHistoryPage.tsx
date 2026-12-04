@@ -3,7 +3,6 @@ import { BellRingIcon, CheckCircle2Icon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
-import { STAT_TONE } from "@/lib/status-styles"
 import {
   SparklineCapsuleBarsCard,
   SparklineDottedAreaCard,
