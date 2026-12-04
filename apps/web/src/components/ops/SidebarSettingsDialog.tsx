@@ -58,11 +58,23 @@ const FONT_SIZES: Record<FontSizeKey, string> = {
 interface SidebarSettingsDialogProps {
   degradedMode: boolean
   onDegradedModeChange: (checked: boolean) => void
+  canConfigureSystem?: boolean
+  showBreadcrumb?: boolean
+  onShowBreadcrumbChange?: (checked: boolean) => void
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  showTrigger?: boolean
 }
 
 export function SidebarSettingsDialog({
   degradedMode,
   onDegradedModeChange,
+  canConfigureSystem = true,
+  showBreadcrumb = true,
+  onShowBreadcrumbChange,
+  open,
+  onOpenChange,
+  showTrigger = true,
 }: SidebarSettingsDialogProps) {
   const { t } = useLanguage()
   const { theme, setTheme } = useTheme()
@@ -169,18 +181,20 @@ export function SidebarSettingsDialog({
   }
 
   return (
-    <Dialog>
-      <DialogTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t(UI_TEXT.settingsTitle)}
-          />
-        }
-      >
-        <SettingsIcon />
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {showTrigger && (
+        <DialogTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t(UI_TEXT.settingsTitle)}
+            />
+          }
+        >
+          <SettingsIcon />
+        </DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t(UI_TEXT.settingsTitle)}</DialogTitle>
@@ -349,8 +363,22 @@ export function SidebarSettingsDialog({
             />
           </div>
 
+          {onShowBreadcrumbChange && (
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="sidebar-show-breadcrumb" className="text-sm font-normal">
+                {t(UI_TEXT.showBreadcrumbLabel)}
+              </Label>
+              <Switch
+                id="sidebar-show-breadcrumb"
+                checked={showBreadcrumb}
+                onCheckedChange={onShowBreadcrumbChange}
+              />
+            </div>
+          )}
+
           {/* Client-Side Dynamic AI / LLM Configuration */}
-          <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3.5">
+          {canConfigureSystem && (
+            <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Label>{t(UI_TEXT.llmConfigTitle)}</Label>
@@ -401,6 +429,7 @@ export function SidebarSettingsDialog({
               </Button>
             </div>
           </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

@@ -27,7 +27,6 @@ export function NotificationBellDrawer() {
   } = useOps()
 
   const firingCount = alerts.filter((a) => a.firing).length
-  const totalBadge = unreadNotificationCount > 0 ? unreadNotificationCount : firingCount
 
   return (
     <Sheet>
@@ -41,7 +40,9 @@ export function NotificationBellDrawer() {
         }
       >
         <BellIcon data-icon="inline-start" />
-        {totalBadge > 0 && <Badge variant="destructive">{totalBadge}</Badge>}
+        {unreadNotificationCount > 0 && (
+          <Badge variant="destructive">{unreadNotificationCount}</Badge>
+        )}
       </SheetTrigger>
       <SheetContent
         side="right"
@@ -70,7 +71,7 @@ export function NotificationBellDrawer() {
                     <AlertTitle className="flex items-center justify-between gap-2">
                       <span>{t(al.title)}</span>
                       <Badge variant={al.firing ? "destructive" : "secondary"} className="shrink-0">
-                        {al.firing ? t(UI_TEXT.statusActive) : t(UI_TEXT.statusClear)}
+                        {al.firing ? t(UI_TEXT.statusFiring) : t(UI_TEXT.statusClear)}
                       </Badge>
                     </AlertTitle>
                     <AlertDescription>{t(al.plainMeaning)}</AlertDescription>

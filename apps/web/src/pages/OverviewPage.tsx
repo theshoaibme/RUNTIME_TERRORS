@@ -46,7 +46,6 @@ export function OverviewPage() {
     setActiveNav,
     replayScenario,
     approveAction,
-    verifyRecovery,
   } = useOps()
 
   const [selectedCode, setSelectedCode] = useState(activeScenario.code || "A")
@@ -104,43 +103,11 @@ export function OverviewPage() {
         <KpiSparklineGrid />
       </TourTarget>
 
-      {/* Role 1: SRE On-Call — War-room Quick Actions + Incident Grid */}
+      {/* Role 1: SRE On-Call — Incident Grid */}
       {role === "sre" && (
-        <>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t(UI_TEXT.srePanelTitle)}</CardTitle>
-            </CardHeader>
-            <CardFooter className="flex flex-wrap gap-2">
-              {pendingApprovalAction && (
-                <Button
-                  size="sm"
-                  disabled={degradedMode}
-                  onClick={() => approveAction(pendingApprovalAction.id)}
-                >
-                  {t(UI_TEXT.approveBtn)}
-                </Button>
-              )}
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={degradedMode || activeScenario.verifiedRecovered}
-                onClick={verifyRecovery}
-              >
-                {t(UI_TEXT.verifyBtn)}
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setActiveNav("recovery")}>
-                {t(UI_TEXT.navRecovery)}
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setActiveNav("agent")}>
-                {t(UI_TEXT.navAgent)}
-              </Button>
-            </CardFooter>
-          </Card>
-          <TourTarget tourId="incident-grid">
-            <IncidentDataGrid />
-          </TourTarget>
-        </>
+        <TourTarget tourId="incident-grid">
+          <IncidentDataGrid />
+        </TourTarget>
       )}
 
       {/* Role 2: Platform Engineer — Config Diff + GitOps Safety Gates + Exclusions */}

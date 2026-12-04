@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Navigate, useNavigate } from "react-router-dom"
+import { Navigate } from "react-router-dom"
 import {
   ActivityIcon,
   AlertTriangleIcon,
@@ -11,9 +11,7 @@ import {
   HeartPulseIcon,
   LanguagesIcon,
   LayoutDashboardIcon,
-  LogOutIcon,
   MoonIcon,
-  RotateCcwIcon,
   ScrollTextIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
@@ -32,7 +30,7 @@ import { BrandLogo } from "@/components/ops/BrandLogo"
 import { NotificationBellDrawer } from "@/components/ops/NotificationBellDrawer"
 import { ProfileDropdownMenu } from "@/components/ops/ProfileDropdownMenu"
 import { HeaderGuideMenu, RoleGuideTourDialog } from "@/components/ops/RoleGuideTour"
-import { SidebarSettingsDialog } from "@/components/ops/SidebarSettingsDialog"
+import { SidebarUserMenu } from "@/components/ops/SidebarUserMenu"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   Breadcrumb,
@@ -90,7 +88,6 @@ const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof ty
 ]
 
 export function OpsShell() {
-  const navigate = useNavigate()
   const { lang, setLang, t } = useLanguage()
   const { theme, setTheme } = useTheme()
   const {
@@ -100,19 +97,22 @@ export function OpsShell() {
     activeNav,
     setActiveNav,
     degradedMode,
-    setDegradedMode,
     autonomy,
-    logout,
-    resetDemo,
   } = useOps()
-
-  const handleLogout = () => {
-    logout()
-    navigate("/", { replace: true })
-  }
 
   const [guideOpen, setGuideOpen] = useState(false)
   const [guideStep, setGuideStep] = useState(0)
+  const [showBreadcrumb, setShowBreadcrumb] = useState(() => {
+    if (typeof window === "undefined") return true
+    return localStorage.getItem("chabagan-ops-show-breadcrumb") !== "false"
+  })
+  const handleToggleBreadcrumb = (checked: boolean) => {
+    setShowBreadcrumb(checked)
+    if (typeof window !== "undefined") {
+      localStorage.setItem("chabagan-ops-show-breadcrumb", String(checked))
+    }
+  }
+
   const [completedByRole, setCompletedByRole] = useState<Record<string, string[]>>(() => {
     try {
       const raw = localStorage.getItem("chabagan_guide_done_map")
@@ -236,8 +236,34 @@ export function OpsShell() {
             </SidebarGroupContent>
           </SidebarGroup>
         </SidebarContent>
-        <SidebarFooter className="flex flex-col gap-3 p-4">
-          <div className="flex items-center justify-between gap-2">
+        <SidebarFooter className="p-3">
+          <SidebarUserMenu
+            showBreadcrumb={showBreadcrumb}
+            onShowBreadcrumbChange={handleToggleBreadcrumb}
+          />
+        </SidebarFooter>
+      </Sidebar>
+
+      <SidebarInset className="w-full min-w-0 flex-1 overflow-x-hidden">
+        <header className="flex flex-wrap items-center justify-between gap-2 bg-card px-4 py-3">
+          <div className="flex items-center gap-3">
+            <SidebarTrigger />
+            {showBreadcrumb && (
+              <>
+                <Separator orientation="vertical" className="h-5" />
+                <Breadcrumb>
+                  <BreadcrumbList>
+                    <BreadcrumbItem className="hidden sm:inline-flex">
+                      <span>{t(UI_TEXT.appTitle)}</span>
+                    </BreadcrumbItem>
+                    <BreadcrumbSeparator className="hidden sm:inline-flex" />
+                    <BreadcrumbItem>
+                      <BreadcrumbPage>{t(UI_TEXT[activeNavItem.labelKey])}</BreadcrumbPage>
+                    </BreadcrumbItem>
+                  </BreadcrumbList>
+                </Breadcrumb>
+              </>
+            )}
             <div className="flex items-center gap-1">
               <Tooltip>
                 <TooltipTrigger
@@ -259,7 +285,7 @@ export function OpsShell() {
                     <WifiOffIcon className="text-muted-foreground" />
                   )}
                 </TooltipTrigger>
-                <TooltipContent side="top">
+                <TooltipContent side="bottom">
                   {backendConnected ? t(UI_TEXT.backendLiveBadge) : t(UI_TEXT.backendOfflineBadge)}
                 </TooltipContent>
               </Tooltip>
@@ -286,7 +312,7 @@ export function OpsShell() {
                     <ShieldCheckIcon className="text-emerald-600 dark:text-emerald-400" />
                   )}
                 </TooltipTrigger>
-                <TooltipContent side="top">
+                <TooltipContent side="bottom">
                   {degradedMode
                     ? t(UI_TEXT.degradedBadge)
                     : autonomy === "L0"
@@ -295,42 +321,6 @@ export function OpsShell() {
                 </TooltipContent>
               </Tooltip>
             </div>
-
-            <SidebarSettingsDialog
-              degradedMode={degradedMode}
-              onDegradedModeChange={setDegradedMode}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="outline" size="sm" disabled={degradedMode} onClick={resetDemo}>
-              <RotateCcwIcon data-icon="inline-start" />
-              {t(UI_TEXT.resetDemo)}
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleLogout}>
-              <LogOutIcon data-icon="inline-start" />
-              {t(UI_TEXT.logoutBtn)}
-            </Button>
-          </div>
-        </SidebarFooter>
-      </Sidebar>
-
-      <SidebarInset className="w-full min-w-0 flex-1 overflow-x-hidden">
-        <header className="flex flex-wrap items-center justify-between gap-2 bg-card px-4 py-3">
-          <div className="flex items-center gap-3">
-            <SidebarTrigger />
-            <Separator orientation="vertical" className="h-5" />
-            <Breadcrumb>
-              <BreadcrumbList>
-                <BreadcrumbItem className="hidden sm:inline-flex">
-                  <span>{t(UI_TEXT.appTitle)}</span>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator className="hidden sm:inline-flex" />
-                <BreadcrumbItem>
-                  <BreadcrumbPage>{t(UI_TEXT[activeNavItem.labelKey])}</BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
           </div>
 
           <div data-tour="header-controls" className="flex flex-wrap items-center gap-2">

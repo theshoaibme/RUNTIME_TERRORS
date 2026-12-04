@@ -7,6 +7,7 @@ export interface NotificationEntry {
   severity: Severity;
   title: string;
   message: string;
+  params?: Record<string, string | number>;
   timestamp: string;
   read: boolean;
 }
@@ -29,6 +30,7 @@ export class ConsoleWebhookNotificationAdapter implements Notification {
     severity: Severity;
     title: string;
     message: string;
+    params?: Record<string, string | number>;
     timestamp: string;
   }): Promise<void> {
     this.sentEvents.push(event);
@@ -38,6 +40,7 @@ export class ConsoleWebhookNotificationAdapter implements Notification {
       severity: event.severity,
       title: event.title,
       message: event.message,
+      params: event.params,
       timestamp: event.timestamp,
       read: false,
     };

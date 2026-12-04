@@ -470,7 +470,16 @@ export function createHttpApp(container: AppContainer): Hono {
     const incidents = await container.store.listIncidents();
     const pageBurnThreshold =
       container.incidentService.getSloConfig().severityThresholds?.pageBurnRate5m ?? 14.4;
-    container.selfTelemetry.evaluateIncidentAlerts(incidents, pageBurnThreshold);
+    const selfHealTargets: string[] = [];
+    for (const inc of incidents) {
+      if (inc.status === 'RESOLVED') continue;
+      const bundle = await container.store.getTelemetryBundle(inc.scenarioId);
+      const selfHealChange = bundle?.changes.find((ch) => ch.self_heal_enabled);
+      if (selfHealChange) {
+        selfHealTargets.push(selfHealChange.object_name || inc.serviceId);
+      }
+    }
+    container.selfTelemetry.evaluateIncidentAlerts(incidents, pageBurnThreshold, selfHealTargets);
     container.selfTelemetry.evaluateWorkerHealth(
       container.env.workerMaxQueueAgeMs,
       oldestQueuedAgeMs,

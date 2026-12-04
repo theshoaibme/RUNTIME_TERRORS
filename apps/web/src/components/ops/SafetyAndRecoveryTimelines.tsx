@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 
 interface RecoveryTimelineProps {
   plan: RecoveryAction[]
+  canEdit?: boolean
   canApprove: boolean
   canExecute: boolean
   onEdit: (id: string, title: string, target: string) => void
@@ -19,6 +20,7 @@ interface RecoveryTimelineProps {
 
 export function RecoveryTimeline({
   plan,
+  canEdit = false,
   canApprove,
   canExecute,
   onEdit,
@@ -71,7 +73,7 @@ export function RecoveryTimeline({
             </div>
 
             <div className="flex flex-wrap gap-2">
-              {act.status === "pending" && canApprove && (
+              {act.status === "pending" && canEdit && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -80,26 +82,24 @@ export function RecoveryTimeline({
                   {t(UI_TEXT.editLabel)}
                 </Button>
               )}
-              {act.requiresApproval && act.status === "pending" && (
+              {act.requiresApproval && act.status === "pending" && canApprove && (
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={!canApprove}
                   onClick={() => onApprove(act.id)}
                 >
                   {t(UI_TEXT.approveBtn)}
                 </Button>
               )}
-              {act.status !== "executed" && act.status !== "refused" && (
-                <Button size="sm" disabled={!canExecute} onClick={() => onExecute(act.id)}>
+              {act.status !== "executed" && act.status !== "refused" && canExecute && (
+                <Button size="sm" onClick={() => onExecute(act.id)}>
                   {t(UI_TEXT.executeBtn)}
                 </Button>
               )}
-              {act.status === "executed" && (
+              {act.status === "executed" && canExecute && (
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={!canExecute}
                   onClick={() => onReplay(act.id)}
                 >
                   {t(UI_TEXT.replayBtn)}

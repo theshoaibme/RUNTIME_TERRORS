@@ -40,16 +40,6 @@ export type DrawioGraph = {
   nodes: DrawioNode[]
 }
 
-function decodeValue(raw: string): string {
-  return raw
-    .replace(/&#xa;/gi, "\n")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-}
-
 function parseStyleMap(style: string): Map<string, string> {
   const map = new Map<string, string>()
   for (const part of style.split(";")) {
@@ -117,7 +107,7 @@ export function parseDrawioXml(xml: string): DrawioGraph {
     nodes.push({
       id,
       parent: attr(cell, "parent") ?? "1",
-      value: decodeValue(attr(cell, "value") ?? ""),
+      value: attr(cell, "value") ?? "",
       style: parseStyle(styleRaw),
       x: Number(geometry?.getAttribute("x") ?? 0),
       y: Number(geometry?.getAttribute("y") ?? 0),

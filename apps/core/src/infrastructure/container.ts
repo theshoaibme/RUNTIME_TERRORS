@@ -126,8 +126,9 @@ export function createContainer(
     void notification.notify({
       incidentId: alert.id,
       severity: alert.firing ? 'SEV-1' : 'SEV-3',
-      title: alert.name,
-      message: alert.firing ? alert.evidence : alert.recoveryCondition,
+      title: alert.nameKey,
+      message: alert.firing ? alert.evidenceKey : alert.recoveryKey,
+      params: alert.firing ? alert.evidenceParams : undefined,
       timestamp: alert.lastTransitionAt,
     });
     logStreamBus.publish({

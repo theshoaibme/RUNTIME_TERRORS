@@ -489,6 +489,18 @@ export const UI_TEXT = {
     bn: "অপঠিত",
     en: "Unread",
   },
+  errorBoundaryTitle: {
+    bn: "কিছু একটা সমস্যা হয়েছে",
+    en: "Something went wrong",
+  },
+  errorBoundaryReload: {
+    bn: "পুনরায় লোড করুন",
+    en: "Reload App",
+  },
+  showBreadcrumbLabel: {
+    bn: "হেডার ব্রেডক্রাম্ব দেখান",
+    en: "Show Header Breadcrumb",
+  },
   // Overview 3 core questions
   q1Title: {
     bn: "১. গ্রাহকরা কি সমস্যায় আছেন?",
@@ -796,6 +808,10 @@ export const UI_TEXT = {
     bn: "সক্রিয়",
     en: "ACTIVE",
   },
+  statusFiring: {
+    bn: "সক্রিয় অ্যালার্ট",
+    en: "FIRING",
+  },
   statusClear: {
     bn: "স্বাভাবিক",
     en: "CLEAR",
@@ -1023,14 +1039,6 @@ export const UI_TEXT = {
   llmSavedToast: {
     bn: "এআই মডেল কনফিগারেশন আপডেট হয়েছে",
     en: "AI model configuration updated",
-  },
-  errorBoundaryTitle: {
-    bn: "কিছু একটা সমস্যা হয়েছে",
-    en: "Something went wrong",
-  },
-  errorBoundaryReload: {
-    bn: "পুনরায় লোড করুন",
-    en: "Reload App",
   },
   errorBoundaryFallback: {
     bn: "অপ্রত্যাশিত ত্রুটি ঘটেছে",

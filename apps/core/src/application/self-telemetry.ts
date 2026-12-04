@@ -349,7 +349,11 @@ export class SelfTelemetryService {
     }
   }
 
-  evaluateIncidentAlerts(incidents: Incident[], pageBurnRateThreshold: number): void {
+  evaluateIncidentAlerts(
+    incidents: Incident[],
+    pageBurnRateThreshold: number,
+    selfHealTargets: string[] = []
+  ): void {
     const openIncidents = incidents.filter((inc) => inc.status !== 'RESOLVED');
     const burning = openIncidents.find(
       (inc) =>
@@ -371,8 +375,12 @@ export class SelfTelemetryService {
         return key.includes('selfheal') || key.includes('gitops');
       })
     );
-    if (selfHealConflict) {
-      const target = selfHealConflict.plan?.actions[0]?.target ?? selfHealConflict.serviceId;
+    if (selfHealConflict || selfHealTargets.length > 0) {
+      const target =
+        selfHealTargets[0] ??
+        selfHealConflict?.plan?.actions[0]?.target ??
+        selfHealConflict?.serviceId ??
+        'gitops';
       this.updateAlert('alert-self-heal-revert', true, 'selfTelemetry.alert.selfHeal.reverted', {
         target,
       });

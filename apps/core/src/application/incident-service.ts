@@ -45,7 +45,7 @@ import type { SelfTelemetryService } from './self-telemetry';
 
 export class AppError extends Error {
   constructor(
-    public readonly statusCode: 400 | 403 | 404 | 409 | 422 | 503,
+    public readonly statusCode: 400 | 401 | 403 | 404 | 409 | 422 | 503,
     public readonly code: string,
     message: string,
     public readonly detail: string,
@@ -549,11 +549,27 @@ export class IncidentService implements IncidentCommand {
       recordedAt: nowIso,
     });
 
+    const hasSelfHealConflict =
+      changes.some((ch) => ch.self_heal_enabled) ||
+      Boolean(
+        incident.plan?.actions.some((a) =>
+          (a.refusalReason?.key?.toLowerCase() ?? '').includes('selfheal')
+        )
+      );
+    if (hasSelfHealConflict) {
+      this.deps.selfTelemetry.recordSelfHealRevert(
+        incident.attribution?.objectName ?? incident.serviceId
+      );
+    } else {
+      this.deps.selfTelemetry.clearSelfHealAlert();
+    }
+
     await this.deps.notification.notify({
       incidentId: incident.id,
       severity: incident.severity,
       title: incident.summary,
       message: incident.severityReason.key,
+      params: incident.severityReason.params,
       timestamp: nowIso,
     });
 

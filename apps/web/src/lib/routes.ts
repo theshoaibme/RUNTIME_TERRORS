@@ -60,6 +60,64 @@ export const ROLE_NAV: Record<RoleId, NavSection[]> = {
   manager: ["overview", "sli", "observability", "pir", "alerts", "profile"],
 }
 
+export type RolePermission =
+  | "incident:read"
+  | "incident:approve"
+  | "incident:reject"
+  | "incident:propose"
+  | "incident:execute"
+  | "incident:verify"
+  | "incident:close"
+  | "incident:reopen"
+  | "incident:escalate"
+  | "slo:configure"
+  | "agent:run"
+  | "agent:kill_switch"
+
+export const ROLE_PERMISSIONS_MAP: Record<RoleId, RolePermission[]> = {
+  sre: [
+    "incident:read",
+    "incident:propose",
+    "incident:execute",
+    "incident:verify",
+    "incident:close",
+    "incident:reopen",
+    "agent:run",
+    "agent:kill_switch",
+  ],
+  platform: [
+    "incident:read",
+    "incident:approve",
+    "incident:reject",
+    "incident:propose",
+    "incident:execute",
+    "incident:verify",
+    "incident:close",
+    "incident:reopen",
+    "slo:configure",
+    "agent:run",
+    "agent:kill_switch",
+  ],
+  owner: [
+    "incident:read",
+    "incident:approve",
+    "incident:reject",
+    "incident:verify",
+    "incident:close",
+  ],
+  manager: [
+    "incident:read",
+    "incident:approve",
+    "incident:reject",
+    "incident:escalate",
+    "agent:kill_switch",
+  ],
+}
+
+export function hasPermission(role: RoleId, permission: RolePermission): boolean {
+  return ROLE_PERMISSIONS_MAP[role]?.includes(permission) ?? false
+}
+
 export function canRoleAccessNav(role: RoleId, nav: NavSection): boolean {
   return ROLE_NAV[role]?.includes(nav) ?? false
 }
