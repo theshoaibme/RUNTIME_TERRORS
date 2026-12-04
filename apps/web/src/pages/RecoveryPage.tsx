@@ -26,6 +26,7 @@ export function RecoveryPage() {
   const {
     activeScenario,
     role,
+    degradedMode,
     approveAction,
     executeAction,
     replayAction,
@@ -37,8 +38,8 @@ export function RecoveryPage() {
     editPlanAction,
   } = useOps()
 
-  const canApprove = role === "sre" || role === "platform" || role === "owner"
-  const canExecute = role === "sre" || role === "platform"
+  const canApprove = !degradedMode && (role === "sre" || role === "platform" || role === "owner")
+  const canExecute = !degradedMode && (role === "sre" || role === "platform")
 
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState("")
@@ -62,7 +63,7 @@ export function RecoveryPage() {
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.recoveryTitle)}</h1>
         <div className="flex items-center gap-2">
           <Badge variant="outline">{t(STATUS_LABELS[activeScenario.status])}</Badge>
-          <Badge variant={activeScenario.verifiedRecovered ? "default" : "destructive"}>
+          <Badge variant={activeScenario.verifiedRecovered ? "success" : "destructive"}>
             {activeScenario.verifiedRecovered
               ? t(UI_TEXT.verifiedLabel)
               : t(UI_TEXT.unverifiedLabel)}

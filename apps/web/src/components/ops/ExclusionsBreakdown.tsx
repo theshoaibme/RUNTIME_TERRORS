@@ -20,39 +20,55 @@ import {
 
 export function ExclusionsBreakdown() {
   const { t } = useLanguage()
-  const { exclusions, computedSli } = useOps()
+  const { activeScenario, exclusions, computedSli } = useOps()
+
+  const backendExclusions = activeScenario.exclusionsApplied
+  const findBackend = (idPart: string) =>
+    backendExclusions?.find(
+      (e) => e.ruleId.toLowerCase().includes(idPart) || e.ruleName.toLowerCase().includes(idPart)
+    )
+
+  const canaryItem = findBackend("canary")
+  const rlItem = findBackend("rate") ?? findBackend("limit")
+  const retryItem = findBackend("retr")
 
   const rows = [
     {
       id: "canary",
       name: t(UI_TEXT.excludeCanary),
       active: exclusions.excludeCanary,
-      removed: computedSli.removedCanary,
-      withoutPct: computedSli.sliWithoutCanaryPct,
+      removed: canaryItem ? canaryItem.removedCount : computedSli.removedCanary,
+      withoutPct: canaryItem
+        ? Number((canaryItem.sliWithoutExclusion * 100).toFixed(2))
+        : computedSli.sliWithoutCanaryPct,
     },
     {
       id: "ratelimit",
       name: t(UI_TEXT.excludeRateLimit),
       active: exclusions.excludeRateLimited,
-      removed: computedSli.removedRateLimited,
-      withoutPct: computedSli.sliWithoutRateLimitPct,
+      removed: rlItem ? rlItem.removedCount : computedSli.removedRateLimited,
+      withoutPct: rlItem
+        ? Number((rlItem.sliWithoutExclusion * 100).toFixed(2))
+        : computedSli.sliWithoutRateLimitPct,
     },
     {
       id: "retries",
       name: t(UI_TEXT.excludeRetries),
       active: exclusions.excludeRetries,
-      removed: computedSli.removedRetries,
-      withoutPct: computedSli.sliWithoutRetriesPct,
+      removed: retryItem ? retryItem.removedCount : computedSli.removedRetries,
+      withoutPct: retryItem
+        ? Number((retryItem.sliWithoutExclusion * 100).toFixed(2))
+        : computedSli.sliWithoutRetriesPct,
     },
   ]
 
   return (
-    <Card>
+    <Card className="w-full min-w-0">
       <CardHeader>
         <CardTitle className="text-base">{t(UI_TEXT.exclusionsTitle)}</CardTitle>
         <CardDescription>{t(UI_TEXT.exclusionsSub)}</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="w-full overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -68,7 +84,7 @@ export function ExclusionsBreakdown() {
               <TableRow key={r.id}>
                 <TableCell className="font-medium">{r.name}</TableCell>
                 <TableCell>
-                  <Badge variant={r.active ? "default" : "outline"}>
+                  <Badge variant={r.active ? "success" : "outline"}>
                     {r.active ? t(UI_TEXT.ruleActive) : t(UI_TEXT.ruleOff)}
                   </Badge>
                 </TableCell>

@@ -62,7 +62,10 @@ export function KpiSparklineGrid() {
       label: t(UI_TEXT.kpiEdgeSli),
       value: `${computedSli.sliSuccessPct}%`,
       badge: `${computedSli.userVisibleErrorRatePct}%`,
-      destructive: computedSli.userVisibleErrorRatePct > 1,
+      badgeVariant: (computedSli.userVisibleErrorRatePct > 1 ? "destructive" : "success") as
+        | "destructive"
+        | "success",
+      color: "var(--chart-1)",
       data: sliSeries,
     },
     {
@@ -70,7 +73,10 @@ export function KpiSparklineGrid() {
       label: t(UI_TEXT.kpiBudgetLeft),
       value: `${activeScenario.budgetRemainingPct}%`,
       badge: `-${activeScenario.budgetConsumedPct}%`,
-      destructive: activeScenario.budgetRemainingPct < 50,
+      badgeVariant: (activeScenario.budgetRemainingPct < 50 ? "warning" : "success") as
+        | "warning"
+        | "success",
+      color: "var(--chart-2)",
       data: budgetSeries,
     },
     {
@@ -78,7 +84,10 @@ export function KpiSparklineGrid() {
       label: t(UI_TEXT.kpiBurnRate),
       value: `${computedSli.burnRate}×`,
       badge: `${computedSli.burnRate}× / ${(computedSli.burnRate * 1.1).toFixed(1)}×`,
-      destructive: computedSli.isBurningAboveTarget,
+      badgeVariant: (computedSli.isBurningAboveTarget ? "destructive" : "success") as
+        | "destructive"
+        | "success",
+      color: "var(--chart-3)",
       data: burnSeries,
     },
     {
@@ -86,7 +95,10 @@ export function KpiSparklineGrid() {
       label: t(UI_TEXT.kpiActiveIncidents),
       value: String(activeCount),
       badge: activeScenario.severity,
-      destructive: activeScenario.severity === "SEV-1",
+      badgeVariant: (activeScenario.severity === "SEV-1" ? "destructive" : "warning") as
+        | "destructive"
+        | "warning",
+      color: "var(--chart-4)",
       data: incidentSeries,
     },
   ]
@@ -98,7 +110,7 @@ export function KpiSparklineGrid() {
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
               <CardDescription className="truncate">{item.label}</CardDescription>
-              <Badge variant={item.destructive ? "destructive" : "secondary"}>
+              <Badge variant={item.badgeVariant}>
                 {item.badge}
               </Badge>
             </div>
@@ -112,8 +124,8 @@ export function KpiSparklineGrid() {
                   isAnimationActive={false}
                   type="monotone"
                   dataKey="val"
-                  stroke="var(--color-val)"
-                  fill="var(--color-val)"
+                  stroke={item.color}
+                  fill={item.color}
                   fillOpacity={0.18}
                   strokeWidth={2}
                 />

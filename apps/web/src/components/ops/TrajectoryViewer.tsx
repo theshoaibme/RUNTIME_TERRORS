@@ -28,19 +28,20 @@ export function TrajectoryViewer({ steps }: { steps: AgentTrajectoryStep[] }) {
                     {t(UI_TEXT.ladderStepLabel)} {step.step}
                   </Badge>
                   <span className="font-mono text-xs">{step.tool}</span>
-                  <span className="text-sm">{t(step.summary)}</span>
-                  <Badge variant="secondary">{step.guardrailCategory}</Badge>
-                  <Badge
-                    variant={
-                      step.guardrailStatus === "blocked"
-                        ? "destructive"
-                        : step.guardrailStatus === "warn"
-                          ? "secondary"
-                          : "default"
-                    }
-                  >
-                    {t(step.guardrail)}
-                  </Badge>
+                  <span className="text-sm">
+                    {step.guardrailStatus === "blocked"
+                      ? t(UI_TEXT.guardrailBlockedSummary)
+                      : t(step.summary)}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(step.guardrailVerdicts ?? [
+                      { layer: step.guardrailCategory, allowed: step.guardrailStatus === "pass" },
+                    ]).map((gv, i) => (
+                      <Badge key={i} variant={gv.allowed ? "success" : "destructive"}>
+                        {gv.layer}
+                      </Badge>
+                    ))}
+                  </div>
                 </div>
               </AccordionTrigger>
               <AccordionContent>

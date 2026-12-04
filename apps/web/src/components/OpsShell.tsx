@@ -157,7 +157,7 @@ export function OpsShell() {
   }
 
   return (
-    <SidebarProvider>
+    <SidebarProvider className="w-full">
       <Sidebar>
         <SidebarHeader className="p-4">
           <div className="flex flex-col gap-1">
@@ -194,7 +194,7 @@ export function OpsShell() {
             <span className="text-muted-foreground">{t(UI_TEXT.degradedMode)}</span>
             <Switch checked={degradedMode} onCheckedChange={setDegradedMode} />
           </div>
-          <Button variant="outline" size="sm" onClick={resetDemo}>
+          <Button variant="outline" size="sm" disabled={degradedMode} onClick={resetDemo}>
             <RotateCcwIcon data-icon="inline-start" />
             {t(UI_TEXT.resetDemo)}
           </Button>
@@ -205,7 +205,7 @@ export function OpsShell() {
         </SidebarFooter>
       </Sidebar>
 
-      <SidebarInset className="min-w-0 overflow-x-hidden">
+      <SidebarInset className="w-full min-w-0 flex-1 overflow-x-hidden">
         <header className="flex flex-wrap items-center justify-between gap-2 bg-card px-4 py-3">
           <div className="flex items-center gap-3">
             <SidebarTrigger />
@@ -225,7 +225,7 @@ export function OpsShell() {
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Backend Connection Badge */}
-            <Badge variant={backendConnected ? "default" : "outline"}>
+            <Badge variant={backendConnected ? "success" : "outline"}>
               {backendConnected ? t(UI_TEXT.backendLiveBadge) : t(UI_TEXT.backendOfflineBadge)}
             </Badge>
 
@@ -235,7 +235,7 @@ export function OpsShell() {
             ) : autonomy === "L0" ? (
               <Badge variant="destructive">{t(UI_TEXT.killSwitchActiveBadge)}</Badge>
             ) : (
-              <Badge variant="secondary">
+              <Badge variant="success">
                 {autonomy} • {t(UI_TEXT.liveHealthyBadge)}
               </Badge>
             )}
@@ -335,7 +335,7 @@ export function OpsShell() {
           </div>
         </header>
 
-        <main className="flex min-w-0 flex-col gap-5 p-3 sm:p-4 md:p-6">
+        <div className="flex w-full min-w-0 flex-1 flex-col gap-5 p-3 sm:p-4 md:p-6">
           {degradedMode && (
             <Alert variant="destructive">
               <AlertTriangleIcon />
@@ -370,7 +370,7 @@ export function OpsShell() {
               renderPage()
             )}
           </Suspense>
-        </main>
+        </div>
       </SidebarInset>
     </SidebarProvider>
   )

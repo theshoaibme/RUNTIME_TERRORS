@@ -55,7 +55,7 @@ export function AlertsHistoryPage() {
             {al.firing ? <BellRingIcon /> : <CheckCircle2Icon />}
             <AlertTitle className="flex items-center justify-between gap-2">
               <span>{t(al.title)}</span>
-              <Badge variant={al.firing ? "destructive" : "secondary"}>
+              <Badge variant={al.firing ? "destructive" : "success"}>
                 {al.firing ? t(UI_TEXT.statusActive) : t(UI_TEXT.statusClear)}
               </Badge>
             </AlertTitle>
@@ -77,7 +77,7 @@ export function AlertsHistoryPage() {
             />
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="overflow-x-auto">
           {filteredHistory.length === 0 ? (
             <Empty>
               <EmptyHeader>
@@ -104,7 +104,9 @@ export function AlertsHistoryPage() {
                     <TableCell>
                       <Badge variant="outline">{t(evt.role)}</Badge>
                     </TableCell>
-                    <TableCell className="text-sm">{t(evt.note)}</TableCell>
+                    <TableCell className="max-w-md whitespace-normal break-words text-sm">
+                      {t(evt.note)}
+                    </TableCell>
                     <TableCell>
                       <Button
                         size="sm"

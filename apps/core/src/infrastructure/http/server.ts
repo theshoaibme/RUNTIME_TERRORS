@@ -97,8 +97,10 @@ export function createHttpApp(container: AppContainer): Hono {
   });
 
   app.patch('/slo/config', async (c) => {
-    const body = (await c.req.json()) as Partial<SloSystemConfig> & { role?: OperatorRole };
-    const role = body.role ?? c.req.header('X-Actor-Role');
+    const { role: bodyRole, ...body } = (await c.req.json()) as Partial<SloSystemConfig> & {
+      role?: OperatorRole;
+    };
+    const role = bodyRole ?? c.req.header('X-Actor-Role');
     const updated = await container.incidentService.updateSloConfig(body, role);
     return c.json(updated);
   });

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { CheckCircle2Icon, XCircleIcon } from "lucide-react"
+import { AlertTriangleIcon, CheckCircle2Icon, XCircleIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
@@ -38,7 +38,7 @@ import {
 
 export function AttributionPage() {
   const { t } = useLanguage()
-  const { activeScenario, correctAttribution } = useOps()
+  const { activeScenario, degradedMode, correctAttribution } = useOps()
   const attr = activeScenario.attribution
 
   const [open, setOpen] = useState(false)
@@ -60,7 +60,7 @@ export function AttributionPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.attrTitle)}</h1>
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger render={<Button variant="outline" size="sm" />}>
+          <DialogTrigger render={<Button variant="outline" size="sm" disabled={degradedMode} />}>
             {t(UI_TEXT.correctCauseBtn)}
           </DialogTrigger>
           <DialogContent>
@@ -104,29 +104,46 @@ export function AttributionPage() {
         </Dialog>
       </div>
 
-      {/* Main Cause Summary */}
-      <Alert>
-        <CheckCircle2Icon />
-        <AlertTitle>
-          {attr.objectKind}/{attr.objectName} ({attr.field})
-        </AlertTitle>
-        <AlertDescription className="flex flex-col gap-2">
-          <span>{t(attr.plainReason)}</span>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <Badge variant="outline">{attr.previousValue}</Badge>
-            <span>→</span>
-            <Badge variant="destructive">{attr.currentValue}</Badge>
-            <span className="text-muted-foreground">
-              • {attr.author} ({attr.committedAt})
-            </span>
-            {activeScenario.affectedRoutes.map((route) => (
-              <Badge key={route} variant="secondary">
-                {route}
-              </Badge>
+      {/* Main Cause Summary or Insufficient Evidence */}
+      {!attr.hasCause ||
+      activeScenario.status === "NEEDS_REVIEW" ||
+      attr.objectName === "-" ? (
+        <Alert variant="destructive">
+          <AlertTriangleIcon />
+          <AlertTitle>{t(UI_TEXT.insufficientEvidenceTitle)}</AlertTitle>
+          <AlertDescription className="flex flex-col gap-1">
+            <span>{t(attr.plainReason)}</span>
+            {attr.missingEvidenceGaps?.map((gap, i) => (
+              <span key={i} className="text-xs font-mono">
+                • {gap}
+              </span>
             ))}
-          </div>
-        </AlertDescription>
-      </Alert>
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <Alert>
+          <CheckCircle2Icon />
+          <AlertTitle>
+            {attr.objectKind}/{attr.objectName} ({attr.field})
+          </AlertTitle>
+          <AlertDescription className="flex flex-col gap-2">
+            <span>{t(attr.plainReason)}</span>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <Badge variant="outline">{attr.previousValue}</Badge>
+              <span>→</span>
+              <Badge variant="destructive">{attr.currentValue}</Badge>
+              <span className="text-muted-foreground">
+                • {attr.author} ({attr.committedAt})
+              </span>
+              {activeScenario.affectedRoutes.map((route) => (
+                <Badge key={route} variant="secondary">
+                  {route}
+                </Badge>
+              ))}
+            </div>
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* Responsive Split-Pane Attribution & Evidence */}
       <div className="grid gap-4 lg:grid-cols-2">

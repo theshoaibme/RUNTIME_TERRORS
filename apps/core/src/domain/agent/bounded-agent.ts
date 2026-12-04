@@ -260,7 +260,9 @@ export function runBoundedAgentStep(params: {
     arguments: params.args,
     resultSummary: blocked
       ? `Blocked by guardrail: ${decisions.filter((d) => !d.allowed).map((d) => d.layer).join(', ')}`
-      : 'Step allowed and executed within guardrails',
+      : injectionFlagged
+        ? 'Prompt injection flagged and quarantined as untrusted data'
+        : 'Step allowed and executed within guardrails',
     guardrailDecisions: decisions,
     durationMs: params.durationMs,
     tokensUsed: params.tokensUsed,

@@ -71,6 +71,7 @@ export interface SafetyGateResult {
 
 export interface RecoveryAction {
   id: string
+  actionKey?: string
   ladderStep: number
   actionName: LocalizedText
   target: string
@@ -87,6 +88,7 @@ export interface AgentTrajectoryStep {
   arguments: string
   summary: LocalizedText
   guardrailCategory: "Input" | "Tool" | "Output" | "Policy" | "Budget"
+  guardrailVerdicts?: Array<{ layer: string; allowed: boolean }>
   guardrail: LocalizedText
   guardrailStatus: "pass" | "blocked" | "warn"
   durationMs: number
@@ -102,9 +104,24 @@ export interface HistoryEvent {
   note: LocalizedText
 }
 
+export interface ExclusionAppliedItem {
+  ruleId: string
+  ruleName: string
+  removedCount: number
+  sliWithoutExclusion: number
+}
+
 export interface ScenarioIncident {
   id: string
-  code: string // e.g., "A", "B", "D", "F", "G", "Q", "R"
+  code: string // e.g., "A".."R"
+  planId?: string
+  exclusionsApplied?: ExclusionAppliedItem[]
+  backendSli?: {
+    rawErrorRatePct: number
+    userVisibleErrorRatePct: number
+    sliSuccessPct: number
+    burnRate: number
+  }
   title: LocalizedText
   plainSummary: LocalizedText
   service: string
@@ -135,6 +152,7 @@ export interface ScenarioIncident {
     evidenceLog: string
     evidenceTrace: string
     evidenceQuery: string
+    missingEvidenceGaps?: string[]
   }
   safetyGates: SafetyGateResult[]
   plan: RecoveryAction[]

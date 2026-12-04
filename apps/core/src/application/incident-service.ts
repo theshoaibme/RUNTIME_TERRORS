@@ -142,28 +142,60 @@ export class IncidentService implements IncidentCommand {
   ): Promise<SloSystemConfig> {
     this.assertPermission(role, 'slo:configure', this.deps.platformConfig.defaultRole);
     const bounds = this.deps.sloConfig.objectiveBounds ?? { min: 0.9, max: 0.9999, step: 0.001 };
+    if (partial.exclusions) {
+      for (const incoming of partial.exclusions) {
+        const existing = this.deps.sloConfig.exclusions.find(
+          (e) => e.id === incoming.id || e.name === incoming.name
+        );
+        if (existing) {
+          existing.enabled = incoming.enabled;
+        }
+      }
+    }
     if (partial.services) {
-      for (const svc of partial.services) {
+      for (const incomingSvc of partial.services) {
         if (
-          typeof svc.objective !== 'number' ||
-          Number.isNaN(svc.objective) ||
-          svc.objective < bounds.min ||
-          svc.objective > bounds.max
+          typeof incomingSvc.objective !== 'number' ||
+          Number.isNaN(incomingSvc.objective) ||
+          incomingSvc.objective < bounds.min ||
+          incomingSvc.objective > bounds.max
         ) {
           throw new AppError(
             400,
             'INVALID_INPUT',
-            `SLO objective ${svc.objective} out of bounds [${bounds.min}, ${bounds.max}]`,
+            `SLO objective ${incomingSvc.objective} out of bounds [${bounds.min}, ${bounds.max}]`,
             `Objective must be between ${bounds.min} and ${bounds.max}`,
             'error.invalidInput',
             { detail: `objective (${bounds.min}–${bounds.max})` }
           );
         }
+        const existingSvc = this.deps.sloConfig.services.find((s) => s.id === incomingSvc.id);
+        if (existingSvc) {
+          existingSvc.objective = incomingSvc.objective;
+        }
       }
     }
-    Object.assign(this.deps.sloConfig, partial);
+    const { exclusions: _exclusions, services: _services, ...rest } = partial;
+    Object.assign(this.deps.sloConfig, rest);
     await this.deps.store.setSystemFlag('slo_config', JSON.stringify(this.deps.sloConfig));
+    await this.recomputeOpenIncidentsSli();
     return this.deps.sloConfig;
+  }
+
+  public async recomputeOpenIncidentsSli(): Promise<void> {
+    const incidents = await this.deps.store.listIncidents();
+    for (const inc of incidents) {
+      if (inc.status === 'RESOLVED') continue;
+      const bundle = await this.deps.store.getTelemetryBundle(inc.scenarioId);
+      if (!bundle) continue;
+      const svc =
+        this.deps.sloConfig.services.find((s) => s.id === inc.serviceId) ??
+        this.deps.sloConfig.services[0];
+      if (!svc) continue;
+      inc.sliReport = computeSliFromRequests(bundle.requests, svc, this.deps.sloConfig);
+      inc.updatedAt = this.deps.clock.nowIso();
+      await this.deps.store.saveIncident(inc);
+    }
   }
 
   private nextEventId(prefix: string): string {
@@ -1430,9 +1462,22 @@ export class IncidentService implements IncidentCommand {
       const args: Record<string, unknown> = { idempotency_key: `agent-${incident.id}-${startStep + i}` };
       if (reasoning.rawText) {
         try {
-          const parsed = JSON.parse(reasoning.rawText) as { tool?: string; planSignature?: string };
+          const parsed = JSON.parse(reasoning.rawText) as {
+            tool?: string;
+            planSignature?: string;
+            repeatCount?: number;
+          };
           if (parsed.tool && i === 0) tool = parsed.tool;
-          if (parsed.planSignature) recentSignatures.push(parsed.planSignature);
+          if (parsed.planSignature) {
+            const repeatCount =
+              typeof parsed.repeatCount === 'number' && Number.isFinite(parsed.repeatCount)
+                ? parsed.repeatCount
+                : 1;
+            const count = Math.min(maxSteps, Math.max(1, Math.floor(repeatCount)));
+            for (let c = 0; c < count; c++) {
+              recentSignatures.push(parsed.planSignature);
+            }
+          }
         } catch {
           // Malformed JSON caught by OutputGuardrail
         }

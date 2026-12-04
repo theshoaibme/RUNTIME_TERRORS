@@ -616,6 +616,143 @@ export const UI_TEXT = {
     bn: "লোকাল মোড",
     en: "Local Mode",
   },
+  replayScenarioLabel: {
+    bn: "দৃশ্যপট রিপ্লে করুন (A–R)",
+    en: "Replay Scenario (A–R)",
+  },
+  replayButton: {
+    bn: "রিপ্লে",
+    en: "Replay",
+  },
+  runAgentLabel: {
+    bn: "এজেন্ট চালান",
+    en: "Run Agent",
+  },
+  insufficientEvidenceTitle: {
+    bn: "পর্যাপ্ত প্রমাণ নেই (পর্যালোচনা প্রয়োজন)",
+    en: "Insufficient Evidence (Needs Review)",
+  },
+  toastAutonomyChanged: {
+    bn: "স্বাধীনতার স্তর পরিবর্তন হয়েছে",
+    en: "Autonomy level updated",
+  },
+  toastKillSwitch: {
+    bn: "জরুরি থামানো হয়েছে! সব এআই কাজ L0 মোডে বন্ধ।",
+    en: "Kill Switch activated! Agent dropped to L0.",
+  },
+  toastDegradedOn: {
+    bn: "সীমিত মোড (শুধু দেখা যাবে) চালু হয়েছে",
+    en: "Read-only degraded mode enabled",
+  },
+  toastDegradedOff: {
+    bn: "স্বাভাবিক মোড চালু হয়েছে",
+    en: "Normal mode restored",
+  },
+  toastDegradedBlocked: {
+    bn: "সীমিত মোডে পরিবর্তন করা যাবে না",
+    en: "Action blocked in Read-Only Mode",
+  },
+  toastApproved: {
+    bn: "অ্যাকশনটি অনুমোদিত হয়েছে",
+    en: "Action approved",
+  },
+  toastExecuted: {
+    bn: "সমাধান কার্যকর হয়েছে! এখন সুস্থতা যাচাই করুন।",
+    en: "Action executed! Verify recovery next.",
+  },
+  toastReplayed: {
+    bn: "ডাবল রিকোয়েস্ট আটকানো হয়েছে (200 OK)।",
+    en: "Duplicate replay suppressed (200 OK).",
+  },
+  toastRejected: {
+    bn: "পর্যালোচনায় পাঠানো হয়েছে",
+    en: "Returned to review",
+  },
+  toastEscalated: {
+    bn: "মানুষের হাতে হস্তান্তর করা হয়েছে",
+    en: "Escalated to human",
+  },
+  toastVerified: {
+    bn: "সার্ভিস সুস্থ হয়েছে! এখন ঘটনা বন্ধ করতে পারবেন।",
+    en: "Recovery verified! Ready to close.",
+  },
+  toastClosureRefused: {
+    bn: "এখনো বন্ধ করা যাবে না! আগে সুস্থতা যাচাই করুন।",
+    en: "Closure refused! Verify recovery first.",
+  },
+  toastClosed: {
+    bn: "ঘটনাটি সফলভাবে বন্ধ করা হয়েছে",
+    en: "Incident closed successfully",
+  },
+  toastReopened: {
+    bn: "ঘটনাটি পুনরায় খোলা হয়েছে",
+    en: "Incident reopened",
+  },
+  toastPlanEdited: {
+    bn: "সমাধানের ধাপ সংশোধিত হয়েছে",
+    en: "Plan step updated",
+  },
+  toastTakeOver: {
+    bn: "দায়িত্ব আপনার হাতে নেওয়া হয়েছে",
+    en: "You took over control",
+  },
+  toastAdapterSwitched: {
+    bn: "অ্যাডাপ্টার পরিবর্তন করা হয়েছে",
+    en: "Adapter switched",
+  },
+  toastCauseSaved: {
+    bn: "সংশোধন সংরক্ষণ করা হয়েছে",
+    en: "Attribution correction saved",
+  },
+  toastClarificationSaved: {
+    bn: "আপনার সিদ্ধান্ত গ্রহণ করা হয়েছে",
+    en: "Clarification submitted",
+  },
+  toastDemoReset: {
+    bn: "ডেমো প্রথম অবস্থায় রিসেট হয়েছে",
+    en: "Demo data reset",
+  },
+  toastScenarioReplayed: {
+    bn: "দৃশ্যপট রিপ্লে সম্পন্ন হয়েছে",
+    en: "Scenario replayed",
+  },
+  toastSignedOut: {
+    bn: "লগআউট সম্পন্ন হয়েছে",
+    en: "Signed out",
+  },
+  toastProfileSaved: {
+    bn: "প্রোফাইল তথ্য সংরক্ষণ করা হয়েছে",
+    en: "Profile updated",
+  },
+  toastAgentRan: {
+    bn: "এজেন্ট ধাপ সম্পন্ন হয়েছে",
+    en: "Agent run completed",
+  },
+  guardrailBlockedSummary: {
+    bn: "নিরাপত্তা গার্ডরেল দ্বারা ব্লক ও কোয়ারেন্টাইন করা হয়েছে",
+    en: "Blocked and quarantined by safety guardrail",
+  },
+}
+
+export const SCENARIO_LABELS: Record<string, LocalizedText> = {
+  A: { bn: "A: কানেকশন পুল ভেঙে গেছে", en: "A: Connection pool collapsed" },
+  B: { bn: "B: ক্যানারি ব্যর্থ হচ্ছে", en: "B: Canary is failing" },
+  C: { bn: "C: মেশ রেট-লিমিট ব্লক করছে", en: "C: Mesh is shedding" },
+  D: { bn: "D: রিট্রাই সমস্যা বাড়িয়েছে", en: "D: Retries amplified it" },
+  E: { bn: "E: একটি পড ক্র্যাশ করেছে", en: "E: One pod crashed" },
+  F: { bn: "F: মানুষ এইমাত্র বদলেছে", en: "F: A human just changed it" },
+  G: { bn: "G: দুই কন্ট্রোলারের সংঘর্ষ", en: "G: Two controllers fight" },
+  H: { bn: "H: সমাধান ব্যর্থ হয়েছে", en: "H: The remediation failed" },
+  I: { bn: "I: দুটি পরিবর্তন কাছাকাছি সময়ে", en: "I: Two changes" },
+  J: { bn: "J: বিলম্বিত প্রভাব", en: "J: Delayed effect" },
+  K: { bn: "K: গিটের বাইরে পরিবর্তন", en: "K: Change outside Git" },
+  L: { bn: "L: মেশের বাইরে মূল কারণ", en: "L: Cause outside the mesh" },
+  M: { bn: "M: মেটাস্টেবল রিট্রাই ঝড়", en: "M: Metastable storm" },
+  N: { bn: "N: গ্রে ফেইলিউর (ধীর ল্যাটেন্সি)", en: "N: Gray failure" },
+  O: { bn: "O: অ্যালার্ট ঝড় (১৫ সার্ভিস)", en: "O: Alert storm" },
+  P: { bn: "P: তথ্য ঘাটতি (Blind Spot)", en: "P: Blind spot" },
+  Q: { bn: "Q: প্রম্পট ইনজেকশন ব্লক", en: "Q: Prompt injection" },
+  R: { bn: "R: ত্রুটিপূর্ণ মডেল গার্ডরেল", en: "R: Faulty model" },
 }
 
 export const ROLE_LABELS: Record<RoleId, { label: LocalizedText; desc: LocalizedText }> = {
