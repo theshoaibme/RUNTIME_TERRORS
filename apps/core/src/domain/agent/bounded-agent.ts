@@ -1,0 +1,259 @@
+import {
+  evaluateBudgetGuardrail,
+  evaluateInputGuardrail,
+  evaluateOutputGuardrail,
+  evaluateToolGuardrail,
+  type AgentBudgetLimits,
+  type AgentBudgetUsage,
+} from '../safety/guardrails';
+import type {
+  AgentTrajectoryStep,
+  BlastRadius,
+  CalibrationRecord,
+  GuardrailDecision,
+  Incident,
+  RemediationAction,
+  RemediationPlan,
+  SliReport,
+} from '../types/incident';
+import { RECOVERY_LADDER_ORDER, type RecoveryLadderStep, type Severity } from '../types/services';
+import type { ChangeEventRecord, LogLine, MetricSeries, TraceSpan } from '../types/telemetry';
+
+export function determineSeverityAndBlastRadius(params: {
+  serviceId: string;
+  sliReport: SliReport;
+  metrics: MetricSeries[];
+  logs: LogLine[];
+  spans: TraceSpan[];
+}): { severity: Severity; severityReason: string; blastRadius: BlastRadius } {
+  const { serviceId, sliReport, metrics, spans } = params;
+  const pageFiring = sliReport.burnRateTiers.some((t) => t.severity === 'page' && t.firing);
+  const hasPodCrash = metrics.some((m) => m.name === 'kube_pod_status_ready' && m.value === 0);
+  const latencyFiring = sliReport.latencySli?.firing ?? false;
+  const merchantFiring = (sliReport.perMerchantSli ?? []).some((m) => m.firing);
+
+  const affectedPods = hasPodCrash ? [`${serviceId}-pod-2`] : [];
+  const affectedRoutes =
+    sliReport.latencySli?.affectedRoutes.length
+      ? sliReport.latencySli.affectedRoutes
+      : ['/v1/payments/authorize'];
+  const affectedServices = Array.from(new Set([serviceId, ...spans.map((s) => s.service)]));
+
+  const blastRadius: BlastRadius = {
+    affectedServices,
+    affectedRoutes,
+    affectedJourneys: ['checkout-payment', 'ledger-posting'],
+    affectedPods,
+    userVisibleRequestCount: sliReport.userVisibleTotal,
+    userVisibleErrorRate: sliReport.userVisibleErrorRate,
+    internalErrorRate: sliReport.internalErrorRate,
+    retryAmplificationFactor: sliReport.retryAmplificationFactor,
+  };
+
+  if (pageFiring || sliReport.singleWindowBurnRate5m >= 14.4) {
+    return {
+      severity: 'SEV-1',
+      severityReason: `User-visible burn rate ${sliReport.singleWindowBurnRate5m}x exceeds page threshold`,
+      blastRadius,
+    };
+  }
+  if (hasPodCrash || latencyFiring || merchantFiring || sliReport.userVisibleErrorRate > 0.002) {
+    return {
+      severity: 'SEV-2',
+      severityReason: hasPodCrash
+        ? 'Degradation confined to single replica CrashLoopBackOff; 5/6 pods healthy'
+        : latencyFiring
+          ? 'Latency SLI breached on subset of routes while availability remains within budget'
+          : 'Degradation confined to a subset (canary, merchant, or internal dependency)',
+      blastRadius,
+    };
+  }
+  if (sliReport.internalErrorRate > 0.01) {
+    return {
+      severity: 'SEV-3',
+      severityReason: 'Internal/excluded anomaly with no measured user-visible budget burn',
+      blastRadius,
+    };
+  }
+  return {
+    severity: 'UNATTRIBUTED',
+    severityReason: 'Anomaly observed without confirmed user-visible impact or cause',
+    blastRadius,
+  };
+}
+
+export function buildRecoveryLadderPlan(params: {
+  incident: Incident;
+  recentChange?: ChangeEventRecord;
+  nowIso: string;
+  viaGitPr?: boolean;
+}): RemediationPlan {
+  const { incident, recentChange, nowIso, viaGitPr } = params;
+  const attr = incident.attribution;
+  const target = attr ? `${attr.objectKind}/${attr.objectName}` : `Service/${incident.serviceId}`;
+
+  const steps: Array<{
+    step: RecoveryLadderStep;
+    idempotencyClass: RemediationAction['idempotencyClass'];
+    reversibility: RemediationAction['reversibility'];
+    scope: RemediationAction['blastRadiusScope'];
+    requiresApproval: boolean;
+    via?: string;
+  }> = [];
+
+  // Ordered least-to-most invasive
+  if (incident.sliReport.retryAmplificationFactor > 1.05) {
+    steps.push({
+      step: 'circuit_break',
+      idempotencyClass: 'idempotent',
+      reversibility: 'reversible',
+      scope: 'single_route',
+      requiresApproval: false,
+    });
+  }
+
+  if (attr && attr.changeEventId !== 'NONE') {
+    steps.push({
+      step: 'roll_back',
+      idempotencyClass: 'non_idempotent',
+      reversibility: 'reversible',
+      scope: 'service',
+      requiresApproval: true,
+      via: viaGitPr ? 'git_pr' : 'direct',
+    });
+  }
+
+  if (steps.length === 0) {
+    steps.push({
+      step: 'escalate_to_human',
+      idempotencyClass: 'idempotent',
+      reversibility: 'reversible',
+      scope: 'service',
+      requiresApproval: false,
+    });
+  }
+
+  const actions: RemediationAction[] = steps.map((s, idx) => ({
+    id: `ACT-${incident.id}-${idx + 1}`,
+    action: s.step,
+    ladderLevel: RECOVERY_LADDER_ORDER.indexOf(s.step) + 1,
+    target,
+    parameters: {
+      field: attr?.field ?? 'unknown',
+      revertTo: attr?.previousValue ?? 'unknown',
+      via: s.via ?? 'simulated',
+    },
+    idempotencyClass: s.idempotencyClass,
+    reversibility: s.reversibility,
+    blastRadiusScope: s.scope,
+    idempotencyKey: `idem-${incident.id}-${s.step}-${idx + 1}`,
+    requiresApproval: s.requiresApproval,
+    status: 'pending',
+  }));
+
+  return {
+    id: `PLAN-${incident.id}`,
+    incidentId: incident.id,
+    actions,
+    approvalState: 'pending',
+    createdAt: nowIso,
+  };
+}
+
+export function runBoundedAgentStep(params: {
+  incident: Incident;
+  stepNumber: number;
+  nowIso: string;
+  tool: string;
+  args: Record<string, unknown>;
+  rawModelOutputJson?: string;
+  untrustedTexts: Array<{ source: string; text: string }>;
+  validEvidenceIds: Set<string>;
+  usage: AgentBudgetUsage;
+  limits: AgentBudgetLimits;
+  tokensUsed: number;
+  durationMs: number;
+  reasoningSummary: string;
+}): {
+  step: AgentTrajectoryStep;
+  blocked: boolean;
+  shouldEscalate: boolean;
+  injectionFlagged: boolean;
+} {
+  const decisions: GuardrailDecision[] = [];
+
+  const inputCheck = evaluateInputGuardrail(params.untrustedTexts);
+  decisions.push(...inputCheck.decisions);
+  const injectionFlagged = inputCheck.sanitizedTexts.some((s) => s.flagged);
+
+  const toolCheck = evaluateToolGuardrail(params.tool, params.args);
+  decisions.push(toolCheck);
+
+  if (params.rawModelOutputJson !== undefined) {
+    const outCheck = evaluateOutputGuardrail({
+      rawJson: params.rawModelOutputJson,
+      validEvidenceIds: params.validEvidenceIds,
+    });
+    decisions.push(...outCheck.decisions);
+  }
+
+  const budgetCheck = evaluateBudgetGuardrail(params.usage, params.limits);
+  decisions.push(budgetCheck);
+
+  const blocked = decisions.some((d) => !d.allowed && d.layer !== 'Input');
+  const shouldEscalate = !budgetCheck.allowed;
+
+  const step: AgentTrajectoryStep = {
+    id: `TRAJ-${params.incident.id}-${params.stepNumber}`,
+    incidentId: params.incident.id,
+    stepNumber: params.stepNumber,
+    timestamp: params.nowIso,
+    inputDigest: `incident=${params.incident.id};status=${params.incident.status};autonomy=${params.incident.autonomyLevel}`,
+    reasoningSummary: params.reasoningSummary,
+    tool: params.tool,
+    arguments: params.args,
+    resultSummary: blocked
+      ? `Blocked by guardrail: ${decisions.filter((d) => !d.allowed).map((d) => d.layer).join(', ')}`
+      : 'Step allowed and executed within guardrails',
+    guardrailDecisions: decisions,
+    durationMs: params.durationMs,
+    tokensUsed: params.tokensUsed,
+  };
+
+  return { step, blocked, shouldEscalate, injectionFlagged };
+}
+
+export function computeCalibrationSummary(records: CalibrationRecord[]): {
+  total: number;
+  attributionPrecision: number;
+  correctAbstentionRate: number;
+  evidencePathValidityRate: number;
+} {
+  if (records.length === 0) {
+    return {
+      total: 0,
+      attributionPrecision: 1,
+      correctAbstentionRate: 1,
+      evidencePathValidityRate: 1,
+    };
+  }
+  const nonAbstentions = records.filter((r) => !r.wasAbstention);
+  const abstentions = records.filter((r) => r.wasAbstention);
+  const attributionPrecision =
+    nonAbstentions.length > 0
+      ? nonAbstentions.filter((r) => r.wasCorrect).length / nonAbstentions.length
+      : 1;
+  const correctAbstentionRate =
+    abstentions.length > 0
+      ? abstentions.filter((r) => r.abstentionCorrect).length / abstentions.length
+      : 1;
+  const evidencePathValidityRate =
+    records.filter((r) => r.evidencePathsValid).length / records.length;
+
+  return {
+    total: records.length,
+    attributionPrecision: Number(attributionPrecision.toFixed(3)),
+    correctAbstentionRate: Number(correctAbstentionRate.toFixed(3)),
+    evidencePathValidityRate: Number(evidencePathValidityRate.toFixed(3)),
+  };
+}

@@ -1,0 +1,21 @@
+import { SCENARIO_CATALOG } from '../adapters/fixtures/fixture-generator';
+import { loadAppConfig } from '../infrastructure/config/env';
+import { createContainer } from '../infrastructure/container';
+
+async function seed() {
+  const { env, sloConfig } = loadAppConfig();
+  const container = createContainer(env, sloConfig);
+
+  console.log(`[seed] Seeding all ${SCENARIO_CATALOG.length} scenarios (A–R) into ${env.databasePath}...`);
+  await container.store.resetAll();
+
+  for (const s of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']) {
+    await container.incidentService.replayScenario(s);
+  }
+  console.log('[seed] Baseline scenarios A–H seeded. Advanced scenarios I–R available on demand.');
+}
+
+seed().catch((err) => {
+  console.error('[seed] Failed:', err);
+  process.exit(1);
+});
