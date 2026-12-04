@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import {
   ActivityIcon,
   AlertTriangleIcon,
@@ -93,6 +93,7 @@ const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof ty
 export function OpsShell() {
   const { lang, setLang, t } = useLanguage()
   const { theme, setTheme } = useTheme()
+  // Unauthenticated entry is always the landing homepage; login is opt-in only.
   const [authView, setAuthView] = useState<"landing" | "login">("landing")
   const {
     currentUser,
@@ -106,6 +107,19 @@ export function OpsShell() {
     logout,
     resetDemo,
   } = useOps()
+  const hadSessionRef = useRef(Boolean(currentUser))
+
+  useEffect(() => {
+    if (hadSessionRef.current && !currentUser) {
+      setAuthView("landing")
+    }
+    hadSessionRef.current = Boolean(currentUser)
+  }, [currentUser])
+
+  const handleLogout = () => {
+    logout()
+    setAuthView("landing")
+  }
 
   const [guideOpen, setGuideOpen] = useState(false)
   const [guideStep, setGuideStep] = useState(0)
@@ -165,9 +179,17 @@ export function OpsShell() {
 
   if (!currentUser) {
     if (authView === "login") {
-      return <LoginPage onBack={() => setAuthView("landing")} />
+      return (
+        <LoginPage
+          onBack={() => setAuthView("landing")}
+        />
+      )
     }
-    return <LandingPage onLogin={() => setAuthView("login")} />
+    return (
+      <LandingPage
+        onLogin={() => setAuthView("login")}
+      />
+    )
   }
 
   const visibleNavItems = NAV_ITEMS.filter((item) => ROLE_NAV[role].includes(item.id))
@@ -306,7 +328,7 @@ export function OpsShell() {
               <RotateCcwIcon data-icon="inline-start" />
               {t(UI_TEXT.resetDemo)}
             </Button>
-            <Button variant="outline" size="sm" onClick={logout}>
+            <Button variant="outline" size="sm" onClick={handleLogout}>
               <LogOutIcon data-icon="inline-start" />
               {t(UI_TEXT.logoutBtn)}
             </Button>
