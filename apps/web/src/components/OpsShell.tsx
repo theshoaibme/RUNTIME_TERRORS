@@ -12,15 +12,19 @@ import {
   LogOutIcon,
   MoonIcon,
   RotateCcwIcon,
+  ShieldAlertIcon,
   ShieldCheckIcon,
   SunIcon,
   UserIcon,
+  WifiIcon,
+  WifiOffIcon,
 } from "lucide-react"
 import { useTheme } from "@/components/theme-provider"
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
 import type { NavSection, RoleId } from "@/types/ops"
+import { SidebarSettingsDialog } from "@/components/ops/SidebarSettingsDialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -41,6 +45,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Separator } from "@/components/ui/separator"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import {
   Sheet,
   SheetContent,
@@ -65,7 +74,6 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Switch } from "@/components/ui/switch"
 import { LoginPage } from "@/pages/LoginPage"
 
 const OverviewPage = lazy(() =>
@@ -193,18 +201,81 @@ export function OpsShell() {
           </SidebarGroup>
         </SidebarContent>
         <SidebarFooter className="flex flex-col gap-3 p-4">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-muted-foreground">{t(UI_TEXT.degradedMode)}</span>
-            <Switch checked={degradedMode} onCheckedChange={setDegradedMode} />
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={
+                        backendConnected
+                          ? t(UI_TEXT.backendLiveBadge)
+                          : t(UI_TEXT.backendOfflineBadge)
+                      }
+                    />
+                  }
+                >
+                  {backendConnected ? (
+                    <WifiIcon className="text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <WifiOffIcon className="text-muted-foreground" />
+                  )}
+                </TooltipTrigger>
+                <TooltipContent side="top">
+                  {backendConnected ? t(UI_TEXT.backendLiveBadge) : t(UI_TEXT.backendOfflineBadge)}
+                </TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={
+                        degradedMode
+                          ? t(UI_TEXT.degradedBadge)
+                          : autonomy === "L0"
+                            ? t(UI_TEXT.killSwitchActiveBadge)
+                            : `${autonomy} • ${t(UI_TEXT.liveHealthyBadge)}`
+                      }
+                    />
+                  }
+                >
+                  {degradedMode || autonomy === "L0" ? (
+                    <ShieldAlertIcon className="text-destructive" />
+                  ) : (
+                    <ShieldCheckIcon className="text-emerald-600 dark:text-emerald-400" />
+                  )}
+                </TooltipTrigger>
+                <TooltipContent side="top">
+                  {degradedMode
+                    ? t(UI_TEXT.degradedBadge)
+                    : autonomy === "L0"
+                      ? t(UI_TEXT.killSwitchActiveBadge)
+                      : `${autonomy} • ${t(UI_TEXT.liveHealthyBadge)}`}
+                </TooltipContent>
+              </Tooltip>
+            </div>
+
+            <SidebarSettingsDialog
+              degradedMode={degradedMode}
+              onDegradedModeChange={setDegradedMode}
+            />
           </div>
-          <Button variant="outline" size="sm" disabled={degradedMode} onClick={resetDemo}>
-            <RotateCcwIcon data-icon="inline-start" />
-            {t(UI_TEXT.resetDemo)}
-          </Button>
-          <Button variant="outline" size="sm" onClick={logout}>
-            <LogOutIcon data-icon="inline-start" />
-            {t(UI_TEXT.logoutBtn)}
-          </Button>
+
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="outline" size="sm" disabled={degradedMode} onClick={resetDemo}>
+              <RotateCcwIcon data-icon="inline-start" />
+              {t(UI_TEXT.resetDemo)}
+            </Button>
+            <Button variant="outline" size="sm" onClick={logout}>
+              <LogOutIcon data-icon="inline-start" />
+              {t(UI_TEXT.logoutBtn)}
+            </Button>
+          </div>
         </SidebarFooter>
       </Sidebar>
 
@@ -227,22 +298,6 @@ export function OpsShell() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Backend Connection Badge */}
-            <Badge variant={backendConnected ? "success" : "outline"}>
-              {backendConnected ? t(UI_TEXT.backendLiveBadge) : t(UI_TEXT.backendOfflineBadge)}
-            </Badge>
-
-            {/* Live Kill-Switch / Degraded-Mode status badge */}
-            {degradedMode ? (
-              <Badge variant="destructive">{t(UI_TEXT.degradedBadge)}</Badge>
-            ) : autonomy === "L0" ? (
-              <Badge variant="destructive">{t(UI_TEXT.killSwitchActiveBadge)}</Badge>
-            ) : (
-              <Badge variant="success">
-                {autonomy} • {t(UI_TEXT.liveHealthyBadge)}
-              </Badge>
-            )}
-
             {/* Notification Bell with Side Drawer */}
             <Sheet>
               <SheetTrigger

@@ -105,6 +105,50 @@ export const UI_TEXT = {
     bn: "রিসেট করুন",
     en: "Reset",
   },
+  settingsTitle: {
+    bn: "সেটিংস",
+    en: "Settings",
+  },
+  settingsDesc: {
+    bn: "অ্যাপের ফন্ট এবং লেখার আকার পরিবর্তন করুন।",
+    en: "Customize typography and text size.",
+  },
+  fontFamilyLabel: {
+    bn: "ফন্ট নির্বাচন করুন",
+    en: "Font Family",
+  },
+  fontSizeLabel: {
+    bn: "ফন্টের আকার",
+    en: "Font Size",
+  },
+  fontGeist: {
+    bn: "গাইস্ট (ডিফল্ট)",
+    en: "Geist (Default)",
+  },
+  fontSystem: {
+    bn: "সিস্টেম স্যান্স",
+    en: "System Sans",
+  },
+  fontSerif: {
+    bn: "সেরিফ",
+    en: "Serif",
+  },
+  fontMono: {
+    bn: "মনোস্পেস",
+    en: "Monospace",
+  },
+  fontSizeSmall: {
+    bn: "ছোট (১৪px)",
+    en: "Small (14px)",
+  },
+  fontSizeMedium: {
+    bn: "স্বাভাবিক (১৬px)",
+    en: "Default (16px)",
+  },
+  fontSizeLarge: {
+    bn: "বড় (১৮px)",
+    en: "Large (18px)",
+  },
   // Overview 3 core questions
   q1Title: {
     bn: "১. গ্রাহকরা কি সমস্যায় আছেন?",
