@@ -144,6 +144,7 @@ function loadInitialState(): OpsState {
         return {
           ...parsed,
           currentUserId: savedUserId ?? parsed.currentUserId ?? null,
+          notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
         }
       }
     }
@@ -965,14 +966,14 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   }
 
   const unreadNotificationCount = useMemo(
-    () => state.notifications.filter((n) => !n.read).length,
+    () => (state.notifications ?? []).filter((n) => !n.read).length,
     [state.notifications]
   )
 
   const markNotificationRead = (id: string) => {
     setState((p) => ({
       ...p,
-      notifications: p.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)),
+      notifications: (p.notifications ?? []).map((n) => (n.id === id ? { ...n, read: true } : n)),
     }))
     void markNotificationReadApi(id).catch(() => {})
   }
@@ -980,7 +981,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   const markAllNotificationsRead = () => {
     setState((p) => ({
       ...p,
-      notifications: p.notifications.map((n) => ({ ...n, read: true })),
+      notifications: (p.notifications ?? []).map((n) => ({ ...n, read: true })),
     }))
     void markAllNotificationsReadApi().catch(() => {})
   }
