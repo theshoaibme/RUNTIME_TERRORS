@@ -18,7 +18,6 @@ import {
 } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   Select,
   SelectContent,
@@ -427,8 +426,7 @@ export function LogsPage() {
               </EmptyHeader>
             </Empty>
           ) : (
-            <ScrollArea className="h-[520px] w-full min-w-0">
-              <Table className="w-full table-fixed">
+            <Table containerClassName="max-h-[520px]" className="w-full table-fixed">
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-40">{t(UI_TEXT.tableTime)}</TableHead>
@@ -494,7 +492,6 @@ export function LogsPage() {
                   ))}
                 </TableBody>
               </Table>
-            </ScrollArea>
           )}
         </CardContent>
       </Card>
