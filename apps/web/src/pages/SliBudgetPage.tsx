@@ -1,7 +1,8 @@
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
+import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
+import { STAT_TONE } from "@/lib/status-styles"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
@@ -41,6 +42,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ExclusionsBreakdown } from "@/components/ops/ExclusionsBreakdown"
+import { TourTarget } from "@/components/ui/tour"
 
 export function SliBudgetPage() {
   const { t } = useLanguage()
@@ -50,10 +52,15 @@ export function SliBudgetPage() {
     {
       name: t(UI_TEXT.dashboardErrorRate),
       rate: computedSli.rawErrorRatePct,
+      fill: "oklch(0.62 0.16 255)",
     },
     {
       name: t(UI_TEXT.userVisibleErrorRate),
       rate: computedSli.userVisibleErrorRatePct,
+      fill:
+        computedSli.userVisibleErrorRatePct > 1
+          ? "oklch(0.62 0.22 25)"
+          : "oklch(0.646 0.222 142.495)",
     },
   ]
 
@@ -61,24 +68,30 @@ export function SliBudgetPage() {
     {
       name: t(UI_TEXT.longWindowLabel),
       rate: computedSli.burnRate,
+      fill: computedSli.isBurningAboveTarget
+        ? "oklch(0.72 0.17 65)"
+        : "oklch(0.646 0.222 142.495)",
     },
     {
       name: t(UI_TEXT.shortWindowLabel),
       rate: Number((computedSli.burnRate * 1.1).toFixed(1)),
+      fill: computedSli.isBurningAboveTarget
+        ? "oklch(0.62 0.22 25)"
+        : "oklch(0.6 0.18 160)",
     },
   ]
 
   const errChartConfig = {
     rate: {
       label: "%",
-      color: "var(--chart-4)",
+      color: "oklch(0.62 0.22 25)",
     },
   } satisfies ChartConfig
 
   const burnChartConfig = {
     rate: {
       label: "×",
-      color: "var(--chart-3)",
+      color: "oklch(0.72 0.17 65)",
     },
   } satisfies ChartConfig
 
@@ -88,6 +101,7 @@ export function SliBudgetPage() {
 
       <div className="grid gap-6 md:grid-cols-2">
         {/* Controls */}
+        <TourTarget tourId="slo-config">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">{t(UI_TEXT.configTitle)}</CardTitle>
@@ -148,6 +162,7 @@ export function SliBudgetPage() {
             </FieldGroup>
           </CardContent>
         </Card>
+        </TourTarget>
 
         {/* Multi-Window & Error Rate Charts */}
         <Card>
@@ -163,22 +178,42 @@ export function SliBudgetPage() {
             <CardDescription>{t(UI_TEXT.burnRateLabel)}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
-            <ChartContainer config={errChartConfig} className="h-44 w-full">
-              <BarChart data={chartData}>
+            <ChartContainer config={errChartConfig} className="h-52 w-full">
+              <BarChart data={chartData} margin={{ top: 8, right: 8, bottom: 16, left: 0 }}>
                 <CartesianGrid vertical={false} />
-                <XAxis dataKey="name" tickLine={false} axisLine={false} />
+                <XAxis
+                  dataKey="name"
+                  tickLine={false}
+                  axisLine={false}
+                  interval={0}
+                  tick={{ fontSize: 11 }}
+                />
                 <YAxis tickLine={false} axisLine={false} unit="%" />
                 <ChartTooltip content={<ChartTooltipContent />} />
-                <Bar isAnimationActive={false} dataKey="rate" fill="var(--color-rate)" radius={6} />
+                <Bar isAnimationActive={false} dataKey="rate" radius={6}>
+                  {chartData.map((entry) => (
+                    <Cell key={entry.name} fill={entry.fill} />
+                  ))}
+                </Bar>
               </BarChart>
             </ChartContainer>
-            <ChartContainer config={burnChartConfig} className="h-44 w-full">
-              <BarChart data={windowData}>
+            <ChartContainer config={burnChartConfig} className="h-52 w-full">
+              <BarChart data={windowData} margin={{ top: 8, right: 8, bottom: 16, left: 0 }}>
                 <CartesianGrid vertical={false} />
-                <XAxis dataKey="name" tickLine={false} axisLine={false} />
+                <XAxis
+                  dataKey="name"
+                  tickLine={false}
+                  axisLine={false}
+                  interval={0}
+                  tick={{ fontSize: 11 }}
+                />
                 <YAxis tickLine={false} axisLine={false} unit="×" />
                 <ChartTooltip content={<ChartTooltipContent />} />
-                <Bar isAnimationActive={false} dataKey="rate" fill="var(--color-rate)" radius={6} />
+                <Bar isAnimationActive={false} dataKey="rate" radius={6}>
+                  {windowData.map((entry) => (
+                    <Cell key={entry.name} fill={entry.fill} />
+                  ))}
+                </Bar>
               </BarChart>
             </ChartContainer>
           </CardContent>
@@ -186,7 +221,9 @@ export function SliBudgetPage() {
       </div>
 
       {/* Exclusions Breakdown Table */}
-      <ExclusionsBreakdown />
+      <TourTarget tourId="exclusions-breakdown">
+        <ExclusionsBreakdown />
+      </TourTarget>
 
       {/* Service Budget Table */}
       <Card>
@@ -209,7 +246,10 @@ export function SliBudgetPage() {
                   <TableCell className="font-medium">{svc.name}</TableCell>
                   <TableCell className="tabular-nums">{svc.currentSli}%</TableCell>
                   <TableCell>
-                    <Badge variant={svc.burnRate >= 14 ? "destructive" : "default"}>
+                    <Badge
+                      variant={svc.burnRate >= 14 ? "destructive" : "secondary"}
+                      className={svc.burnRate >= 14 ? undefined : STAT_TONE.healthy}
+                    >
                       {svc.burnRate}×
                     </Badge>
                   </TableCell>

@@ -2,10 +2,16 @@ import { useEffect, useState } from "react"
 import { SettingsIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
+import { useTheme } from "@/components/theme-provider"
+import { apiFetch } from "@/lib/api"
+import { toast } from "@/components/ui/toast"
 import {
+  THEME_COLORS,
   THEME_PRESETS,
+  applyThemeColor,
   applyThemePreset,
   getSavedPresetId,
+  getSavedThemeColorId,
 } from "@/config/theme-presets"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -17,6 +23,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -32,6 +39,16 @@ type FontSizeKey = "sm" | "md" | "lg"
 
 const FONT_STORAGE_KEY = "chabagan-ops-font"
 const FONT_SIZE_STORAGE_KEY = "chabagan-ops-font-size"
+const LLM_CLIENT_STORAGE_KEY = "chabagan-ops-llm-client"
+
+function readCachedLlm(): { enabled?: boolean; baseUrl?: string; model?: string } {
+  try {
+    const cached = localStorage.getItem(LLM_CLIENT_STORAGE_KEY)
+    return cached ? (JSON.parse(cached) as { enabled?: boolean; baseUrl?: string; model?: string }) : {}
+  } catch {
+    return {}
+  }
+}
 
 const FONT_STACKS: Record<FontKey, string> = {
   inter: "'Inter Variable', sans-serif",
@@ -57,7 +74,9 @@ export function SidebarSettingsDialog({
   onDegradedModeChange,
 }: SidebarSettingsDialogProps) {
   const { t } = useLanguage()
+  const { theme, setTheme } = useTheme()
   const [activePresetId, setActivePresetId] = useState<string>(() => getSavedPresetId())
+  const [activeColorId, setActiveColorId] = useState<string>(() => getSavedThemeColorId())
   const [fontKey, setFontKey] = useState<FontKey>(() => {
     const saved = localStorage.getItem(FONT_STORAGE_KEY)
     return saved === "inter" || saved === "geist" || saved === "system" || saved === "serif" || saved === "mono"
@@ -68,6 +87,59 @@ export function SidebarSettingsDialog({
     const saved = localStorage.getItem(FONT_SIZE_STORAGE_KEY)
     return saved === "sm" || saved === "md" || saved === "lg" ? saved : "md"
   })
+  const [llmEnabled, setLlmEnabled] = useState(() => Boolean(readCachedLlm().enabled))
+  const [llmBaseUrl, setLlmBaseUrl] = useState(() => readCachedLlm().baseUrl ?? "")
+  const [llmModel, setLlmModel] = useState(() => readCachedLlm().model ?? "")
+  const [llmApiKey, setLlmApiKey] = useState("")
+  const [llmHasKey, setLlmHasKey] = useState(false)
+
+  useEffect(() => {
+    void apiFetch<{ llm: { enabled: boolean; baseUrl: string; model: string; hasApiKey: boolean } }>(
+      "/config/llm"
+    )
+      .then((res) => {
+        if (res?.llm) {
+          setLlmEnabled(res.llm.enabled)
+          setLlmBaseUrl(res.llm.baseUrl)
+          setLlmModel(res.llm.model)
+          setLlmHasKey(res.llm.hasApiKey)
+        }
+      })
+      .catch(() => {
+        // backend offline; keep client cache
+      })
+  }, [])
+
+  const handleSaveLlm = async () => {
+    localStorage.setItem(
+      LLM_CLIENT_STORAGE_KEY,
+      JSON.stringify({
+        enabled: llmEnabled,
+        baseUrl: llmBaseUrl.trim(),
+        model: llmModel.trim(),
+        apiKey: llmApiKey.trim() || undefined,
+      })
+    )
+    try {
+      const res = await apiFetch<{ llm: { enabled: boolean; baseUrl: string; model: string; hasApiKey: boolean } }>(
+        "/config/llm",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            enabled: llmEnabled,
+            baseUrl: llmBaseUrl.trim() || undefined,
+            model: llmModel.trim() || undefined,
+            apiKey: llmApiKey.trim() || undefined,
+          }),
+        }
+      )
+      setLlmHasKey(res.llm.hasApiKey)
+      setLlmApiKey("")
+      toast.add({ title: t(UI_TEXT.llmSavedToast), type: "success" })
+    } catch {
+      toast.add({ title: t(UI_TEXT.llmSavedToast), type: "info" })
+    }
+  }
 
   useEffect(() => {
     const stack = FONT_STACKS[fontKey]
@@ -91,6 +163,11 @@ export function SidebarSettingsDialog({
     if (matchedFont) {
       setFontKey(matchedFont)
     }
+  }
+
+  const handleSelectColor = (colorId: string) => {
+    const applied = applyThemeColor(colorId)
+    setActiveColorId(applied.id)
   }
 
   const fontLabels: Record<FontKey, string> = {
@@ -166,6 +243,65 @@ export function SidebarSettingsDialog({
             </div>
           </div>
 
+          {/* Theme Color & Mode */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label>{t(UI_TEXT.themeColorLabel)}</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {THEME_COLORS.map((color) => {
+                  const selected = activeColorId === color.id
+                  return (
+                    <Button
+                      key={color.id}
+                      type="button"
+                      size="sm"
+                      variant={selected ? "default" : "outline"}
+                      onClick={() => handleSelectColor(color.id)}
+                    >
+                      {color.primary && (
+                        <span
+                          className="h-3 w-3 rounded-full"
+                          style={{ backgroundColor: color.primary }}
+                        />
+                      )}
+                      {t(color.name)}
+                    </Button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label>{t(UI_TEXT.themeModeLabel)}</Label>
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={theme === "light" ? "default" : "outline"}
+                  onClick={() => setTheme("light")}
+                >
+                  {t(UI_TEXT.themeModeLight)}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={theme === "dark" ? "default" : "outline"}
+                  onClick={() => setTheme("dark")}
+                >
+                  {t(UI_TEXT.themeModeDark)}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={theme === "system" ? "default" : "outline"}
+                  onClick={() => setTheme("system")}
+                >
+                  {t(UI_TEXT.themeModeSystem)}
+                </Button>
+              </div>
+            </div>
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
               <Label>{t(UI_TEXT.fontFamilyLabel)}</Label>
@@ -227,6 +363,59 @@ export function SidebarSettingsDialog({
               checked={degradedMode}
               onCheckedChange={onDegradedModeChange}
             />
+          </div>
+
+          {/* Client-Side Dynamic AI / LLM Configuration */}
+          <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Label>{t(UI_TEXT.llmConfigTitle)}</Label>
+                {llmHasKey && <Badge variant="secondary">{t(UI_TEXT.llmConfiguredBadge)}</Badge>}
+              </div>
+              <div className="flex items-center gap-2">
+                <Label htmlFor="sidebar-llm-enabled" className="text-xs font-normal">
+                  {t(UI_TEXT.llmEnabledLabel)}
+                </Label>
+                <Switch
+                  id="sidebar-llm-enabled"
+                  checked={llmEnabled}
+                  onCheckedChange={setLlmEnabled}
+                />
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="llm-base-url" className="text-xs">{t(UI_TEXT.llmBaseUrlLabel)}</Label>
+                <Input
+                  id="llm-base-url"
+                  value={llmBaseUrl}
+                  onChange={(e) => setLlmBaseUrl(e.target.value)}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="llm-model" className="text-xs">{t(UI_TEXT.llmModelLabel)}</Label>
+                <Input
+                  id="llm-model"
+                  value={llmModel}
+                  onChange={(e) => setLlmModel(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <Label htmlFor="llm-api-key" className="text-xs">{t(UI_TEXT.llmApiKeyLabel)}</Label>
+                <Input
+                  id="llm-api-key"
+                  type="password"
+                  placeholder={t(UI_TEXT.llmApiKeyPlaceholder)}
+                  value={llmApiKey}
+                  onChange={(e) => setLlmApiKey(e.target.value)}
+                />
+              </div>
+              <Button type="button" size="sm" onClick={() => void handleSaveLlm()}>
+                {t(UI_TEXT.llmSaveBtn)}
+              </Button>
+            </div>
           </div>
         </div>
       </DialogContent>

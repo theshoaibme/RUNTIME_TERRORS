@@ -1,6 +1,7 @@
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
+import { STAT_TONE } from "@/lib/status-styles"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
@@ -63,7 +64,7 @@ export function ExclusionsBreakdown() {
   ]
 
   return (
-    <Card className="w-full min-w-0">
+    <Card>
       <CardHeader>
         <CardTitle className="text-base">{t(UI_TEXT.exclusionsTitle)}</CardTitle>
         <CardDescription>{t(UI_TEXT.exclusionsSub)}</CardDescription>
@@ -84,7 +85,10 @@ export function ExclusionsBreakdown() {
               <TableRow key={r.id}>
                 <TableCell className="font-medium">{r.name}</TableCell>
                 <TableCell>
-                  <Badge variant={r.active ? "default" : "outline"}>
+                  <Badge
+                    variant={r.active ? "secondary" : "outline"}
+                    className={r.active ? STAT_TONE.healthy : undefined}
+                  >
                     {r.active ? t(UI_TEXT.ruleActive) : t(UI_TEXT.ruleOff)}
                   </Badge>
                 </TableCell>

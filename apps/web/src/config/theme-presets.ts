@@ -4,11 +4,17 @@ export interface ThemePreset {
   description: { bn: string; en: string }
   fontSans: string
   swatchColors: [string, string, string]
-  lightVars: Record<string, string>
-  darkVars: Record<string, string>
+}
+
+export interface ThemeColorOption {
+  id: string
+  name: { bn: string; en: string }
+  primary: string
+  primaryForeground: string
 }
 
 export const PRESET_STORAGE_KEY = "chabagan-ops-preset"
+export const COLOR_STORAGE_KEY = "chabagan-ops-theme-color"
 export const DEFAULT_PRESET_ID = "bKsHkLuy"
 
 export const THEME_PRESETS: ThemePreset[] = [
@@ -28,60 +34,6 @@ export const THEME_PRESETS: ThemePreset[] = [
       "oklch(0.966 0.005 106.5)",
       "oklch(0.58 0.031 107.3)",
     ],
-    lightVars: {
-      "--font-sans": "'Geist Variable', sans-serif",
-      "--background": "oklch(1 0 0)",
-      "--foreground": "oklch(0.153 0.006 107.1)",
-      "--card": "oklch(1 0 0)",
-      "--card-foreground": "oklch(0.153 0.006 107.1)",
-      "--popover": "oklch(1 0 0)",
-      "--popover-foreground": "oklch(0.153 0.006 107.1)",
-      "--primary": "oklch(0.228 0.013 107.4)",
-      "--primary-foreground": "oklch(0.988 0.003 106.5)",
-      "--secondary": "oklch(0.966 0.005 106.5)",
-      "--secondary-foreground": "oklch(0.228 0.013 107.4)",
-      "--muted": "oklch(0.966 0.005 106.5)",
-      "--muted-foreground": "oklch(0.58 0.031 107.3)",
-      "--accent": "oklch(0.966 0.005 106.5)",
-      "--accent-foreground": "oklch(0.228 0.013 107.4)",
-      "--destructive": "oklch(0.577 0.245 27.325)",
-      "--border": "oklch(0.93 0.007 106.5)",
-      "--input": "oklch(0.93 0.007 106.5)",
-      "--ring": "oklch(0.737 0.021 106.9)",
-      "--chart-1": "oklch(0.88 0.011 106.6)",
-      "--chart-2": "oklch(0.58 0.031 107.3)",
-      "--chart-3": "oklch(0.466 0.025 107.3)",
-      "--chart-4": "oklch(0.394 0.023 107.4)",
-      "--chart-5": "oklch(0.286 0.016 107.4)",
-      "--radius": "0.625rem",
-      "--sidebar": "oklch(0.988 0.003 106.5)",
-      "--sidebar-foreground": "oklch(0.153 0.006 107.1)",
-      "--sidebar-primary": "oklch(0.228 0.013 107.4)",
-      "--sidebar-primary-foreground": "oklch(0.988 0.003 106.5)",
-      "--sidebar-accent": "oklch(0.966 0.005 106.5)",
-      "--sidebar-accent-foreground": "oklch(0.228 0.013 107.4)",
-      "--sidebar-border": "oklch(0.93 0.007 106.5)",
-      "--sidebar-ring": "oklch(0.737 0.021 106.9)",
-    },
-    darkVars: {
-      "--font-sans": "'Geist Variable', sans-serif",
-      "--background": "oklch(0.153 0.006 107.1)",
-      "--foreground": "oklch(0.988 0.003 106.5)",
-      "--card": "oklch(0.228 0.013 107.4)",
-      "--card-foreground": "oklch(0.988 0.003 106.5)",
-      "--popover": "oklch(0.228 0.013 107.4)",
-      "--popover-foreground": "oklch(0.988 0.003 106.5)",
-      "--primary": "oklch(0.93 0.007 106.5)",
-      "--primary-foreground": "oklch(0.228 0.013 107.4)",
-      "--sidebar": "oklch(0.228 0.013 107.4)",
-      "--sidebar-foreground": "oklch(0.988 0.003 106.5)",
-      "--sidebar-primary": "oklch(0.488 0.243 264.376)",
-      "--sidebar-primary-foreground": "oklch(0.988 0.003 106.5)",
-      "--sidebar-accent": "oklch(0.286 0.016 107.4)",
-      "--sidebar-accent-foreground": "oklch(0.988 0.003 106.5)",
-      "--sidebar-border": "oklch(1 0 0 / 10%)",
-      "--sidebar-ring": "oklch(0.58 0.031 107.3)",
-    },
   },
   {
     id: "bKsHkLuy",
@@ -99,52 +51,45 @@ export const THEME_PRESETS: ThemePreset[] = [
       "oklch(0.967 0.001 286.375)",
       "oklch(0.558 0.288 302.321)",
     ],
-    lightVars: {
-      "--font-sans": "'Inter Variable', sans-serif",
-      "--background": "oklch(1 0 0)",
-      "--foreground": "oklch(0.147 0.004 49.25)",
-      "--card": "oklch(1 0 0)",
-      "--card-foreground": "oklch(0.147 0.004 49.25)",
-      "--popover": "oklch(1 0 0)",
-      "--popover-foreground": "oklch(0.147 0.004 49.25)",
-      "--primary": "oklch(0.496 0.265 301.924)",
-      "--primary-foreground": "oklch(0.977 0.014 308.299)",
-      "--secondary": "oklch(0.967 0.001 286.375)",
-      "--secondary-foreground": "oklch(0.21 0.006 285.885)",
-      "--muted": "oklch(0.97 0.001 106.424)",
-      "--muted-foreground": "oklch(0.553 0.013 58.071)",
-      "--accent": "oklch(0.97 0.001 106.424)",
-      "--accent-foreground": "oklch(0.216 0.006 56.043)",
-      "--destructive": "oklch(0.577 0.245 27.325)",
-      "--border": "oklch(0.923 0.003 48.717)",
-      "--input": "oklch(0.923 0.003 48.717)",
-      "--ring": "oklch(0.709 0.01 56.259)",
-      "--chart-1": "oklch(0.869 0.005 56.366)",
-      "--chart-2": "oklch(0.553 0.013 58.071)",
-      "--chart-3": "oklch(0.444 0.011 73.639)",
-      "--chart-4": "oklch(0.374 0.01 67.558)",
-      "--chart-5": "oklch(0.268 0.007 34.298)",
-      "--radius": "0.875rem",
-      "--sidebar": "oklch(0.985 0.001 106.423)",
-      "--sidebar-foreground": "oklch(0.147 0.004 49.25)",
-      "--sidebar-primary": "oklch(0.558 0.288 302.321)",
-      "--sidebar-primary-foreground": "oklch(0.977 0.014 308.299)",
-      "--sidebar-accent": "oklch(0.97 0.001 106.424)",
-      "--sidebar-accent-foreground": "oklch(0.216 0.006 56.043)",
-      "--sidebar-border": "oklch(0.923 0.003 48.717)",
-      "--sidebar-ring": "oklch(0.709 0.01 56.259)",
-    },
-    darkVars: {
-      "--font-sans": "'Inter Variable', sans-serif",
-      "--sidebar": "oklch(0.216 0.006 56.043)",
-      "--sidebar-foreground": "oklch(0.985 0.001 106.423)",
-      "--sidebar-primary": "oklch(0.627 0.265 303.9)",
-      "--sidebar-primary-foreground": "oklch(0.977 0.014 308.299)",
-      "--sidebar-accent": "oklch(0.268 0.007 34.298)",
-      "--sidebar-accent-foreground": "oklch(0.985 0.001 106.423)",
-      "--sidebar-border": "oklch(1 0 0 / 10%)",
-      "--sidebar-ring": "oklch(0.553 0.013 58.071)",
-    },
+  },
+]
+
+export const THEME_COLORS: ThemeColorOption[] = [
+  {
+    id: "preset",
+    name: { bn: "প্রিসেট ডিফল্ট", en: "Preset Default" },
+    primary: "",
+    primaryForeground: "",
+  },
+  {
+    id: "violet",
+    name: { bn: "ভায়োলেট", en: "Violet" },
+    primary: "oklch(0.496 0.265 301.924)",
+    primaryForeground: "oklch(0.985 0 0)",
+  },
+  {
+    id: "blue",
+    name: { bn: "নীল", en: "Blue" },
+    primary: "oklch(0.488 0.243 264.376)",
+    primaryForeground: "oklch(0.985 0 0)",
+  },
+  {
+    id: "emerald",
+    name: { bn: "সবুজ", en: "Emerald" },
+    primary: "oklch(0.508 0.16 162.48)",
+    primaryForeground: "oklch(0.985 0 0)",
+  },
+  {
+    id: "amber",
+    name: { bn: "অ্যাম্বার", en: "Amber" },
+    primary: "oklch(0.555 0.163 48.998)",
+    primaryForeground: "oklch(0.985 0 0)",
+  },
+  {
+    id: "rose",
+    name: { bn: "রোজ", en: "Rose" },
+    primary: "oklch(0.514 0.222 16.935)",
+    primaryForeground: "oklch(0.985 0 0)",
   },
 ]
 
@@ -154,20 +99,39 @@ export function getSavedPresetId(): string {
   return THEME_PRESETS.some((p) => p.id === saved) ? (saved as string) : DEFAULT_PRESET_ID
 }
 
+export function getSavedThemeColorId(): string {
+  if (typeof window === "undefined") return "preset"
+  const saved = window.localStorage.getItem(COLOR_STORAGE_KEY)
+  return THEME_COLORS.some((c) => c.id === saved) ? (saved as string) : "preset"
+}
+
 export function applyThemePreset(presetId: string): ThemePreset {
   const preset = THEME_PRESETS.find((p) => p.id === presetId) ?? THEME_PRESETS[0]
   if (typeof document !== "undefined") {
-    const isDark = document.documentElement.classList.contains("dark")
-    const vars = isDark ? { ...preset.lightVars, ...preset.darkVars } : preset.lightVars
-    for (const [key, value] of Object.entries(vars)) {
-      document.documentElement.style.setProperty(key, value)
-    }
     document.documentElement.dataset.preset = preset.id
     window.localStorage.setItem(PRESET_STORAGE_KEY, preset.id)
   }
   return preset
 }
 
+export function applyThemeColor(colorId: string): ThemeColorOption {
+  const option = THEME_COLORS.find((c) => c.id === colorId) ?? THEME_COLORS[0]
+  if (typeof document !== "undefined") {
+    if (option.id === "preset" || !option.primary) {
+      document.documentElement.style.removeProperty("--primary")
+      document.documentElement.style.removeProperty("--primary-foreground")
+      document.documentElement.style.removeProperty("--sidebar-primary")
+    } else {
+      document.documentElement.style.setProperty("--primary", option.primary)
+      document.documentElement.style.setProperty("--primary-foreground", option.primaryForeground)
+      document.documentElement.style.setProperty("--sidebar-primary", option.primary)
+    }
+    window.localStorage.setItem(COLOR_STORAGE_KEY, option.id)
+  }
+  return option
+}
+
 export function initThemePreset(): void {
   applyThemePreset(getSavedPresetId())
+  applyThemeColor(getSavedThemeColorId())
 }

@@ -1,4 +1,5 @@
 import { useLanguage } from "@/i18n/context"
+import { STAT_TONE } from "@/lib/status-styles"
 import { UI_TEXT } from "@/i18n/translations"
 import type { AgentTrajectoryStep } from "@/types/ops"
 import {
@@ -37,7 +38,11 @@ export function TrajectoryViewer({ steps }: { steps: AgentTrajectoryStep[] }) {
                     {(step.guardrailVerdicts ?? [
                       { layer: step.guardrailCategory, allowed: step.guardrailStatus === "pass" },
                     ]).map((gv, i) => (
-                      <Badge key={i} variant={gv.allowed ? "default" : "destructive"}>
+                      <Badge
+                        key={i}
+                        variant={gv.allowed ? "secondary" : "destructive"}
+                        className={gv.allowed ? STAT_TONE.healthy : undefined}
+                      >
                         {gv.layer}
                       </Badge>
                     ))}

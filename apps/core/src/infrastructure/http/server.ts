@@ -519,6 +519,20 @@ export function createHttpApp(container: AppContainer): Hono {
     return c.json({ adapters: container.getActiveAdapters() });
   });
 
+  app.get('/config/llm', (c) => {
+    return c.json({ llm: container.getLlmConfig() });
+  });
+
+  app.post('/config/llm', async (c) => {
+    const body = (await c.req.json()) as {
+      enabled?: boolean;
+      baseUrl?: string;
+      model?: string;
+      apiKey?: string;
+    };
+    return c.json({ llm: container.updateLlmConfig(body), adapters: container.getActiveAdapters() });
+  });
+
   app.post('/adapter-switch', async (c) => {
     const body = (await c.req.json()) as Partial<AppContainer['env']['adapters']>;
     const options = container.platformConfig.adapterOptions;
