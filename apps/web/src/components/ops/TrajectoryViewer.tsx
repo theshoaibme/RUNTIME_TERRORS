@@ -37,7 +37,7 @@ export function TrajectoryViewer({ steps }: { steps: AgentTrajectoryStep[] }) {
                     {(step.guardrailVerdicts ?? [
                       { layer: step.guardrailCategory, allowed: step.guardrailStatus === "pass" },
                     ]).map((gv, i) => (
-                      <Badge key={i} variant={gv.allowed ? "success" : "destructive"}>
+                      <Badge key={i} variant={gv.allowed ? "default" : "destructive"}>
                         {gv.layer}
                       </Badge>
                     ))}
