@@ -9,6 +9,310 @@ export const UI_TEXT = {
     bn: "কলাপাতা পে মনিটর",
     en: "Kolapata Pay Monitor",
   },
+  landingNavArchitecture: {
+    bn: "আর্কিটেকচার",
+    en: "Architecture",
+  },
+  landingNavLogin: {
+    bn: "লগইন",
+    en: "Sign In",
+  },
+  landingHeroTitle: {
+    bn: "এসএলও সত্যিই পুড়ছে কিনা সিদ্ধান্ত নিন",
+    en: "Decide if the SLO is really burning",
+  },
+  landingHeroSubtitle: {
+    bn: "চা-বাগান অপস এআই মেশ ইনসিডেন্টকে আসল কনফিগ পরিবর্তনের সাথে যুক্ত করে, নিরাপদ সমাধান প্রস্তাব করে, এবং মানুষ বা অন্য কন্ট্রোলার ইতিমধ্যে দায়িত্বে থাকলে কাজ করতে অস্বীকার করে।",
+    en: "CHA-BAGAN OPS AI attributes mesh incidents to real config changes, proposes safe recovery, and refuses to act when a human or another controller already owns the outcome.",
+  },
+  landingHeroCta: {
+    bn: "অপারেটর কনসোলে প্রবেশ",
+    en: "Enter operator console",
+  },
+  landingArchTitle: {
+    bn: "সিস্টেম আর্কিটেকচার",
+    en: "System architecture",
+  },
+  landingArchSubtitle: {
+    bn: "হেক্সাগোনাল ডোমেইন কোর, পরিবর্তনযোগ্য অ্যাডাপ্টার, এবং মানুষের নিয়ন্ত্রণে বাউন্ডেড এজেন্ট — কলাপাতা পে সার্ভিস-মেশ ইনসিডেন্টের জন্য।",
+    en: "Hexagonal domain core, swappable adapters, and a bounded agent under human control — built for Kolapata Pay service-mesh incidents.",
+  },
+  landingOpenFullView: {
+    bn: "পূর্ণ ভিউ",
+    en: "Full view",
+  },
+  landingVideoTitle: {
+    bn: "প্ল্যাটফর্ম ওভারভিউ",
+    en: "Platform overview",
+  },
+  landingVideoSubtitle: {
+    bn: "চা-বাগান অপস এআই কীভাবে এসএলও, অ্যাট্রিবিউশন ও নিরাপদ রিমিডিয়েশন একসাথে কাজ করে — সংক্ষেপে।",
+    en: "A short walkthrough of how CHA-BAGAN OPS AI ties SLO truth, attribution, and safe remediation together.",
+  },
+  landingCloseView: {
+    bn: "বন্ধ",
+    en: "Close",
+  },
+  landingZoomIn: {
+    bn: "জুম ইন",
+    en: "Zoom in",
+  },
+  landingZoomOut: {
+    bn: "জুম আউট",
+    en: "Zoom out",
+  },
+  landingZoomReset: {
+    bn: "রিসেট",
+    en: "Reset",
+  },
+  landingPillar1Title: {
+    bn: "আসল ত্রুটি দেখুন",
+    en: "Observe the true error",
+  },
+  landingPillar1Desc: {
+    bn: "এক্সক্লুশনসহ ইউজার-ভিজিবল এসএলআই — ড্যাশবোর্ড ত্রুটির হারই গ্রাহকের হার নয়।",
+    en: "User-visible SLI with exclusions — dashboard error rate is not the customer-facing rate.",
+  },
+  landingPillar2Title: {
+    bn: "পরিবর্তন খুঁজে বের করুন",
+    en: "Attribute the change",
+  },
+  landingPillar2Desc: {
+    bn: "টেলিমেট্রির সাথে গিটঅপস, ফ্ল্যাগ ও মেশ ডিফ মিলান — ভাঙা সার্ভিসই সবসময় মূল কারণ নয়।",
+    en: "Correlate telemetry with GitOps, flags, and mesh diffs — a failing service is usually not the broken thing.",
+  },
+  landingPillar3Title: {
+    bn: "নিরাপদে সমাধান করুন",
+    en: "Remediate safely",
+  },
+  landingPillar3Desc: {
+    bn: "গার্ডরেইলসহ রিকভারি ল্যাডার — অন্য কন্ট্রোলারের সাথে লড়াই করা ফিক্স না-করাই ভালো।",
+    en: "Recovery ladder with guardrails — a fix that fights another controller is worse than no fix.",
+  },
+  landingDiagramOverview: {
+    bn: "সিস্টেম ওভারভিউ",
+    en: "System overview",
+  },
+  landingDiagramHexagonal: {
+    bn: "হেক্সাগোনাল পোর্ট",
+    en: "Hexagonal ports",
+  },
+  landingDiagramLifecycle: {
+    bn: "ইনসিডেন্ট লাইফসাইকেল",
+    en: "Incident lifecycle",
+  },
+  landingDiagramGuardrails: {
+    bn: "এজেন্ট নিরাপত্তা গার্ডরেইল",
+    en: "Agent safety guardrails",
+  },
+  landingLayerUiTitle: {
+    bn: "প্রেজেন্টেশন",
+    en: "Presentation",
+  },
+  landingLayerUiItem1: {
+    bn: "অপারেটর UI",
+    en: "Operator UI",
+  },
+  landingLayerUiItem2: {
+    bn: "ভূমিকা ভিত্তিক ভিউ",
+    en: "Role-based views",
+  },
+  landingLayerServingTitle: {
+    bn: "মাল্টি-ইনস্ট্যান্স সার্ভিং (R17)",
+    en: "Multi-instance serving (R17)",
+  },
+  landingLayerServingItem1: {
+    bn: "লোড ব্যালান্সার",
+    en: "Load balancer",
+  },
+  landingLayerServingItem2: {
+    bn: "API #1 / API #2",
+    en: "API #1 / API #2",
+  },
+  landingLayerServingItem3: {
+    bn: "শেয়ার্ড স্টোর ও ব্যাকগ্রাউন্ড ওয়ার্কার",
+    en: "Shared store & background worker",
+  },
+  landingLayerDomainTitle: {
+    bn: "হেক্সাগোনাল ডোমেইন কোর",
+    en: "Hexagonal domain core",
+  },
+  landingLayerDomainItem1: {
+    bn: "এসএলও ও বার্ন রেট",
+    en: "SLO & burn rate",
+  },
+  landingLayerDomainItem2: {
+    bn: "অ্যাট্রিবিউশন ও গার্ডরেইল",
+    en: "Attribution & guardrails",
+  },
+  landingLayerDomainItem3: {
+    bn: "লাইফসাইকেল ও অডিট",
+    en: "Lifecycle & audit",
+  },
+  landingLayerAdaptersTitle: {
+    bn: "অ্যাডাপ্টার ও বাইরের সিস্টেম",
+    en: "Adapters & external systems",
+  },
+  landingLayerAdaptersItem1: {
+    bn: "OTel টেলিমেট্রি",
+    en: "OTel telemetry",
+  },
+  landingLayerAdaptersItem2: {
+    bn: "ChangeEvent সোর্স",
+    en: "ChangeEvent sources",
+  },
+  landingLayerAdaptersItem3: {
+    bn: "GitOps PR",
+    en: "GitOps PR",
+  },
+  landingLayerAdaptersItem4: {
+    bn: "LLM ও অ্যালার্ট",
+    en: "LLM & alerts",
+  },
+  landingDomainCoreDesc: {
+    bn: "ফ্রেমওয়ার্ক-মুক্ত ডোমেইন — কোনো HTTP, DB বা LLM ইমপোর্ট নেই।",
+    en: "Framework-free domain — no HTTP, DB, or LLM imports.",
+  },
+  landingPortDriving: {
+    bn: "ড্রাইভিং পোর্ট",
+    en: "Driving port",
+  },
+  landingPortIncidentCommand: {
+    bn: "IncidentCommand",
+    en: "IncidentCommand",
+  },
+  landingPortMetrics: {
+    bn: "MetricsQuery",
+    en: "MetricsQuery",
+  },
+  landingPortLogs: {
+    bn: "LogQuery",
+    en: "LogQuery",
+  },
+  landingPortTraces: {
+    bn: "TraceQuery",
+    en: "TraceQuery",
+  },
+  landingPortChange: {
+    bn: "ChangeEvent",
+    en: "ChangeEvent",
+  },
+  landingPortRemediation: {
+    bn: "Remediation",
+    en: "Remediation",
+  },
+  landingPortReasoning: {
+    bn: "Reasoning",
+    en: "Reasoning",
+  },
+  landingPortNotification: {
+    bn: "Notification",
+    en: "Notification",
+  },
+  landingPortAudit: {
+    bn: "AuditStore",
+    en: "AuditStore",
+  },
+  landingPortClock: {
+    bn: "Clock",
+    en: "Clock",
+  },
+  landingPipelineTitle: {
+    bn: "৮-ধাপের ওয়ার্কফ্লো",
+    en: "8-stage workflow",
+  },
+  landingPipeCollect: {
+    bn: "Collect",
+    en: "Collect",
+  },
+  landingPipeObserve: {
+    bn: "Observe",
+    en: "Observe",
+  },
+  landingPipeCorrelate: {
+    bn: "Correlate",
+    en: "Correlate",
+  },
+  landingPipeAttribute: {
+    bn: "Attribute",
+    en: "Attribute",
+  },
+  landingPipeDecide: {
+    bn: "Decide",
+    en: "Decide",
+  },
+  landingPipeRemediate: {
+    bn: "Remediate",
+    en: "Remediate",
+  },
+  landingPipeVerify: {
+    bn: "Verify",
+    en: "Verify",
+  },
+  landingPipeLearn: {
+    bn: "Learn",
+    en: "Learn",
+  },
+  landingGuardInput: {
+    bn: "Input",
+    en: "Input",
+  },
+  landingGuardTool: {
+    bn: "Tool",
+    en: "Tool",
+  },
+  landingGuardOutput: {
+    bn: "Output",
+    en: "Output",
+  },
+  landingGuardPolicy: {
+    bn: "Policy",
+    en: "Policy",
+  },
+  landingGuardBudget: {
+    bn: "Budget",
+    en: "Budget",
+  },
+  landingAutonomyLabel: {
+    bn: "স্বায়ত্তশাসন স্তর",
+    en: "Autonomy levels",
+  },
+  landingAutonomyL0: {
+    bn: "L0 পরামর্শ",
+    en: "L0 advise",
+  },
+  landingAutonomyL1: {
+    bn: "L1 অনুমোদন",
+    en: "L1 approve",
+  },
+  landingAutonomyL2: {
+    bn: "L2 সীমিত অটো",
+    en: "L2 bounded auto",
+  },
+  landingAutonomyL3: {
+    bn: "L3 তত্ত্বাবধান",
+    en: "L3 supervised",
+  },
+  landingKillSwitchNote: {
+    bn: "কিল সুইচ ও মানুষের চেকপয়েন্ট এজেন্টকে যেকোনো সময় থামাতে পারে।",
+    en: "Kill switch and human checkpoints can stop the agent at any time.",
+  },
+  landingFooterTagline: {
+    bn: "কলাপাতা পের জন্য সার্ভিস-মেশ এসএলও, অ্যাট্রিবিউশন ও বাউন্ডেড রিমিডিয়েশন।",
+    en: "Service-mesh SLO, attribution & bounded remediation for Kolapata Pay.",
+  },
+  landingFooterCopyright: {
+    bn: "© ২০২৬ Runtime Terrors — চা-বাগান অপস এআই",
+    en: "© 2026 Runtime Terrors — CHA-BAGAN OPS AI",
+  },
+  landingFooterStatus: {
+    bn: "ডেমো প্ল্যাটফর্ম প্রস্তুত",
+    en: "Demo platform ready",
+  },
+  loginBack: {
+    bn: "ল্যান্ডিংয়ে ফিরুন",
+    en: "Back to landing",
+  },
   navGroupMain: {
     bn: "মেনু",
     en: "Menu",

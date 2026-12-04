@@ -149,6 +149,8 @@ function nowUtc6(): string {
 }
 
 function loadInitialState(): OpsState {
+  // Session is owned only by USER_STORAGE_KEY so a logged-out visit always
+  // lands on the homepage (not LoginPage / not a stale in-state user id).
   const savedUserId = localStorage.getItem(USER_STORAGE_KEY)
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -157,7 +159,7 @@ function loadInitialState(): OpsState {
       if (parsed && Array.isArray(parsed.scenarios) && parsed.scenarios.length > 0) {
         return {
           ...parsed,
-          currentUserId: savedUserId ?? parsed.currentUserId ?? null,
+          currentUserId: savedUserId,
           notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
         }
       }
@@ -167,7 +169,7 @@ function loadInitialState(): OpsState {
   }
   return {
     activeNav: "overview",
-    currentUserId: savedUserId ?? null,
+    currentUserId: savedUserId,
     users: INITIAL_USERS,
     autonomy: "L2",
     reasoningAdapter: "llm",

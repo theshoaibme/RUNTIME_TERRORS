@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { Navigate } from "react-router-dom"
 import {
   ActivityIcon,
   AlertTriangleIcon,
@@ -60,7 +61,6 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar"
-import { LoginPage } from "@/pages/LoginPage"
 import { OverviewPage } from "@/pages/OverviewPage"
 import { SliBudgetPage } from "@/pages/SliBudgetPage"
 import { AttributionPage } from "@/pages/AttributionPage"
@@ -168,7 +168,7 @@ export function OpsShell() {
   }
 
   if (!currentUser) {
-    return <LoginPage />
+    return <Navigate to="/" replace />
   }
 
   const visibleNavItems = NAV_ITEMS.filter((item) => ROLE_NAV[role].includes(item.id))

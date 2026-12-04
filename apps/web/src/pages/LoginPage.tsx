@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { Link, useNavigate } from "react-router-dom"
 import { GitBranchIcon, LanguagesIcon, LogInIcon, MoonIcon, SunIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
@@ -32,6 +33,7 @@ import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 export function LoginPage() {
+  const navigate = useNavigate()
   const { lang, setLang, t } = useLanguage()
   const { theme, setTheme } = useTheme()
   const { users, loginWithCredentials, loginAsDemoUser, loginWithGitToken } = useOps()
@@ -52,10 +54,15 @@ export function LoginPage() {
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-color-scheme: dark)").matches)
 
+  const enterApp = () => {
+    navigate("/", { replace: true })
+  }
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     const ok = loginWithCredentials(email, password)
     setErrorMsg(ok ? null : t(UI_TEXT.loginInvalidCreds))
+    if (ok) enterApp()
   }
 
   const handleGitLogin = async (e: React.FormEvent) => {
@@ -71,13 +78,22 @@ export function LoginPage() {
     setGitLoading(false)
     if (!res.ok) {
       setErrorMsg(res.message || t(UI_TEXT.loginInvalidCreds))
+      return
     }
+    enterApp()
   }
 
   return (
     <div className="flex min-h-svh flex-col justify-between p-4 md:p-6">
       <div className="flex items-center justify-between gap-2">
-        <BrandLogo compact />
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={() => navigate("/")}>
+            {t(UI_TEXT.loginBack)}
+          </Button>
+          <Link to="/" className="inline-flex">
+            <BrandLogo compact />
+          </Link>
+        </div>
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
@@ -240,7 +256,10 @@ export function LoginPage() {
                       type="button"
                       variant="outline"
                       className="justify-between"
-                      onClick={() => loginAsDemoUser(u.id)}
+                      onClick={() => {
+                        loginAsDemoUser(u.id)
+                        enterApp()
+                      }}
                     >
                       <span className="flex items-center gap-2">
                         <Avatar className="size-6">

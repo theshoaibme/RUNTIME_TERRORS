@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom"
 import { LogOutIcon, UserIcon, UsersIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
@@ -21,6 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 
 export function ProfileDropdownMenu() {
+  const navigate = useNavigate()
   const { t } = useLanguage()
   const { currentUser, users, role, loginAsDemoUser, setActiveNav, logout } = useOps()
 
@@ -109,7 +111,13 @@ export function ProfileDropdownMenu() {
         <DropdownMenuSeparator />
 
         <DropdownMenuGroup>
-          <DropdownMenuItem variant="destructive" onClick={logout}>
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => {
+              logout()
+              navigate("/", { replace: true })
+            }}
+          >
             <LogOutIcon />
             <span>{t(UI_TEXT.logoutBtn)}</span>
           </DropdownMenuItem>

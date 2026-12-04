@@ -188,6 +188,47 @@
     --sidebar-ring: oklch(0.58 0.031 107.3);
 }
 
+/* Architecture diagram paints — tuned for readable contrast in light + dark */
+:root {
+    --diagram-ink: var(--foreground);
+    --diagram-ink-muted: var(--muted-foreground);
+    --diagram-surface: var(--card);
+    --diagram-surface-muted: var(--muted);
+    --diagram-line: color-mix(in oklch, var(--foreground) 22%, var(--border));
+    --diagram-edge: color-mix(in oklch, var(--foreground) 42%, var(--muted-foreground));
+    --diagram-fill-primary: color-mix(in oklch, var(--primary) 14%, var(--card));
+    --diagram-fill-primary-soft: color-mix(in oklch, var(--primary) 8%, var(--card));
+    --diagram-stroke-primary: color-mix(in oklch, var(--primary) 72%, var(--foreground));
+    --diagram-fill-info: oklch(0.94 0.03 240);
+    --diagram-stroke-info: oklch(0.48 0.12 245);
+    --diagram-fill-success: oklch(0.94 0.04 150);
+    --diagram-stroke-success: oklch(0.46 0.12 150);
+    --diagram-fill-warn: oklch(0.95 0.05 85);
+    --diagram-stroke-warn: oklch(0.55 0.13 70);
+    --diagram-fill-danger: color-mix(in oklch, var(--destructive) 12%, var(--card));
+    --diagram-stroke-danger: color-mix(in oklch, var(--destructive) 85%, var(--foreground));
+}
+
+.dark {
+    --diagram-ink: var(--foreground);
+    --diagram-ink-muted: var(--muted-foreground);
+    --diagram-surface: var(--card);
+    --diagram-surface-muted: var(--muted);
+    --diagram-line: color-mix(in oklch, var(--foreground) 28%, transparent);
+    --diagram-edge: color-mix(in oklch, var(--foreground) 55%, var(--muted-foreground));
+    --diagram-fill-primary: color-mix(in oklch, var(--primary) 32%, var(--card));
+    --diagram-fill-primary-soft: color-mix(in oklch, var(--primary) 18%, var(--card));
+    --diagram-stroke-primary: color-mix(in oklch, var(--primary) 55%, white);
+    --diagram-fill-info: oklch(0.3 0.05 245);
+    --diagram-stroke-info: oklch(0.78 0.1 240);
+    --diagram-fill-success: oklch(0.3 0.05 150);
+    --diagram-stroke-success: oklch(0.78 0.12 150);
+    --diagram-fill-warn: oklch(0.32 0.05 85);
+    --diagram-stroke-warn: oklch(0.82 0.1 85);
+    --diagram-fill-danger: color-mix(in oklch, var(--destructive) 28%, var(--card));
+    --diagram-stroke-danger: color-mix(in oklch, var(--destructive) 70%, white);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -227,5 +268,18 @@
 @keyframes shimmer {
   100% {
     transform: translateX(100%);
+  }
+}
+
+@keyframes footer-cell-glow {
+  0%,
+  100% {
+    opacity: calc(var(--glow-base, 1) * 0.28);
+  }
+  45% {
+    opacity: calc(var(--glow-base, 1) * 1);
+  }
+  70% {
+    opacity: calc(var(--glow-base, 1) * 0.55);
   }
 }
