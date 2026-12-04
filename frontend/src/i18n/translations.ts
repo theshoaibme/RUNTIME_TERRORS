@@ -37,6 +37,30 @@ export const UI_TEXT = {
     bn: "সতর্কতা ও ইতিহাস",
     en: "Alerts & History",
   },
+  navProfile: {
+    bn: "প্রোফাইল",
+    en: "Profile",
+  },
+  loginTitle: {
+    bn: "অ্যাকাউন্টে প্রবেশ করুন",
+    en: "Sign In",
+  },
+  loginSub: {
+    bn: "আপনার নির্ধারিত ভূমিকা অনুযায়ী ড্যাশবোর্ড দেখতে লগইন করুন।",
+    en: "Sign in to access your role-assigned dashboard.",
+  },
+  logoutBtn: {
+    bn: "লগআউট",
+    en: "Sign Out",
+  },
+  profileTitle: {
+    bn: "আমার প্রোফাইল",
+    en: "My Profile",
+  },
+  profileSub: {
+    bn: "আপনার ব্যক্তিগত তথ্য দেখুন এবং পরিবর্তন করুন।",
+    en: "View and edit your personal profile details.",
+  },
   roleLabel: {
     bn: "ভূমিকা",
     en: "Role",

@@ -25,6 +25,17 @@ export type NavSection =
   | "recovery"
   | "agent"
   | "alerts"
+  | "profile"
+
+export interface UserAccount {
+  id: string
+  name: LocalizedText
+  email: string
+  password: string
+  role: RoleId
+  team: string
+  phone: string
+}
 
 export interface LocalizedText {
   bn: string

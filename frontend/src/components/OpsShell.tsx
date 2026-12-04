@@ -9,27 +9,30 @@ import {
   FileSearchIcon,
   LanguagesIcon,
   LayoutDashboardIcon,
+  LogOutIcon,
   MoonIcon,
   RotateCcwIcon,
   ShieldCheckIcon,
   SunIcon,
+  UserIcon,
 } from "lucide-react"
 import { useTheme } from "@/components/theme-provider"
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
-import type { NavSection, RoleId } from "@/types/ops"
+import type { NavSection } from "@/types/ops"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Separator } from "@/components/ui/separator"
 import {
   Sheet,
@@ -54,8 +57,9 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar"
-import { Switch } from "@/components/ui/switch"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
+import { LoginPage } from "@/pages/LoginPage"
 
 const OverviewPage = lazy(() =>
   import("@/pages/OverviewPage").then((m) => ({ default: m.OverviewPage }))
@@ -75,6 +79,9 @@ const AgentControlPage = lazy(() =>
 const AlertsHistoryPage = lazy(() =>
   import("@/pages/AlertsHistoryPage").then((m) => ({ default: m.AlertsHistoryPage }))
 )
+const ProfilePage = lazy(() =>
+  import("@/pages/ProfilePage").then((m) => ({ default: m.ProfilePage }))
+)
 
 const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof typeof UI_TEXT }[] = [
   { id: "overview", icon: LayoutDashboardIcon, labelKey: "navOverview" },
@@ -83,24 +90,34 @@ const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof ty
   { id: "recovery", icon: ShieldCheckIcon, labelKey: "navRecovery" },
   { id: "agent", icon: BotIcon, labelKey: "navAgent" },
   { id: "alerts", icon: BellRingIcon, labelKey: "navAlerts" },
+  { id: "profile", icon: UserIcon, labelKey: "navProfile" },
 ]
 
 export function OpsShell() {
   const { lang, setLang, t } = useLanguage()
   const { theme, setTheme } = useTheme()
   const {
+    currentUser,
+    role,
     activeNav,
     setActiveNav,
-    role,
-    setRole,
     degradedMode,
     setDegradedMode,
     autonomy,
     alerts,
+    logout,
     resetDemo,
   } = useOps()
 
+  if (!currentUser) {
+    return <LoginPage />
+  }
+
   const firingCount = alerts.filter((a) => a.firing).length
+  const initials = currentUser.name.en
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
 
   const renderPage = () => {
     switch (activeNav) {
@@ -116,6 +133,8 @@ export function OpsShell() {
         return <AgentControlPage />
       case "alerts":
         return <AlertsHistoryPage />
+      case "profile":
+        return <ProfilePage />
     }
   }
 
@@ -161,6 +180,10 @@ export function OpsShell() {
             <RotateCcwIcon data-icon="inline-start" />
             {t(UI_TEXT.resetDemo)}
           </Button>
+          <Button variant="outline" size="sm" onClick={logout}>
+            <LogOutIcon data-icon="inline-start" />
+            {t(UI_TEXT.logoutBtn)}
+          </Button>
         </SidebarFooter>
       </Sidebar>
 
@@ -173,27 +196,6 @@ export function OpsShell() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {/* Role Selector */}
-            <Select
-              value={role}
-              onValueChange={(v) => {
-                if (v) setRole(v as RoleId)
-              }}
-            >
-              <SelectTrigger className="w-48">
-                <SelectValue>{t(ROLE_LABELS[role].label)}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {(Object.keys(ROLE_LABELS) as RoleId[]).map((r) => (
-                    <SelectItem key={r} value={r}>
-                      {t(ROLE_LABELS[r].label)}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-
             {/* Notification Bell with Side Drawer */}
             <Sheet>
               <SheetTrigger
@@ -261,6 +263,34 @@ export function OpsShell() {
               <LanguagesIcon data-icon="inline-start" />
               {lang === "bn" ? "English" : "বাংলা"}
             </Button>
+
+            {/* Logged-in User Menu */}
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<Button variant="outline" size="sm" />}
+              >
+                <Avatar className="size-5">
+                  <AvatarFallback className="text-[10px]">{initials}</AvatarFallback>
+                </Avatar>
+                <span>{t(currentUser.name)}</span>
+                <Badge variant="secondary">{t(ROLE_LABELS[role].label)}</Badge>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuGroup>
+                  <DropdownMenuItem onClick={() => setActiveNav("profile")}>
+                    <UserIcon />
+                    <span>{t(UI_TEXT.navProfile)}</span>
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuItem onClick={logout}>
+                    <LogOutIcon />
+                    <span>{t(UI_TEXT.logoutBtn)}</span>
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
 
@@ -268,7 +298,7 @@ export function OpsShell() {
           <Alert>
             <ShieldCheckIcon />
             <AlertTitle>
-              {t(UI_TEXT.roleLabel)}: {t(ROLE_LABELS[role].label)}
+              {t(currentUser.name)} — {t(ROLE_LABELS[role].label)}
             </AlertTitle>
             <AlertDescription>{t(ROLE_LABELS[role].desc)}</AlertDescription>
           </Alert>

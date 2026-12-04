@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react"
 import { INITIAL_ALERTS, INITIAL_SCENARIOS, INITIAL_SERVICES } from "@/data/scenarios"
+import { INITIAL_USERS } from "@/data/users"
 import { useLanguage } from "@/i18n/context"
 import { toast } from "@/components/ui/toast"
 import type {
@@ -11,6 +12,7 @@ import type {
   RoleId,
   ScenarioIncident,
   ServiceBudget,
+  UserAccount,
 } from "@/types/ops"
 
 interface ComputedSli {
@@ -28,7 +30,8 @@ interface ComputedSli {
 
 interface OpsState {
   activeNav: NavSection
-  role: RoleId
+  currentUserId: string | null
+  users: UserAccount[]
   autonomy: AutonomyLevel
   degradedMode: boolean
   activeScenarioId: string
@@ -39,10 +42,15 @@ interface OpsState {
 }
 
 interface OpsContextValue extends OpsState {
+  currentUser: UserAccount | null
+  role: RoleId
   activeScenario: ScenarioIncident
   computedSli: ComputedSli
   setActiveNav: (nav: NavSection) => void
-  setRole: (role: RoleId) => void
+  loginWithCredentials: (email: string, password: string) => boolean
+  loginAsDemoUser: (userId: string) => void
+  logout: () => void
+  updateProfile: (patch: { nameBn: string; nameEn: string; email: string; team: string; phone: string }) => void
   setAutonomy: (level: AutonomyLevel) => void
   triggerKillSwitch: () => void
   setDegradedMode: (enabled: boolean) => void
@@ -60,7 +68,7 @@ interface OpsContextValue extends OpsState {
   resetDemo: () => void
 }
 
-const STORAGE_KEY = "chabagan-ops-state-v1"
+const STORAGE_KEY = "chabagan-ops-state-v2"
 
 const DEFAULT_EXCLUSIONS: ExclusionConfig = {
   excludeCanary: true,
@@ -93,7 +101,8 @@ function loadInitialState(): OpsState {
   }
   return {
     activeNav: "overview",
-    role: "sre",
+    currentUserId: null,
+    users: INITIAL_USERS,
     autonomy: "L2",
     degradedMode: false,
     activeScenarioId: INITIAL_SCENARIOS[0].id,
@@ -111,6 +120,13 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
   }, [state])
+
+  const currentUser = useMemo(
+    () => state.users.find((u) => u.id === state.currentUserId) ?? null,
+    [state.users, state.currentUserId]
+  )
+
+  const role: RoleId = currentUser?.role ?? "sre"
 
   const activeScenario = useMemo(
     () => state.scenarios.find((s) => s.id === state.activeScenarioId) ?? state.scenarios[0],
@@ -193,19 +209,55 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   }
 
   const setActiveNav = (activeNav: NavSection) => setState((p) => ({ ...p, activeNav }))
-  const setRole = (role: RoleId) => {
-    setState((p) => ({ ...p, role }))
-    const roleMap: Record<RoleId, { bn: string; en: string }> = {
-      sre: { bn: "এসআরই অন-কল", en: "SRE On-Call" },
-      platform: { bn: "প্ল্যাটফর্ম ইঞ্জিনিয়ার", en: "Platform Engineer" },
-      owner: { bn: "সার্ভিস মালিক", en: "Service Owner" },
-      manager: { bn: "ম্যানেজার", en: "Manager" },
-    }
-    notify(
-      `ভূমিকা পরিবর্তন হয়েছে: ${roleMap[role].bn}`,
-      `Switched role to: ${roleMap[role].en}`,
-      "info"
+
+  const loginWithCredentials = (email: string, password: string): boolean => {
+    const found = state.users.find(
+      (u) => u.email.toLowerCase() === email.trim().toLowerCase() && u.password === password
     )
+    if (!found) return false
+    setState((p) => ({ ...p, currentUserId: found.id, activeNav: "overview" }))
+    notify(`স্বাগতম, ${found.name.bn}!`, `Welcome back, ${found.name.en}!`, "success")
+    return true
+  }
+
+  const loginAsDemoUser = (userId: string) => {
+    const found = state.users.find((u) => u.id === userId)
+    if (!found) return
+    setState((p) => ({ ...p, currentUserId: found.id, activeNav: "overview" }))
+    notify(`স্বাগতম, ${found.name.bn}!`, `Signed in as ${found.name.en}`, "success")
+  }
+
+  const logout = () => {
+    setState((p) => ({ ...p, currentUserId: null, activeNav: "overview" }))
+    notify("লগআউট সম্পন্ন হয়েছে", "Signed out", "info")
+  }
+
+  const updateProfile = (patch: {
+    nameBn: string
+    nameEn: string
+    email: string
+    team: string
+    phone: string
+  }) => {
+    if (!currentUser) return
+    setState((p) => ({
+      ...p,
+      users: p.users.map((u) =>
+        u.id === currentUser.id
+          ? {
+              ...u,
+              name: {
+                bn: patch.nameBn.trim() || u.name.bn,
+                en: patch.nameEn.trim() || u.name.en,
+              },
+              email: patch.email.trim() || u.email,
+              team: patch.team.trim() || u.team,
+              phone: patch.phone.trim() || u.phone,
+            }
+          : u
+      ),
+    }))
+    notify("প্রোফাইল তথ্য সংরক্ষণ করা হয়েছে", "Profile updated", "success")
   }
   const setAutonomy = (autonomy: AutonomyLevel) => {
     setState((p) => ({ ...p, autonomy }))
@@ -228,7 +280,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
               history: appendHistory(
                 s,
                 "incident_escalated",
-                p.role,
+                role,
                 "অপারেটর (Kill Switch)",
                 "Operator (Kill Switch)",
                 "জরুরি থামানোর বোতাম চাপা হয়েছে — এজেন্ট L0 মোডে নামানো হয়েছে।",
@@ -272,7 +324,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       history: appendHistory(
         s,
         "approval_requested",
-        state.role,
+        role,
         "মানব অনুমোদনকারী",
         "Human Approver",
         `${actionId} অ্যাকশনটি অনুমোদিত হয়েছে।`,
@@ -304,7 +356,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       history: appendHistory(
         s,
         "action_executed",
-        state.role,
+        role,
         "অপারেটর",
         "Operator",
         `${actionId} কার্যকর হয়েছে — এখন সুস্থতা যাচাই চলছে।`,
@@ -324,7 +376,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       history: appendHistory(
         s,
         "action_replayed",
-        state.role,
+        role,
         "সিস্টেম (Idempotency)",
         "System (Idempotency)",
         `${actionId} পুনরায় পাঠানো হয়েছিল — ডাবল কাজ আটকে দেওয়া হয়েছে (200 OK)।`,
@@ -345,7 +397,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       history: appendHistory(
         s,
         "action_refused",
-        state.role,
+        role,
         "অপারেটর",
         "Operator",
         "প্রস্তাবিত সমাধান বাতিল করে পর্যালোচনায় পাঠানো হয়েছে।",
@@ -362,7 +414,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       history: appendHistory(
         s,
         "incident_escalated",
-        state.role,
+        role,
         "অপারেটর",
         "Operator",
         "স্বয়ংক্রিয় কাজ থামিয়ে মানুষের হাতে হস্তান্তর করা হয়েছে।",
@@ -381,7 +433,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       history: appendHistory(
         s,
         "recovery_verified",
-        state.role,
+        role,
         "যাচাইকারী",
         "Verifier",
         "গ্রাহক-দৃশ্যমান ত্রুটি ০.০৪% এ নেমেছে — সুস্থতা নিশ্চিত।",
@@ -398,7 +450,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         history: appendHistory(
           s,
           "action_refused",
-          state.role,
+          role,
           "সিস্টেম গেট",
           "System Gate",
           "বন্ধ করার চেষ্টা বাতিল: আগে সার্ভিস সুস্থ হয়েছে কিনা যাচাই করুন।",
@@ -418,7 +470,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       history: appendHistory(
         s,
         "incident_resolved",
-        state.role,
+        role,
         "অপারেটর",
         "Operator",
         "ঘটনাটি আনুষ্ঠানিকভাবে সমাধান ও বন্ধ করা হয়েছে।",
@@ -443,7 +495,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       history: appendHistory(
         s,
         "cause_attributed",
-        state.role,
+        role,
         "সার্ভিস মালিক",
         "Service Owner",
         `এআই-এর কারণ সংশোধন করা হয়েছে: ${newObjectName} (${newField})`,
@@ -462,7 +514,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       history: appendHistory(
         s,
         "cause_attributed",
-        state.role,
+        role,
         "অপারেটর",
         "Operator",
         `প্রশ্নের উত্তর দেওয়া হয়েছে: "${option.bn}"`,
@@ -474,9 +526,10 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
 
   const resetDemo = () => {
     localStorage.removeItem(STORAGE_KEY)
-    setState({
+    setState((p) => ({
       activeNav: "overview",
-      role: "sre",
+      currentUserId: p.currentUserId,
+      users: INITIAL_USERS,
       autonomy: "L2",
       degradedMode: false,
       activeScenarioId: INITIAL_SCENARIOS[0].id,
@@ -484,7 +537,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       scenarios: INITIAL_SCENARIOS,
       services: INITIAL_SERVICES,
       alerts: INITIAL_ALERTS,
-    })
+    }))
     notify("ডেমো প্রথম অবস্থায় রিসেট হয়েছে", "Demo data reset", "info")
   }
 
@@ -492,10 +545,15 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     <OpsContext.Provider
       value={{
         ...state,
+        currentUser,
+        role,
         activeScenario,
         computedSli,
         setActiveNav,
-        setRole,
+        loginWithCredentials,
+        loginAsDemoUser,
+        logout,
+        updateProfile,
         setAutonomy,
         triggerKillSwitch,
         setDegradedMode,
