@@ -4,6 +4,9 @@ export type RoleId = "sre" | "platform" | "owner" | "manager"
 
 export type AutonomyLevel = "L0" | "L1" | "L2" | "L3"
 
+export type ReasoningAdapter = "llm" | "rules" | "fault"
+export type TelemetryAdapter = "fixture" | "live"
+
 export type IncidentStatus =
   | "DETECTED"
   | "ATTRIBUTING"

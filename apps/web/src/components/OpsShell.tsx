@@ -131,7 +131,7 @@ export function OpsShell() {
       case "alerts":
         return <AlertsHistoryPage />
       case "profile":
-        return <ProfilePage />
+        return <ProfilePage key={currentUser.id} />
     }
   }
 

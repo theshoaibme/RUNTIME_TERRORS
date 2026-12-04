@@ -9,9 +9,11 @@ import type {
   HistoryEvent,
   NavSection,
   PlatformAlert,
+  ReasoningAdapter,
   RoleId,
   ScenarioIncident,
   ServiceBudget,
+  TelemetryAdapter,
   UserAccount,
 } from "@/types/ops"
 
@@ -33,6 +35,8 @@ interface OpsState {
   currentUserId: string | null
   users: UserAccount[]
   autonomy: AutonomyLevel
+  reasoningAdapter: ReasoningAdapter
+  telemetryAdapter: TelemetryAdapter
   degradedMode: boolean
   activeScenarioId: string
   exclusions: ExclusionConfig
@@ -64,6 +68,10 @@ interface OpsContextValue extends OpsState {
   escalateIncident: () => void
   verifyRecovery: () => void
   closeIncident: () => void
+  reopenIncident: (reason: string) => void
+  editPlanAction: (actionId: string, newTitle: string, newTarget: string) => void
+  takeOverAgent: () => void
+  setAdapters: (patch: { reasoningAdapter?: ReasoningAdapter; telemetryAdapter?: TelemetryAdapter }) => void
   correctAttribution: (newObjectName: string, newField: string, note: string) => void
   answerClarification: (optionIndex: number) => void
   resetDemo: () => void
@@ -105,6 +113,8 @@ function loadInitialState(): OpsState {
     currentUserId: null,
     users: INITIAL_USERS,
     autonomy: "L2",
+    reasoningAdapter: "llm",
+    telemetryAdapter: "fixture",
     degradedMode: false,
     activeScenarioId: INITIAL_SCENARIOS[0].id,
     exclusions: DEFAULT_EXCLUSIONS,
@@ -492,6 +502,78 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     notify("ঘটনাটি সফলভাবে বন্ধ করা হয়েছে", "Incident closed successfully", "success")
   }
 
+  const reopenIncident = (reason: string) => {
+    updateActiveScenario((s) => ({
+      ...s,
+      status: "ATTRIBUTING",
+      verifiedRecovered: false,
+      history: appendHistory(
+        s,
+        "incident_reopened",
+        role,
+        "অপারেটর",
+        "Operator",
+        `ঘটনা পুনরায় খোলা হয়েছে: ${reason}`,
+        `Incident reopened: ${reason}`
+      ),
+    }))
+    notify("ঘটনাটি পুনরায় খোলা হয়েছে", "Incident reopened", "info")
+  }
+
+  const editPlanAction = (actionId: string, newTitle: string, newTarget: string) => {
+    updateActiveScenario((s) => ({
+      ...s,
+      plan: s.plan.map((a) =>
+        a.id === actionId
+          ? {
+              ...a,
+              actionName: { bn: newTitle, en: newTitle },
+              target: newTarget,
+            }
+          : a
+      ),
+      history: appendHistory(
+        s,
+        "plan_edited",
+        role,
+        "অপারেটর",
+        "Operator",
+        `${actionId} পরিকল্পনা সংশোধন করা হয়েছে: ${newTitle}`,
+        `Edited plan step ${actionId}: ${newTitle}`
+      ),
+    }))
+    notify("সমাধানের ধাপ সংশোধিত হয়েছে", "Plan step updated", "success")
+  }
+
+  const takeOverAgent = () => {
+    updateActiveScenario((s) => ({
+      ...s,
+      status: "ESCALATED",
+      history: appendHistory(
+        s,
+        "agent_takeover",
+        role,
+        "অপারেটর",
+        "Operator",
+        "এআই এজেন্টের কাছ থেকে দায়িত্ব নিজের হাতে নেওয়া হয়েছে।",
+        "Human operator took over control from AI agent."
+      ),
+    }))
+    notify("দায়িত্ব আপনার হাতে নেওয়া হয়েছে", "You took over control", "info")
+  }
+
+  const setAdapters = (patch: {
+    reasoningAdapter?: ReasoningAdapter
+    telemetryAdapter?: TelemetryAdapter
+  }) => {
+    setState((p) => ({
+      ...p,
+      reasoningAdapter: patch.reasoningAdapter ?? p.reasoningAdapter,
+      telemetryAdapter: patch.telemetryAdapter ?? p.telemetryAdapter,
+    }))
+    notify("অ্যাডাপ্টার পরিবর্তন করা হয়েছে", "Adapter switched", "info")
+  }
+
   const correctAttribution = (newObjectName: string, newField: string, note: string) => {
     updateActiveScenario((s) => ({
       ...s,
@@ -543,6 +625,8 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       currentUserId: p.currentUserId,
       users: INITIAL_USERS,
       autonomy: "L2",
+      reasoningAdapter: "llm",
+      telemetryAdapter: "fixture",
       degradedMode: false,
       activeScenarioId: INITIAL_SCENARIOS[0].id,
       exclusions: DEFAULT_EXCLUSIONS,
@@ -579,6 +663,10 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         escalateIncident,
         verifyRecovery,
         closeIncident,
+        reopenIncident,
+        editPlanAction,
+        takeOverAgent,
+        setAdapters,
         correctAttribution,
         answerClarification,
         resetDemo,

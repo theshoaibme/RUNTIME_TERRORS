@@ -120,6 +120,11 @@ export function AttributionPage() {
             <span className="text-muted-foreground">
               • {attr.author} ({attr.committedAt})
             </span>
+            {activeScenario.affectedRoutes.map((route) => (
+              <Badge key={route} variant="secondary">
+                {route}
+              </Badge>
+            ))}
           </div>
         </AlertDescription>
       </Alert>

@@ -1,8 +1,11 @@
+import { useState } from "react"
 import {
   CheckCircle2Icon,
+  Edit3Icon,
   LockIcon,
   PlayIcon,
   RepeatIcon,
+  RotateCcwIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
   XCircleIcon,
@@ -16,7 +19,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -26,6 +29,15 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import {
   Table,
   TableBody,
@@ -47,10 +59,28 @@ export function RecoveryPage() {
     escalateIncident,
     verifyRecovery,
     closeIncident,
+    reopenIncident,
+    editPlanAction,
   } = useOps()
 
   const canApprove = role === "sre" || role === "platform" || role === "owner"
   const canExecute = role === "sre" || role === "platform"
+
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editTitle, setEditTitle] = useState("")
+  const [editTarget, setEditTarget] = useState("")
+
+  const openEditor = (id: string, title: string, target: string) => {
+    setEditingId(id)
+    setEditTitle(title)
+    setEditTarget(target)
+  }
+
+  const saveEdit = () => {
+    if (!editingId || !editTitle.trim() || !editTarget.trim()) return
+    editPlanAction(editingId, editTitle.trim(), editTarget.trim())
+    setEditingId(null)
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -121,6 +151,16 @@ export function RecoveryPage() {
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-2">
+                      {act.status === "pending" && canApprove && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openEditor(act.id, t(act.actionName), act.target)}
+                        >
+                          <Edit3Icon data-icon="inline-start" />
+                          {lang === "bn" ? "সম্পাদনা" : "Edit"}
+                        </Button>
+                      )}
                       {act.requiresApproval && act.status === "pending" && (
                         <Button
                           size="sm"
@@ -172,24 +212,81 @@ export function RecoveryPage() {
             </Button>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={verifyRecovery}
-              disabled={!canExecute || activeScenario.verifiedRecovered}
-            >
-              <ShieldCheckIcon data-icon="inline-start" />
-              {t(UI_TEXT.verifyBtn)}
-            </Button>
-            <Button size="sm" disabled={!canExecute} onClick={closeIncident}>
-              <LockIcon data-icon="inline-start" />
-              {t(UI_TEXT.closeIncidentBtn)}
-            </Button>
+            {activeScenario.status === "RESOLVED" ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!canExecute}
+                onClick={() =>
+                  reopenIncident(
+                    lang === "bn" ? "পুনরায় সমস্যা দেখা দিয়েছে" : "Symptom recurred"
+                  )
+                }
+              >
+                <RotateCcwIcon data-icon="inline-start" />
+                {lang === "bn" ? "পুনরায় খুলুন" : "Reopen"}
+              </Button>
+            ) : (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={verifyRecovery}
+                  disabled={!canExecute || activeScenario.verifiedRecovered}
+                >
+                  <ShieldCheckIcon data-icon="inline-start" />
+                  {t(UI_TEXT.verifyBtn)}
+                </Button>
+                <Button size="sm" disabled={!canExecute} onClick={closeIncident}>
+                  <LockIcon data-icon="inline-start" />
+                  {t(UI_TEXT.closeIncidentBtn)}
+                </Button>
+              </>
+            )}
           </div>
         </CardFooter>
       </Card>
 
-      {/* Collapsible Safety Checks so page stays clean */}
+      {/* Edit Plan Step Dialog */}
+      <Dialog open={editingId !== null} onOpenChange={(o) => !o && setEditingId(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {lang === "bn" ? "সমাধানের ধাপ সম্পাদনা" : "Edit Plan Step"}
+            </DialogTitle>
+          </DialogHeader>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="plan-title">
+                {lang === "bn" ? "কাজের নাম" : "Action Name"}
+              </FieldLabel>
+              <Input
+                id="plan-title"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="plan-target">
+                {lang === "bn" ? "টার্গেট" : "Target"}
+              </FieldLabel>
+              <Input
+                id="plan-target"
+                value={editTarget}
+                onChange={(e) => setEditTarget(e.target.value)}
+              />
+            </Field>
+          </FieldGroup>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingId(null)}>
+              {t(UI_TEXT.cancel)}
+            </Button>
+            <Button onClick={saveEdit}>{lang === "bn" ? "সংরক্ষণ" : "Save"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Collapsible Safety Checks */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">{t(UI_TEXT.safetyGatesTitle)}</CardTitle>
@@ -206,7 +303,9 @@ export function RecoveryPage() {
                     <Alert key={gate.id} variant={gate.passed ? "default" : "destructive"}>
                       {gate.passed ? <CheckCircle2Icon /> : <ShieldAlertIcon />}
                       <AlertTitle>{t(gate.name)}</AlertTitle>
-                      <AlertDescription>{t(gate.reason)}</AlertDescription>
+                      <Badge variant={gate.passed ? "secondary" : "destructive"}>
+                        {t(gate.reason)}
+                      </Badge>
                     </Alert>
                   ))}
                 </div>
