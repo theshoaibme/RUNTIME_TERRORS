@@ -1,8 +1,10 @@
+import { ShieldAlertIcon } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
 import { STAT_TONE } from "@/lib/status-styles"
+import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
@@ -46,7 +48,8 @@ import { TourTarget } from "@/components/ui/tour"
 
 export function SliBudgetPage() {
   const { t } = useLanguage()
-  const { computedSli, exclusions, updateExclusions, services } = useOps()
+  const { computedSli, exclusions, updateExclusions, services, role, degradedMode } = useOps()
+  const canConfigureSlo = role === "platform"
 
   const chartData = [
     {
@@ -99,6 +102,13 @@ export function SliBudgetPage() {
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.sliHeader)}</h1>
 
+      {!canConfigureSlo && (
+        <Alert>
+          <ShieldAlertIcon />
+          <AlertTitle>{t(UI_TEXT.sloPlatformOnlyNotice)}</AlertTitle>
+        </Alert>
+      )}
+
       <div className="grid gap-6 md:grid-cols-2">
         {/* Controls */}
         <TourTarget tourId="slo-config">
@@ -112,6 +122,7 @@ export function SliBudgetPage() {
                 <FieldLabel htmlFor="slo-select">{t(UI_TEXT.sloTargetLabel)}</FieldLabel>
                 <Select
                   value={String(exclusions.sloObjective)}
+                  disabled={!canConfigureSlo || degradedMode}
                   onValueChange={(val) => updateExclusions({ sloObjective: Number(val) })}
                 >
                   <SelectTrigger id="slo-select">
@@ -134,6 +145,7 @@ export function SliBudgetPage() {
                 <Switch
                   id="ex-canary"
                   checked={exclusions.excludeCanary}
+                  disabled={!canConfigureSlo || degradedMode}
                   onCheckedChange={(checked) => updateExclusions({ excludeCanary: checked })}
                 />
               </Field>
@@ -145,6 +157,7 @@ export function SliBudgetPage() {
                 <Switch
                   id="ex-rl"
                   checked={exclusions.excludeRateLimited}
+                  disabled={!canConfigureSlo || degradedMode}
                   onCheckedChange={(checked) => updateExclusions({ excludeRateLimited: checked })}
                 />
               </Field>
@@ -156,6 +169,7 @@ export function SliBudgetPage() {
                 <Switch
                   id="ex-retry"
                   checked={exclusions.excludeRetries}
+                  disabled={!canConfigureSlo || degradedMode}
                   onCheckedChange={(checked) => updateExclusions({ excludeRetries: checked })}
                 />
               </Field>

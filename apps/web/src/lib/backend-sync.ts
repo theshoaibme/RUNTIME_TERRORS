@@ -8,6 +8,7 @@ import type {
   PlatformAlert,
   ReasoningAdapter,
   RecoveryAction,
+  RoleId,
   SafetyGateResult,
   ScenarioIncident,
   ServiceBudget,
@@ -741,9 +742,37 @@ export async function fetchBackendState(): Promise<{
   return { services, incidents, alerts, notifications, reasoningAdapter, telemetryAdapter }
 }
 
-export async function postBackendAction(path: string, method = "POST", body?: unknown) {
+let activeFrontendRole: RoleId = "sre"
+
+export function setActiveBackendRole(role: RoleId) {
+  activeFrontendRole = role
+}
+
+export function toBackendRole(role: RoleId): string {
+  switch (role) {
+    case "platform":
+      return "platform-engineer"
+    case "owner":
+      return "service-owner"
+    case "manager":
+      return "engineering-manager"
+    case "sre":
+    default:
+      return "sre-on-call"
+  }
+}
+
+export async function postBackendAction(
+  path: string,
+  method = "POST",
+  body?: unknown,
+  roleOverride?: RoleId
+) {
   return apiFetch<unknown>(path, {
     method,
+    headers: {
+      "X-Actor-Role": toBackendRole(roleOverride ?? activeFrontendRole),
+    },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
 }

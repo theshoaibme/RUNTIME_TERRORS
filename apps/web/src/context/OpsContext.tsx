@@ -10,7 +10,15 @@ import {
   markAllNotificationsReadApi,
   markNotificationReadApi,
   postBackendAction,
+  setActiveBackendRole,
 } from "@/lib/backend-sync"
+import {
+  canRoleAccessNav,
+  LOGIN_PATH,
+  NAV_TO_PATH,
+  pathToNav,
+  syncUrlPath,
+} from "@/lib/routes"
 import { toast } from "@/components/ui/toast"
 import type {
   AutonomyLevel,
@@ -280,6 +288,10 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
 
   const role: RoleId = currentUser?.role ?? "sre"
 
+  useEffect(() => {
+    setActiveBackendRole(role)
+  }, [role])
+
   const activeScenario = useMemo(
     () => state.scenarios.find((s) => s.id === state.activeScenarioId) ?? state.scenarios[0],
     [state.scenarios, state.activeScenarioId]
@@ -391,6 +403,71 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     toast.add({ title: t(UI_TEXT[key]), type })
   }
 
+  // Sync URL on mount, auth state change, or disallowed route for active role
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    if (!currentUser) {
+      syncUrlPath(LOGIN_PATH, true)
+      return
+    }
+    const { nav, known } = pathToNav(window.location.pathname)
+    if (!known) {
+      syncUrlPath(NAV_TO_PATH[state.activeNav] ?? NAV_TO_PATH.overview, true)
+      return
+    }
+    if (!canRoleAccessNav(role, nav)) {
+      syncUrlPath(NAV_TO_PATH.overview, true)
+      notifyKey("toastRouteDenied", "error")
+      let cancelled = false
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setState((p) => (p.activeNav === "overview" ? p : { ...p, activeNav: "overview" }))
+        }
+      })
+      return () => {
+        cancelled = true
+      }
+    }
+    if (nav !== state.activeNav) {
+      let cancelled = false
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setState((p) => ({ ...p, activeNav: nav }))
+        }
+      })
+      syncUrlPath(NAV_TO_PATH[nav], true)
+      return () => {
+        cancelled = true
+      }
+    }
+    syncUrlPath(NAV_TO_PATH[nav], true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.id, role])
+
+  // Support browser Back / Forward buttons cleanly with zero page reload
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const handlePopState = () => {
+      if (!currentUser) {
+        syncUrlPath(LOGIN_PATH, true)
+        return
+      }
+      const { nav, known } = pathToNav(window.location.pathname)
+      if (!known || !canRoleAccessNav(role, nav)) {
+        syncUrlPath(NAV_TO_PATH.overview, true)
+        setState((p) => ({ ...p, activeNav: "overview" }))
+        if (known && !canRoleAccessNav(role, nav)) {
+          notifyKey("toastRouteDenied", "error")
+        }
+        return
+      }
+      setState((p) => (p.activeNav === nav ? p : { ...p, activeNav: nav }))
+    }
+    window.addEventListener("popstate", handlePopState)
+    return () => window.removeEventListener("popstate", handlePopState)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.id, role])
+
   const blockIfReadOnly = (): boolean => {
     if (!state.degradedMode) return false
     notifyKey("toastDegradedBlocked", "error")
@@ -398,6 +475,13 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   }
 
   const setActiveNav = (activeNav: NavSection) => {
+    if (!canRoleAccessNav(role, activeNav)) {
+      syncUrlPath(NAV_TO_PATH.overview, true)
+      setState((p) => ({ ...p, activeNav: "overview" }))
+      notifyKey("toastRouteDenied", "error")
+      return
+    }
+    syncUrlPath(NAV_TO_PATH[activeNav])
     setState((p) => ({ ...p, activeNav }))
   }
 
@@ -407,6 +491,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     )
     if (!found) return false
     localStorage.setItem(USER_STORAGE_KEY, found.id)
+    syncUrlPath(NAV_TO_PATH.overview)
     setState((p) => {
       const next = { ...p, currentUserId: found.id, activeNav: "overview" as const }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
@@ -419,6 +504,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     const found = state.users.find((u) => u.id === userId)
     if (!found) return
     localStorage.setItem(USER_STORAGE_KEY, found.id)
+    syncUrlPath(NAV_TO_PATH.overview)
     setState((p) => {
       const next = { ...p, currentUserId: found.id, activeNav: "overview" as const }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
@@ -428,6 +514,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
 
   const logout = () => {
     localStorage.removeItem(USER_STORAGE_KEY)
+    syncUrlPath(LOGIN_PATH)
     setState((p) => {
       const next = { ...p, currentUserId: null, activeNav: "overview" as const }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next))

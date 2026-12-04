@@ -21,7 +21,8 @@ import { useTheme } from "@/components/theme-provider"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
-import type { NavSection, RoleId } from "@/types/ops"
+import { canRoleAccessNav, ROLE_NAV } from "@/lib/routes"
+import type { NavSection } from "@/types/ops"
 import { BrandLogo } from "@/components/ops/BrandLogo"
 import { NotificationBellDrawer } from "@/components/ops/NotificationBellDrawer"
 import { ProfileDropdownMenu } from "@/components/ops/ProfileDropdownMenu"
@@ -66,12 +67,6 @@ import { AgentControlPage } from "@/pages/AgentControlPage"
 import { AlertsHistoryPage } from "@/pages/AlertsHistoryPage"
 import { ProfilePage } from "@/pages/ProfilePage"
 
-const ROLE_NAV: Record<RoleId, NavSection[]> = {
-  sre: ["overview", "sli", "attribution", "recovery", "agent", "alerts", "profile"],
-  platform: ["overview", "attribution", "recovery", "sli", "agent", "profile"],
-  owner: ["overview", "attribution", "recovery", "alerts", "profile"],
-  manager: ["overview", "sli", "alerts", "profile"],
-}
 const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof typeof UI_TEXT }[] = [
   { id: "overview", icon: LayoutDashboardIcon, labelKey: "navOverview" },
   { id: "sli", icon: ActivityIcon, labelKey: "navSli" },
@@ -173,7 +168,8 @@ export function OpsShell() {
       window.matchMedia("(prefers-color-scheme: dark)").matches)
 
   const renderPage = () => {
-    switch (activeNav) {
+    const safeNav = canRoleAccessNav(role, activeNav) ? activeNav : "overview"
+    switch (safeNav) {
       case "overview":
         return <OverviewPage />
       case "sli":

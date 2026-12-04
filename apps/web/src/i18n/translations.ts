@@ -616,6 +616,10 @@ export const UI_TEXT = {
     bn: "সার্ভিস মালিক: শুধু অনুমোদন",
     en: "Owner: Approve only",
   },
+  sloPlatformOnlyNotice: {
+    bn: "SLO লক্ষ্যমাত্রা ও এক্সক্লুশন পরিবর্তনের জন্য Platform Engineer রোল প্রয়োজন।",
+    en: "SLO target and exclusion settings require the Platform Engineer role.",
+  },
   editCauseDialogDesc: {
     bn: "এআই ভুল করলে সঠিক তথ্য লিখুন।",
     en: "Update the cause if AI guessed wrong.",
@@ -875,6 +879,10 @@ export const UI_TEXT = {
   toastSignedOut: {
     bn: "লগআউট সম্পন্ন হয়েছে",
     en: "Signed out",
+  },
+  toastRouteDenied: {
+    bn: "এই পেজে আপনার রোলের অনুমতি নেই — ড্যাশবোর্ডে নেওয়া হয়েছে।",
+    en: "Your role does not have access to that route — redirected to Dashboard.",
   },
   guideMenuLabel: {
     bn: "গাইড",
