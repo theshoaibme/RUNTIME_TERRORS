@@ -2,32 +2,29 @@
  * Footer layout adapted from 21st.dev wordmark footer structure,
  * with a GitHub-style hex activity field rising toward the copy.
  */
+import { Link } from "react-router-dom"
 import { FooterActivityBackground } from "@/components/landing/FooterActivityBackground"
 import { BrandLogo } from "@/components/ops/BrandLogo"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 
-type LandingFooterProps = {
-  onLogin: () => void
-}
-
-export function LandingFooter({ onLogin }: LandingFooterProps) {
+export function LandingFooter() {
   const { t } = useLanguage()
 
   const productLinks: Array<
-    | { label: string; href: string; onClick?: undefined }
-    | { label: string; href?: undefined; onClick: () => void }
+    | { label: string; to: string; hash?: undefined }
+    | { label: string; hash: string; to?: undefined }
   > = [
-    { label: t(UI_TEXT.landingNavArchitecture), href: "#architecture" },
-    { label: t(UI_TEXT.landingVideoTitle), href: "#overview-video" },
-    { label: t(UI_TEXT.landingNavLogin), onClick: onLogin },
+    { label: t(UI_TEXT.landingNavArchitecture), hash: "#architecture" },
+    { label: t(UI_TEXT.landingVideoTitle), hash: "#overview-video" },
+    { label: t(UI_TEXT.landingNavLogin), to: "/login" },
   ]
 
   const companyLinks = [
-    { label: t(UI_TEXT.landingPillar1Title), href: "#architecture" },
-    { label: t(UI_TEXT.landingPillar2Title), href: "#architecture" },
-    { label: t(UI_TEXT.landingPillar3Title), href: "#architecture" },
-  ] as const
+    { label: t(UI_TEXT.landingPillar1Title), hash: "#architecture" },
+    { label: t(UI_TEXT.landingPillar2Title), hash: "#architecture" },
+    { label: t(UI_TEXT.landingPillar3Title), hash: "#architecture" },
+  ]
 
   return (
     <footer className="relative mt-auto overflow-hidden bg-muted/25">
@@ -55,19 +52,18 @@ export function LandingFooter({ onLogin }: LandingFooterProps) {
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
             <div className="flex flex-col gap-2">
               {productLinks.map((link) =>
-                link.onClick ? (
-                  <button
+                link.to ? (
+                  <Link
                     key={link.label}
-                    type="button"
-                    onClick={link.onClick}
-                    className="text-left text-sm text-foreground/80 transition-colors hover:text-foreground"
+                    to={link.to}
+                    className="text-sm text-foreground/80 transition-colors hover:text-foreground"
                   >
                     {link.label}
-                  </button>
+                  </Link>
                 ) : (
                   <a
                     key={link.label}
-                    href={link.href}
+                    href={link.hash}
                     className="text-sm text-foreground/80 transition-colors hover:text-foreground"
                   >
                     {link.label}
@@ -79,7 +75,7 @@ export function LandingFooter({ onLogin }: LandingFooterProps) {
               {companyLinks.map((link) => (
                 <a
                   key={link.label}
-                  href={link.href}
+                  href={link.hash}
                   className="text-sm text-foreground/80 transition-colors hover:text-foreground"
                 >
                   {link.label}
