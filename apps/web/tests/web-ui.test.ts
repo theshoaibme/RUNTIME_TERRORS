@@ -23,6 +23,15 @@ describe("Web UI, RBAC Routing & AGENTS.md compliance", () => {
       expect(entry.en.trim().length).toBeGreaterThan(0)
       expect(entry.bn.trim().length).toBeGreaterThan(0)
     }
+
+    const srcRoot = resolve(import.meta.dir, "../src")
+    const srcFiles = collectTsxFiles(srcRoot)
+    for (const f of srcFiles) {
+      const content = readFileSync(f, "utf-8")
+      for (const m of content.matchAll(/UI_TEXT\.([A-Za-z0-9_]+)/g)) {
+        expect(m[1] in UI_TEXT).toBe(true)
+      }
+    }
   })
 
   it("enforces zero decorative border- or shadow- classes in pages/ and components/ops/", () => {

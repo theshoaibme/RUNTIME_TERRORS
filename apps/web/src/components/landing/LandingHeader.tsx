@@ -40,6 +40,9 @@ export function LandingHeader() {
             <LanguagesIcon data-icon="inline-start" />
             {lang === "bn" ? "English" : "বাংলা"}
           </Button>
+          <Button nativeButton={false} variant="outline" size="sm" render={<Link to="/docs" />}>
+            {t(UI_TEXT.apiDocsNav)}
+          </Button>
           <Button size="sm" onClick={() => navigate("/login")}>
             {t(UI_TEXT.landingNavLogin)}
           </Button>

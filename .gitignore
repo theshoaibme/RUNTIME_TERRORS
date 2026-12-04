@@ -9,3 +9,6 @@ dist/
 .DS_Store
 .agents/
 skills-lock.json
+
+# Generated demo videos
+output/

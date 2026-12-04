@@ -1864,7 +1864,8 @@ export class IncidentService implements IncidentCommand {
     incidentId: string,
     actor: string,
     role?: OperatorRole,
-    locale: 'en' | 'bn' = 'en'
+    locale: 'en' | 'bn' = 'en',
+    persistAudit = true
   ): Promise<PostIncidentReview> {
     const effectiveRole = this.assertPermission(role, 'incident:read');
     const incident = await this.getIncident(incidentId);
@@ -1917,15 +1918,17 @@ export class IncidentService implements IncidentCommand {
       generatedBy: actor,
     };
 
-    await this.appendEvent({
-      entityId: pir.id,
-      incidentId: incident.id,
-      eventType: 'pir_generated',
-      actor,
-      role: effectiveRole,
-      timestamp: nowIso,
-      note: t('en', 'incident.service.pirGenerated', { pirId: pir.id, actor }),
-    });
+    if (persistAudit) {
+      await this.appendEvent({
+        entityId: pir.id,
+        incidentId: incident.id,
+        eventType: 'pir_generated',
+        actor,
+        role: effectiveRole,
+        timestamp: nowIso,
+        note: t('en', 'incident.service.pirGenerated', { pirId: pir.id, actor }),
+      });
+    }
 
     return pir;
   }
