@@ -1,28 +1,38 @@
 import { lazy, Suspense } from "react"
+import { AnimatePresence, motion } from "motion/react"
+import {
+  transition as motionTransition,
+  useShouldReduceMotion,
+  useTempoTransition,
+} from "@animate-ui/react/utils/motion"
 import {
   ActivityIcon,
   AlertTriangleIcon,
-  BellIcon,
   BellRingIcon,
   BotIcon,
-  CheckCircle2Icon,
   FileSearchIcon,
   LanguagesIcon,
   LayoutDashboardIcon,
   LogOutIcon,
   MoonIcon,
   RotateCcwIcon,
+  ShieldAlertIcon,
   ShieldCheckIcon,
   SunIcon,
   UserIcon,
+  WifiIcon,
+  WifiOffIcon,
 } from "lucide-react"
 import { useTheme } from "@/components/theme-provider"
 import { useLanguage } from "@/i18n/context"
-import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
+import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
 import type { NavSection, RoleId } from "@/types/ops"
+import { BrandLogo } from "@/components/ops/BrandLogo"
+import { NotificationBellDrawer } from "@/components/ops/NotificationBellDrawer"
+import { ProfileDropdownMenu } from "@/components/ops/ProfileDropdownMenu"
+import { SidebarSettingsDialog } from "@/components/ops/SidebarSettingsDialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -31,24 +41,12 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Separator } from "@/components/ui/separator"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import {
   Sidebar,
   SidebarContent,
@@ -65,7 +63,6 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Switch } from "@/components/ui/switch"
 import { LoginPage } from "@/pages/LoginPage"
 
 const OverviewPage = lazy(() =>
@@ -109,6 +106,8 @@ const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof ty
 export function OpsShell() {
   const { lang, setLang, t } = useLanguage()
   const { theme, setTheme } = useTheme()
+  const reduceMotion = useShouldReduceMotion()
+  const pageTransition = useTempoTransition(motionTransition.menu)
   const {
     currentUser,
     role,
@@ -119,7 +118,6 @@ export function OpsShell() {
     degradedMode,
     setDegradedMode,
     autonomy,
-    alerts,
     logout,
     resetDemo,
   } = useOps()
@@ -129,7 +127,6 @@ export function OpsShell() {
   }
 
   const visibleNavItems = NAV_ITEMS.filter((item) => ROLE_NAV[role].includes(item.id))
-  const firingCount = alerts.filter((a) => a.firing).length
   const activeNavItem = visibleNavItems.find((n) => n.id === activeNav) ?? visibleNavItems[0]
   const isDark =
     theme === "dark" ||
@@ -160,10 +157,7 @@ export function OpsShell() {
     <SidebarProvider className="w-full">
       <Sidebar>
         <SidebarHeader className="p-4">
-          <div className="flex flex-col gap-1">
-            <span className="text-base font-bold tracking-tight">{t(UI_TEXT.appTitle)}</span>
-            <span className="text-xs text-muted-foreground">{t(UI_TEXT.appSubtitle)}</span>
-          </div>
+          <BrandLogo />
         </SidebarHeader>
         <Separator />
         <SidebarContent>
@@ -190,18 +184,81 @@ export function OpsShell() {
           </SidebarGroup>
         </SidebarContent>
         <SidebarFooter className="flex flex-col gap-3 p-4">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-muted-foreground">{t(UI_TEXT.degradedMode)}</span>
-            <Switch checked={degradedMode} onCheckedChange={setDegradedMode} />
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={
+                        backendConnected
+                          ? t(UI_TEXT.backendLiveBadge)
+                          : t(UI_TEXT.backendOfflineBadge)
+                      }
+                    />
+                  }
+                >
+                  {backendConnected ? (
+                    <WifiIcon className="text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <WifiOffIcon className="text-muted-foreground" />
+                  )}
+                </TooltipTrigger>
+                <TooltipContent side="top">
+                  {backendConnected ? t(UI_TEXT.backendLiveBadge) : t(UI_TEXT.backendOfflineBadge)}
+                </TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={
+                        degradedMode
+                          ? t(UI_TEXT.degradedBadge)
+                          : autonomy === "L0"
+                            ? t(UI_TEXT.killSwitchActiveBadge)
+                            : `${autonomy} • ${t(UI_TEXT.liveHealthyBadge)}`
+                      }
+                    />
+                  }
+                >
+                  {degradedMode || autonomy === "L0" ? (
+                    <ShieldAlertIcon className="text-destructive" />
+                  ) : (
+                    <ShieldCheckIcon className="text-emerald-600 dark:text-emerald-400" />
+                  )}
+                </TooltipTrigger>
+                <TooltipContent side="top">
+                  {degradedMode
+                    ? t(UI_TEXT.degradedBadge)
+                    : autonomy === "L0"
+                      ? t(UI_TEXT.killSwitchActiveBadge)
+                      : `${autonomy} • ${t(UI_TEXT.liveHealthyBadge)}`}
+                </TooltipContent>
+              </Tooltip>
+            </div>
+
+            <SidebarSettingsDialog
+              degradedMode={degradedMode}
+              onDegradedModeChange={setDegradedMode}
+            />
           </div>
-          <Button variant="outline" size="sm" disabled={degradedMode} onClick={resetDemo}>
-            <RotateCcwIcon data-icon="inline-start" />
-            {t(UI_TEXT.resetDemo)}
-          </Button>
-          <Button variant="outline" size="sm" onClick={logout}>
-            <LogOutIcon data-icon="inline-start" />
-            {t(UI_TEXT.logoutBtn)}
-          </Button>
+
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="outline" size="sm" disabled={degradedMode} onClick={resetDemo}>
+              <RotateCcwIcon data-icon="inline-start" />
+              {t(UI_TEXT.resetDemo)}
+            </Button>
+            <Button variant="outline" size="sm" onClick={logout}>
+              <LogOutIcon data-icon="inline-start" />
+              {t(UI_TEXT.logoutBtn)}
+            </Button>
+          </div>
         </SidebarFooter>
       </Sidebar>
 
@@ -224,57 +281,8 @@ export function OpsShell() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Backend Connection Badge */}
-            <Badge variant={backendConnected ? "default" : "outline"}>
-              {backendConnected ? t(UI_TEXT.backendLiveBadge) : t(UI_TEXT.backendOfflineBadge)}
-            </Badge>
-
-            {/* Live Kill-Switch / Degraded-Mode status badge */}
-            {degradedMode ? (
-              <Badge variant="destructive">{t(UI_TEXT.degradedBadge)}</Badge>
-            ) : autonomy === "L0" ? (
-              <Badge variant="destructive">{t(UI_TEXT.killSwitchActiveBadge)}</Badge>
-            ) : (
-              <Badge variant="default">
-                {autonomy} • {t(UI_TEXT.liveHealthyBadge)}
-              </Badge>
-            )}
-
-            {/* Notification Bell with Side Drawer */}
-            <Sheet>
-              <SheetTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={t(UI_TEXT.alertsTitle)}
-                  />
-                }
-              >
-                <BellIcon data-icon="inline-start" />
-                {firingCount > 0 && <Badge variant="destructive">{firingCount}</Badge>}
-              </SheetTrigger>
-              <SheetContent side="right">
-                <SheetHeader>
-                  <SheetTitle>{t(UI_TEXT.alertsTitle)}</SheetTitle>
-                  <SheetDescription>{t(UI_TEXT.alertsDrawerSub)}</SheetDescription>
-                </SheetHeader>
-                <div className="flex flex-col gap-3 px-4 pb-4">
-                  {alerts.map((al) => (
-                    <Alert key={al.id} variant={al.firing ? "destructive" : "default"}>
-                      {al.firing ? <BellRingIcon /> : <CheckCircle2Icon />}
-                      <AlertTitle className="flex items-center justify-between gap-2">
-                        <span>{t(al.title)}</span>
-                        <Badge variant={al.firing ? "destructive" : "secondary"}>
-                          {al.firing ? t(UI_TEXT.statusActive) : t(UI_TEXT.statusClear)}
-                        </Badge>
-                      </AlertTitle>
-                      <AlertDescription>{t(al.plainMeaning)}</AlertDescription>
-                    </Alert>
-                  ))}
-                </div>
-              </SheetContent>
-            </Sheet>
+            {/* Notification Bell with Live Alerts & Notifications Feed */}
+            <NotificationBellDrawer />
 
             {/* Single Theme Toggle Button */}
             <Button
@@ -296,42 +304,8 @@ export function OpsShell() {
               {t(UI_TEXT.langToggleLabel)}
             </Button>
 
-            {/* Icon-only User Menu */}
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    aria-label={t(UI_TEXT.navProfile)}
-                  />
-                }
-              >
-                <UserIcon />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel className="flex flex-col gap-1">
-                    <span className="font-medium text-foreground">{t(currentUser.name)}</span>
-                    <Badge variant="secondary" className="w-fit">
-                      {t(ROLE_LABELS[role].label)}
-                    </Badge>
-                  </DropdownMenuLabel>
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuItem onClick={() => setActiveNav("profile")}>
-                    <span>{t(UI_TEXT.navProfile)}</span>
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuItem onClick={logout}>
-                    <span>{t(UI_TEXT.logoutBtn)}</span>
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {/* Redesigned shadcn Profile Dropdown Menu */}
+            <ProfileDropdownMenu />
           </div>
         </header>
 
@@ -367,7 +341,18 @@ export function OpsShell() {
                 </div>
               </div>
             ) : (
-              renderPage()
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeNav}
+                  initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  transition={pageTransition}
+                  className="flex flex-col gap-5"
+                >
+                  {renderPage()}
+                </motion.div>
+              </AnimatePresence>
             )}
           </Suspense>
         </div>

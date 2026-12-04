@@ -105,6 +105,78 @@ export const UI_TEXT = {
     bn: "রিসেট করুন",
     en: "Reset",
   },
+  settingsTitle: {
+    bn: "সেটিংস",
+    en: "Settings",
+  },
+  settingsDesc: {
+    bn: "অ্যাপের ফন্ট এবং লেখার আকার পরিবর্তন করুন।",
+    en: "Customize typography and text size.",
+  },
+  fontFamilyLabel: {
+    bn: "ফন্ট নির্বাচন করুন",
+    en: "Font Family",
+  },
+  fontSizeLabel: {
+    bn: "ফন্টের আকার",
+    en: "Font Size",
+  },
+  fontGeist: {
+    bn: "গাইস্ট (ডিফল্ট)",
+    en: "Geist (Default)",
+  },
+  fontSystem: {
+    bn: "সিস্টেম স্যান্স",
+    en: "System Sans",
+  },
+  fontSerif: {
+    bn: "সেরিফ",
+    en: "Serif",
+  },
+  fontMono: {
+    bn: "মনোস্পেস",
+    en: "Monospace",
+  },
+  fontSizeSmall: {
+    bn: "ছোট (১৪px)",
+    en: "Small (14px)",
+  },
+  fontSizeMedium: {
+    bn: "স্বাভাবিক (১৬px)",
+    en: "Default (16px)",
+  },
+  fontSizeLarge: {
+    bn: "বড় (১৮px)",
+    en: "Large (18px)",
+  },
+  closeDrawer: {
+    bn: "বন্ধ করুন",
+    en: "Close",
+  },
+  keyAlertsSection: {
+    bn: "মূল সতর্কতা",
+    en: "Key Alerts",
+  },
+  notificationsTitle: {
+    bn: "লাইভ বিজ্ঞপ্তি",
+    en: "Live Notifications",
+  },
+  notificationsEmpty: {
+    bn: "এখনো কোনো বিজ্ঞপ্তি নেই।",
+    en: "No notifications yet.",
+  },
+  markReadBtn: {
+    bn: "পঠিত করুন",
+    en: "Mark as read",
+  },
+  markAllReadBtn: {
+    bn: "সব পঠিত করুন",
+    en: "Mark all read",
+  },
+  unreadLabel: {
+    bn: "অপঠিত",
+    en: "Unread",
+  },
   // Overview 3 core questions
   q1Title: {
     bn: "১. গ্রাহকরা কি সমস্যায় আছেন?",
@@ -265,20 +337,20 @@ export const UI_TEXT = {
   },
   // ReUI Upgrade keys (100% en + bn parity)
   kpiEdgeSli: {
-    bn: "এজ এসএলআই (SLI)",
-    en: "Edge SLI",
+    bn: "সফলতার হার",
+    en: "Success Rate",
   },
   kpiBudgetLeft: {
-    bn: "৩০ দিনের বাজেট বাকি",
-    en: "30-Day Budget Left",
+    bn: "বাকি বাজেট",
+    en: "Budget Left",
   },
   kpiBurnRate: {
-    bn: "বার্ন রেট (১ ঘন্টা / ৫ মি.)",
-    en: "Burn Rate (1h / 5m)",
+    bn: "খরচের গতি",
+    en: "Burn Rate",
   },
   kpiActiveIncidents: {
-    bn: "সক্রিয় ঘটনা",
-    en: "Active Incidents",
+    bn: "চলমান সমস্যা",
+    en: "Open Issues",
   },
   exclusionsTitle: {
     bn: "এক্সক্লুশন বিশ্লেষণ",
@@ -750,7 +822,7 @@ export const SCENARIO_LABELS: Record<string, LocalizedText> = {
   M: { bn: "M: মেটাস্টেবল রিট্রাই ঝড়", en: "M: Metastable storm" },
   N: { bn: "N: গ্রে ফেইলিউর (ধীর ল্যাটেন্সি)", en: "N: Gray failure" },
   O: { bn: "O: অ্যালার্ট ঝড় (১৫ সার্ভিস)", en: "O: Alert storm" },
-  P: { bn: "P: তথ্য ঘাটতি (Blind Spot)", en: "P: Blind spot" },
+  P: { bn: "P: তথ্য ঘাটতি (ব্লাইন্ড স্পট)", en: "P: Blind spot" },
   Q: { bn: "Q: প্রম্পট ইনজেকশন ব্লক", en: "Q: Prompt injection" },
   R: { bn: "R: ত্রুটিপূর্ণ মডেল গার্ডরেল", en: "R: Faulty model" },
 }

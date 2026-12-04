@@ -4,13 +4,20 @@ import { INITIAL_USERS } from "@/data/users"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { ApiError, USE_FIXTURES } from "@/lib/api"
-import { checkBackendReady, fetchBackendState, postBackendAction } from "@/lib/backend-sync"
+import {
+  checkBackendReady,
+  fetchBackendState,
+  markAllNotificationsReadApi,
+  markNotificationReadApi,
+  postBackendAction,
+} from "@/lib/backend-sync"
 import { toast } from "@/components/ui/toast"
 import type {
   AutonomyLevel,
   ExclusionConfig,
   HistoryEvent,
   NavSection,
+  NotificationItem,
   PlatformAlert,
   ReasoningAdapter,
   RoleId,
@@ -49,6 +56,7 @@ interface OpsState {
   scenarios: ScenarioIncident[]
   services: ServiceBudget[]
   alerts: PlatformAlert[]
+  notifications: NotificationItem[]
 }
 
 interface LiveSample {
@@ -66,6 +74,9 @@ interface OpsContextValue extends OpsState {
   liveSamples: LiveSample[]
   activeScenario: ScenarioIncident
   computedSli: ComputedSli
+  unreadNotificationCount: number
+  markNotificationRead: (id: string) => void
+  markAllNotificationsRead: () => void
   setActiveNav: (nav: NavSection) => void
   loginWithCredentials: (email: string, password: string) => boolean
   loginAsDemoUser: (userId: string) => void
@@ -133,6 +144,7 @@ function loadInitialState(): OpsState {
         return {
           ...parsed,
           currentUserId: savedUserId ?? parsed.currentUserId ?? null,
+          notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
         }
       }
     }
@@ -152,6 +164,7 @@ function loadInitialState(): OpsState {
     scenarios: INITIAL_SCENARIOS,
     services: INITIAL_SERVICES,
     alerts: INITIAL_ALERTS,
+    notifications: [],
   }
 }
 
@@ -204,6 +217,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
           scenarios: nextScenarios,
           activeScenarioId: nextId,
           alerts: data.alerts.length > 0 ? data.alerts : p.alerts,
+          notifications: data.notifications,
           reasoningAdapter: data.reasoningAdapter,
           telemetryAdapter: data.telemetryAdapter,
         }
@@ -945,15 +959,40 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       scenarios: INITIAL_SCENARIOS,
       services: INITIAL_SERVICES,
       alerts: INITIAL_ALERTS,
+      notifications: [],
     }))
     notifyKey("toastDemoReset", "info")
     runBackendSync(() => postBackendAction("/admin/reset", "POST"))
+  }
+
+  const unreadNotificationCount = useMemo(
+    () => (state.notifications ?? []).filter((n) => !n.read).length,
+    [state.notifications]
+  )
+
+  const markNotificationRead = (id: string) => {
+    setState((p) => ({
+      ...p,
+      notifications: (p.notifications ?? []).map((n) => (n.id === id ? { ...n, read: true } : n)),
+    }))
+    void markNotificationReadApi(id).catch(() => {})
+  }
+
+  const markAllNotificationsRead = () => {
+    setState((p) => ({
+      ...p,
+      notifications: (p.notifications ?? []).map((n) => ({ ...n, read: true })),
+    }))
+    void markAllNotificationsReadApi().catch(() => {})
   }
 
   return (
     <OpsContext.Provider
       value={{
         ...state,
+        unreadNotificationCount,
+        markNotificationRead,
+        markAllNotificationsRead,
         currentUser,
         role,
         isLoading,

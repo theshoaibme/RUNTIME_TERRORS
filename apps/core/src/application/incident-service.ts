@@ -851,6 +851,13 @@ export class IncidentService implements IncidentCommand {
 
     incident.updatedAt = nowIso;
     await this.deps.store.saveIncident(incident);
+    await this.deps.notification.notify({
+      incidentId: incident.id,
+      severity: incident.severity,
+      title: `notif.${payload.decision}`,
+      message: incident.summary,
+      timestamp: nowIso,
+    });
     return incident;
   }
 
@@ -1121,6 +1128,14 @@ export class IncidentService implements IncidentCommand {
       afterValue: execResult.afterValue,
     });
 
+    await this.deps.notification.notify({
+      incidentId: incident.id,
+      severity: incident.severity,
+      title: 'notif.actionExecuted',
+      message: execResult.message,
+      timestamp: nowIso,
+    });
+
     return { incident, replayed: false, action };
   }
 
@@ -1279,6 +1294,13 @@ export class IncidentService implements IncidentCommand {
         summary: payload.recovery_summary,
         budget: closure.errorBudgetConsumedPercent,
       }),
+    });
+    await this.deps.notification.notify({
+      incidentId: incident.id,
+      severity: 'SEV-3',
+      title: 'notif.incidentResolved',
+      message: payload.recovery_summary,
+      timestamp: nowIso,
     });
     return incident;
   }
@@ -1529,6 +1551,13 @@ export class IncidentService implements IncidentCommand {
           role: 'guardrail',
           timestamp: this.deps.clock.nowIso(),
           note: stepRes.step.resultSummary,
+        });
+        await this.deps.notification.notify({
+          incidentId: incident.id,
+          severity: 'SEV-1',
+          title: 'notif.guardrailBlocked',
+          message: stepRes.step.resultSummary,
+          timestamp: this.deps.clock.nowIso(),
         });
         break;
       }
@@ -1804,6 +1833,13 @@ export class IncidentService implements IncidentCommand {
           note: t('en', 'incident.service.killSwitchActivated'),
         });
       }
+      await this.deps.notification.notify({
+        incidentId: incidents[0]?.id ?? 'GLOBAL',
+        severity: 'SEV-1',
+        title: 'notif.killSwitch',
+        message: 'incident.service.killSwitchActivated',
+        timestamp: this.deps.clock.nowIso(),
+      });
     }
     return { killSwitchActive: active };
   }

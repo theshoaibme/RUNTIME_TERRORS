@@ -1,4 +1,5 @@
 import { t, type Locale } from '@cha-bagan/i18n';
+import type { Incident } from '../domain/types/incident';
 
 export interface PlatformAlert {
   id:
@@ -34,6 +35,7 @@ export class SelfTelemetryService {
   private otlpExportedLogs = 0;
   private otlpExportErrors = 0;
   private readonly selfSloObjective = 0.999;
+  private onAlertTransition?: (alert: PlatformAlert) => void;
 
   constructor(
     private readonly otlpEndpoint?: string,
@@ -319,6 +321,10 @@ export class SelfTelemetryService {
     });
   }
 
+  setOnAlertTransition(cb: (alert: PlatformAlert) => void): void {
+    this.onAlertTransition = cb;
+  }
+
   private updateAlert(
     id: PlatformAlert['id'],
     firing: boolean,
@@ -330,12 +336,56 @@ export class SelfTelemetryService {
     const resolvedEvidence = evidenceKeyOrText.includes('.')
       ? t('en', evidenceKeyOrText, evidenceParams)
       : evidenceKeyOrText;
-    if (existing.firing !== firing || existing.evidence !== resolvedEvidence) {
+    const transitionChanged = existing.firing !== firing;
+    if (transitionChanged || existing.evidence !== resolvedEvidence) {
       existing.firing = firing;
       existing.evidence = resolvedEvidence;
       existing.evidenceKey = evidenceKeyOrText;
       existing.evidenceParams = evidenceParams;
       existing.lastTransitionAt = new Date().toISOString();
+      if (transitionChanged) {
+        this.onAlertTransition?.({ ...existing });
+      }
+    }
+  }
+
+  evaluateIncidentAlerts(incidents: Incident[], pageBurnRateThreshold: number): void {
+    const openIncidents = incidents.filter((inc) => inc.status !== 'RESOLVED');
+    const burning = openIncidents.find(
+      (inc) =>
+        inc.sliReport?.burnRateTiers?.some((tier) => tier.severity === 'page' && tier.firing) ||
+        (inc.sliReport?.singleWindowBurnRate5m ?? 0) >= pageBurnRateThreshold
+    );
+    if (burning && burning.sliReport) {
+      this.setBurnAlert(true, 'incident.service.burnEvidence', {
+        scenarioId: burning.scenarioId,
+        burn: burning.sliReport.singleWindowBurnRate5m,
+      });
+    } else {
+      this.setBurnAlert(false, 'selfTelemetry.alert.burn.initial');
+    }
+
+    const selfHealConflict = openIncidents.find((inc) =>
+      inc.plan?.actions.some((a) => {
+        const key = a.refusalReason?.key?.toLowerCase() ?? '';
+        return key.includes('selfheal') || key.includes('gitops');
+      })
+    );
+    if (selfHealConflict) {
+      const target = selfHealConflict.plan?.actions[0]?.target ?? selfHealConflict.serviceId;
+      this.updateAlert('alert-self-heal-revert', true, 'selfTelemetry.alert.selfHeal.reverted', {
+        target,
+      });
+    } else if (this.selfHealReverts === 0 || openIncidents.length === 0) {
+      this.selfHealReverts = 0;
+      this.updateAlert('alert-self-heal-revert', false, 'selfTelemetry.alert.selfHeal.initial');
+    }
+
+    const noDataInc = openIncidents.find((inc) => Boolean(inc.sliReport?.noDataAlert));
+    if (noDataInc) {
+      this.setNoDataAlert(true, noDataInc.serviceId);
+    } else {
+      this.setNoDataAlert(false, '');
     }
   }
 
@@ -345,7 +395,7 @@ export class SelfTelemetryService {
     stallThresholdMs: number,
     persistedHeartbeatMs?: number
   ): void {
-    if (persistedHeartbeatMs && persistedHeartbeatMs > this.workerLastHeartbeatMs) {
+    if (persistedHeartbeatMs !== undefined && Number.isFinite(persistedHeartbeatMs)) {
       this.workerLastHeartbeatMs = persistedHeartbeatMs;
     }
     const staleMs = Date.now() - this.workerLastHeartbeatMs;

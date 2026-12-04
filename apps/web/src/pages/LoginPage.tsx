@@ -1,7 +1,8 @@
 import { useState } from "react"
-import { LanguagesIcon, LogInIcon, MoonIcon, ShieldCheckIcon, SunIcon } from "lucide-react"
+import { LanguagesIcon, LogInIcon, MoonIcon, SunIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
+import { BrandLogo } from "@/components/ops/BrandLogo"
 import { useOps } from "@/context/OpsContext"
 import { useTheme } from "@/components/theme-provider"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -44,10 +45,7 @@ export function LoginPage() {
   return (
     <div className="flex min-h-svh flex-col justify-between p-4 md:p-6">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <ShieldCheckIcon />
-          <span className="font-semibold">{t(UI_TEXT.appTitle)}</span>
-        </div>
+        <BrandLogo compact />
         <div className="flex items-center gap-2">
           <Button
             variant="outline"

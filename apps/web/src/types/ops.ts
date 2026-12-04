@@ -184,3 +184,13 @@ export interface PlatformAlert {
   firing: boolean
   lastChangedAt: string
 }
+
+export interface NotificationItem {
+  id: string
+  incidentId: string
+  severity: SeverityLevel
+  title: LocalizedText
+  message: LocalizedText
+  timestamp: string
+  read: boolean
+}
