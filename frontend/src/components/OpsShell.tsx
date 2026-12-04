@@ -5,9 +5,12 @@ import {
   BotIcon,
   FileSearchIcon,
   LayoutDashboardIcon,
+  MoonIcon,
   RotateCcwIcon,
   ShieldCheckIcon,
+  SunIcon,
 } from "lucide-react"
+import { useTheme } from "@/components/theme-provider"
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
@@ -59,6 +62,7 @@ const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof ty
 
 export function OpsShell() {
   const { lang, setLang, t } = useLanguage()
+  const { theme, setTheme } = useTheme()
   const {
     activeNav,
     setActiveNav,
@@ -161,6 +165,24 @@ export function OpsShell() {
                 </SelectGroup>
               </SelectContent>
             </Select>
+
+            {/* Theme Switcher: Light / Dark */}
+            <ToggleGroup
+              value={[theme === "dark" ? "dark" : "light"]}
+              onValueChange={(vals) => {
+                const next = vals[0]
+                if (next === "light" || next === "dark") setTheme(next)
+              }}
+            >
+              <ToggleGroupItem value="light" aria-label={lang === "bn" ? "লাইট মোড" : "Light mode"}>
+                <SunIcon />
+                <span>{lang === "bn" ? "লাইট" : "Light"}</span>
+              </ToggleGroupItem>
+              <ToggleGroupItem value="dark" aria-label={lang === "bn" ? "ডার্ক মোড" : "Dark mode"}>
+                <MoonIcon />
+                <span>{lang === "bn" ? "ডার্ক" : "Dark"}</span>
+              </ToggleGroupItem>
+            </ToggleGroup>
 
             {/* Language Switcher: Bangla first, English second */}
             <ToggleGroup
