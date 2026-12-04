@@ -248,7 +248,11 @@ describe('Scenarios A–R, Idempotency Replay & API Validation Order', () => {
       objectiveBounds: { min: number; max: number; step: number };
     };
     expect(body.defaultRole).toBe('sre-on-call');
-    expect(body.roles.length).toBe(4);
+    expect(body.roles.length).toBe(5);
+    expect(body.roles.some((r) => r.id === 'super-admin')).toBe(true);
+    await expect(
+      container.incidentService.updateSloConfig({ humanRecencyMinutes: 30 }, 'super-admin')
+    ).resolves.toBeDefined();
     expect(body.recoveryLadder.length).toBe(7);
     expect(body.guardrails.allowlistedTools.length).toBeGreaterThan(0);
     expect(body.objectiveBounds.min).toBe(0.9);

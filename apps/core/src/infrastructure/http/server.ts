@@ -822,7 +822,7 @@ export function createHttpApp(container: AppContainer): Hono {
     const resolvedRole = role ?? container.platformConfig.defaultRole;
     const roleCfg = container.platformConfig.roles.find((r) => r.id === resolvedRole);
     const perms = roleCfg?.permissions ?? [];
-    if (!perms.includes('agent:run') && !perms.includes('slo:configure')) {
+    if (!perms.includes('*') && !perms.includes('agent:run') && !perms.includes('slo:configure')) {
       throw new AppError(
         403,
         'FORBIDDEN',
@@ -961,7 +961,7 @@ export function createHttpApp(container: AppContainer): Hono {
     assertSafeLlmBaseUrl(body.baseUrl);
     const verified = await container.verifyGitUserToken(body);
     if (!verified.ok) {
-      throw new AppError(401, 'UNAUTHORIZED', verified.message, 'Verify Git provider token', 'error.forbidden');
+      throw new AppError(401, 'UNAUTHORIZED', verified.message, 'Verify Git provider token', 'error.unauthorized');
     }
     return c.json({
       authenticated: true,

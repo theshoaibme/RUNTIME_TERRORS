@@ -15,6 +15,7 @@
   "nav.observability": "Live Observability",
 
   "role.label": "Active Role",
+  "role.superAdmin": "Super Admin",
   "role.sre": "SRE on Call",
   "role.platform": "Platform Engineer (Mesh & GitOps)",
   "role.serviceOwner": "Service Owner",
@@ -178,6 +179,7 @@
   "error.invalidInput": "Invalid input: {detail}",
   "error.notFound": "Record not found: {entity}",
   "error.forbidden": "Permission denied: requires role {role}",
+  "error.unauthorized": "Authentication failed: check your Git provider token",
   "error.conflictApproval": "Action requires approval from {role} before execution.",
   "error.conflictTransition": "Invalid transition from status {status}.",
   "error.conflictHumanRecency": "Target changed recently by {principal} ({minutesAgo}m ago); review required.",
