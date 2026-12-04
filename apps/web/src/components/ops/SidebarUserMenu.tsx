@@ -56,7 +56,7 @@ export function SidebarUserMenu({
               }
             >
               <Avatar className="size-8 shrink-0 rounded-md">
-                <AvatarFallback className="rounded-md bg-emerald-500/15 text-xs font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+                <AvatarFallback className="rounded-md bg-primary/15 text-xs font-semibold text-primary dark:bg-primary/20 dark:text-[color-mix(in_oklch,var(--primary)_72%,white)]">
                   {initials}
                 </AvatarFallback>
               </Avatar>

@@ -14,7 +14,7 @@ export function BrandLogo({ compact = false }: BrandLogoProps) {
         viewBox="0 0 36 36"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="size-8 shrink-0 text-emerald-600 dark:text-emerald-400"
+        className="size-8 shrink-0 text-primary dark:text-[color-mix(in_oklch,var(--primary)_72%,white)]"
         aria-hidden="true"
       >
         <path
@@ -39,7 +39,7 @@ export function BrandLogo({ compact = false }: BrandLogoProps) {
           <span className="text-sm font-bold tracking-tight text-foreground">
             CHA-BAGAN
           </span>
-          <span className="text-xs font-semibold tracking-wider text-emerald-600 dark:text-emerald-400">
+          <span className="text-xs font-semibold tracking-wider text-primary dark:text-[color-mix(in_oklch,var(--primary)_72%,white)]">
             OPS AI
           </span>
         </div>
