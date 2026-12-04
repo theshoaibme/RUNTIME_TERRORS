@@ -19,7 +19,6 @@ import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -34,6 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 type FontKey = "inter" | "geist" | "system" | "serif" | "mono"
 type FontSizeKey = "sm" | "md" | "lg"
@@ -70,7 +70,7 @@ export function SidebarSettingsDialog({
   degradedMode,
   onDegradedModeChange,
   canConfigureSystem = true,
-  showBreadcrumb = true,
+  showBreadcrumb = false,
   onShowBreadcrumbChange,
   open,
   onOpenChange,
@@ -198,239 +198,253 @@ export function SidebarSettingsDialog({
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t(UI_TEXT.settingsTitle)}</DialogTitle>
-          <DialogDescription>{t(UI_TEXT.settingsDesc)}</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-5 pt-2">
-          {/* Extensible Theme Presets Selector */}
-          <div className="flex flex-col gap-2.5">
-            <div className="flex flex-col gap-0.5">
-              <Label>{t(UI_TEXT.themePresetLabel)}</Label>
-              <p className="text-xs text-muted-foreground">{t(UI_TEXT.themePresetDesc)}</p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {THEME_PRESETS.map((preset) => {
-                const isSelected = activePresetId === preset.id
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => handleSelectPreset(preset.id)}
-                    className={`flex flex-col gap-2 rounded-lg p-3.5 text-left transition-colors cursor-pointer ${
-                      isSelected ? "bg-accent" : "bg-muted/50 hover:bg-muted"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium">{t(preset.name)}</span>
-                      {isSelected && (
-                        <Badge variant="default">{t(UI_TEXT.activePresetBadge)}</Badge>
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground">{t(preset.description)}</p>
-                    <div className="flex items-center gap-1.5 pt-1">
-                      {preset.swatchColors.map((color, idx) => (
-                        <span
-                          key={idx}
-                          className="h-4 w-4 rounded-full"
-                          style={{ backgroundColor: color }}
-                        />
-                      ))}
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
+        <Tabs defaultValue="theme" className="pt-2">
+          <TabsList className="w-full">
+            <TabsTrigger value="theme">{t(UI_TEXT.settingsTabTheme)}</TabsTrigger>
+            <TabsTrigger value="typography">{t(UI_TEXT.settingsTabTypography)}</TabsTrigger>
+            <TabsTrigger value="preferences">{t(UI_TEXT.settingsTabWorkspace)}</TabsTrigger>
+            {canConfigureSystem && (
+              <TabsTrigger value="ai">{t(UI_TEXT.settingsTabAi)}</TabsTrigger>
+            )}
+          </TabsList>
 
-          {/* Theme Color & Mode */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <Label>{t(UI_TEXT.themeColorLabel)}</Label>
-              <div className="flex flex-wrap gap-1.5">
-                {THEME_COLORS.map((color) => {
-                  const selected = activeColorId === color.id
+          <div className="h-[310px] max-h-[65vh] overflow-y-auto pr-1">
+          <TabsContent value="theme" className="flex flex-col gap-5 pt-3">
+            {/* Extensible Theme Presets Selector */}
+            <div className="flex flex-col gap-2.5">
+              <Label>{t(UI_TEXT.themePresetLabel)}</Label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {THEME_PRESETS.map((preset) => {
+                  const isSelected = activePresetId === preset.id
                   return (
-                    <Button
-                      key={color.id}
+                    <button
+                      key={preset.id}
                       type="button"
-                      size="sm"
-                      variant={selected ? "default" : "outline"}
-                      onClick={() => handleSelectColor(color.id)}
+                      onClick={() => handleSelectPreset(preset.id)}
+                      className={`flex flex-col gap-2 rounded-lg p-3.5 text-left transition-colors cursor-pointer ${
+                        isSelected ? "bg-accent" : "bg-muted/50 hover:bg-muted"
+                      }`}
                     >
-                      {color.primary && (
-                        <span
-                          className="h-3 w-3 rounded-full"
-                          style={{ backgroundColor: color.primary }}
-                        />
-                      )}
-                      {t(color.name)}
-                    </Button>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-medium">{t(preset.name)}</span>
+                        {isSelected && (
+                          <Badge variant="default">{t(UI_TEXT.activePresetBadge)}</Badge>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 pt-1">
+                        {preset.swatchColors.map((color, idx) => (
+                          <span
+                            key={idx}
+                            className="h-4 w-4 rounded-full"
+                            style={{ backgroundColor: color }}
+                          />
+                        ))}
+                      </div>
+                    </button>
                   )
                 })}
               </div>
             </div>
 
-            <div className="flex flex-col gap-2">
-              <Label>{t(UI_TEXT.themeModeLabel)}</Label>
-              <div className="flex flex-wrap gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={theme === "light" ? "default" : "outline"}
-                  onClick={() => setTheme("light")}
-                >
-                  {t(UI_TEXT.themeModeLight)}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={theme === "dark" ? "default" : "outline"}
-                  onClick={() => setTheme("dark")}
-                >
-                  {t(UI_TEXT.themeModeDark)}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={theme === "system" ? "default" : "outline"}
-                  onClick={() => setTheme("system")}
-                >
-                  {t(UI_TEXT.themeModeSystem)}
-                </Button>
+            {/* Theme Color & Mode */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-2">
+                <Label>{t(UI_TEXT.themeColorLabel)}</Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {THEME_COLORS.map((color) => {
+                    const selected = activeColorId === color.id
+                    return (
+                      <Button
+                        key={color.id}
+                        type="button"
+                        size="sm"
+                        variant={selected ? "default" : "outline"}
+                        onClick={() => handleSelectColor(color.id)}
+                      >
+                        {color.primary && (
+                          <span
+                            className="h-3 w-3 rounded-full"
+                            style={{ backgroundColor: color.primary }}
+                          />
+                        )}
+                        {t(color.name)}
+                      </Button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label>{t(UI_TEXT.themeModeLabel)}</Label>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={theme === "light" ? "default" : "outline"}
+                    onClick={() => setTheme("light")}
+                  >
+                    {t(UI_TEXT.themeModeLight)}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={theme === "dark" ? "default" : "outline"}
+                    onClick={() => setTheme("dark")}
+                  >
+                    {t(UI_TEXT.themeModeDark)}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={theme === "system" ? "default" : "outline"}
+                    onClick={() => setTheme("system")}
+                  >
+                    {t(UI_TEXT.themeModeSystem)}
+                  </Button>
+                </div>
               </div>
             </div>
-          </div>
+          </TabsContent>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <Label>{t(UI_TEXT.fontFamilyLabel)}</Label>
-              <Select
-                value={fontKey}
-                onValueChange={(val) => {
-                  if (
-                    val === "inter" ||
-                    val === "geist" ||
-                    val === "system" ||
-                    val === "serif" ||
-                    val === "mono"
-                  ) {
-                    setFontKey(val)
-                  }
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue>{fontLabels[fontKey]}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="inter">{fontLabels.inter}</SelectItem>
-                  <SelectItem value="geist">{fontLabels.geist}</SelectItem>
-                  <SelectItem value="system">{fontLabels.system}</SelectItem>
-                  <SelectItem value="serif">{fontLabels.serif}</SelectItem>
-                  <SelectItem value="mono">{fontLabels.mono}</SelectItem>
-                </SelectContent>
-              </Select>
+          <TabsContent value="typography" className="pt-3">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-2">
+                <Label>{t(UI_TEXT.fontFamilyLabel)}</Label>
+                <Select
+                  value={fontKey}
+                  onValueChange={(val) => {
+                    if (
+                      val === "inter" ||
+                      val === "geist" ||
+                      val === "system" ||
+                      val === "serif" ||
+                      val === "mono"
+                    ) {
+                      setFontKey(val)
+                    }
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue>{fontLabels[fontKey]}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="inter">{fontLabels.inter}</SelectItem>
+                    <SelectItem value="geist">{fontLabels.geist}</SelectItem>
+                    <SelectItem value="system">{fontLabels.system}</SelectItem>
+                    <SelectItem value="serif">{fontLabels.serif}</SelectItem>
+                    <SelectItem value="mono">{fontLabels.mono}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label>{t(UI_TEXT.fontSizeLabel)}</Label>
+                <Select
+                  value={fontSizeKey}
+                  onValueChange={(val) => {
+                    if (val === "sm" || val === "md" || val === "lg") {
+                      setFontSizeKey(val)
+                    }
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue>{sizeLabels[fontSizeKey]}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="sm">{sizeLabels.sm}</SelectItem>
+                    <SelectItem value="md">{sizeLabels.md}</SelectItem>
+                    <SelectItem value="lg">{sizeLabels.lg}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
+          </TabsContent>
 
-            <div className="flex flex-col gap-2">
-              <Label>{t(UI_TEXT.fontSizeLabel)}</Label>
-              <Select
-                value={fontSizeKey}
-                onValueChange={(val) => {
-                  if (val === "sm" || val === "md" || val === "lg") {
-                    setFontSizeKey(val)
-                  }
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue>{sizeLabels[fontSizeKey]}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="sm">{sizeLabels.sm}</SelectItem>
-                  <SelectItem value="md">{sizeLabels.md}</SelectItem>
-                  <SelectItem value="lg">{sizeLabels.lg}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <Label htmlFor="sidebar-degraded-mode" className="text-sm font-normal">
-              {t(UI_TEXT.degradedMode)}
-            </Label>
-            <Switch
-              id="sidebar-degraded-mode"
-              checked={degradedMode}
-              onCheckedChange={onDegradedModeChange}
-            />
-          </div>
-
-          {onShowBreadcrumbChange && (
+          <TabsContent value="preferences" className="flex flex-col gap-4 pt-3">
             <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="sidebar-show-breadcrumb" className="text-sm font-normal">
-                {t(UI_TEXT.showBreadcrumbLabel)}
+              <Label htmlFor="sidebar-degraded-mode" className="text-sm font-normal">
+                {t(UI_TEXT.degradedMode)}
               </Label>
               <Switch
-                id="sidebar-show-breadcrumb"
-                checked={showBreadcrumb}
-                onCheckedChange={onShowBreadcrumbChange}
+                id="sidebar-degraded-mode"
+                checked={degradedMode}
+                onCheckedChange={onDegradedModeChange}
               />
             </div>
-          )}
+
+            {onShowBreadcrumbChange && (
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="sidebar-show-breadcrumb" className="text-sm font-normal">
+                  {t(UI_TEXT.showBreadcrumbLabel)}
+                </Label>
+                <Switch
+                  id="sidebar-show-breadcrumb"
+                  checked={showBreadcrumb}
+                  onCheckedChange={onShowBreadcrumbChange}
+                />
+              </div>
+            )}
+          </TabsContent>
 
           {/* Client-Side Dynamic AI / LLM Configuration */}
           {canConfigureSystem && (
-            <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Label>{t(UI_TEXT.llmConfigTitle)}</Label>
-                {llmHasKey && <Badge variant="secondary">{t(UI_TEXT.llmConfiguredBadge)}</Badge>}
+            <TabsContent value="ai" className="pt-3">
+              <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Label>{t(UI_TEXT.llmConfigTitle)}</Label>
+                    {llmHasKey && <Badge variant="secondary">{t(UI_TEXT.llmConfiguredBadge)}</Badge>}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Label htmlFor="sidebar-llm-enabled" className="text-xs font-normal">
+                      {t(UI_TEXT.llmEnabledLabel)}
+                    </Label>
+                    <Switch
+                      id="sidebar-llm-enabled"
+                      checked={llmEnabled}
+                      onCheckedChange={setLlmEnabled}
+                    />
+                  </div>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="llm-base-url" className="text-xs">{t(UI_TEXT.llmBaseUrlLabel)}</Label>
+                    <Input
+                      id="llm-base-url"
+                      value={llmBaseUrl}
+                      onChange={(e) => setLlmBaseUrl(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="llm-model" className="text-xs">{t(UI_TEXT.llmModelLabel)}</Label>
+                    <Input
+                      id="llm-model"
+                      value={llmModel}
+                      onChange={(e) => setLlmModel(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <Label htmlFor="llm-api-key" className="text-xs">{t(UI_TEXT.llmApiKeyLabel)}</Label>
+                    <Input
+                      id="llm-api-key"
+                      type="password"
+                      placeholder={t(UI_TEXT.llmApiKeyPlaceholder)}
+                      value={llmApiKey}
+                      onChange={(e) => setLlmApiKey(e.target.value)}
+                    />
+                  </div>
+                  <Button type="button" size="sm" onClick={() => void handleSaveLlm()}>
+                    {t(UI_TEXT.llmSaveBtn)}
+                  </Button>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Label htmlFor="sidebar-llm-enabled" className="text-xs font-normal">
-                  {t(UI_TEXT.llmEnabledLabel)}
-                </Label>
-                <Switch
-                  id="sidebar-llm-enabled"
-                  checked={llmEnabled}
-                  onCheckedChange={setLlmEnabled}
-                />
-              </div>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="llm-base-url" className="text-xs">{t(UI_TEXT.llmBaseUrlLabel)}</Label>
-                <Input
-                  id="llm-base-url"
-                  value={llmBaseUrl}
-                  onChange={(e) => setLlmBaseUrl(e.target.value)}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="llm-model" className="text-xs">{t(UI_TEXT.llmModelLabel)}</Label>
-                <Input
-                  id="llm-model"
-                  value={llmModel}
-                  onChange={(e) => setLlmModel(e.target.value)}
-                />
-              </div>
-            </div>
-            <div className="flex flex-wrap items-end gap-2">
-              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                <Label htmlFor="llm-api-key" className="text-xs">{t(UI_TEXT.llmApiKeyLabel)}</Label>
-                <Input
-                  id="llm-api-key"
-                  type="password"
-                  placeholder={t(UI_TEXT.llmApiKeyPlaceholder)}
-                  value={llmApiKey}
-                  onChange={(e) => setLlmApiKey(e.target.value)}
-                />
-              </div>
-              <Button type="button" size="sm" onClick={() => void handleSaveLlm()}>
-                {t(UI_TEXT.llmSaveBtn)}
-              </Button>
-            </div>
-          </div>
+            </TabsContent>
           )}
-        </div>
+          </div>
+        </Tabs>
       </DialogContent>
     </Dialog>
   )

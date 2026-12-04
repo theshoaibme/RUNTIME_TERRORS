@@ -85,6 +85,7 @@ interface OpsContextValue extends OpsState {
   unreadNotificationCount: number
   markNotificationRead: (id: string) => void
   markAllNotificationsRead: () => void
+  clearNotifications: () => void
   setActiveNav: (nav: NavSection) => void
   loginWithCredentials: (email: string, password: string) => boolean
   loginAsDemoUser: (userId: string) => void
@@ -1154,6 +1155,14 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     void markAllNotificationsReadApi().catch(() => {})
   }
 
+  const clearNotifications = () => {
+    setState((p) => ({
+      ...p,
+      notifications: [],
+    }))
+    void markAllNotificationsReadApi().catch(() => {})
+  }
+
   return (
     <OpsContext.Provider
       value={{
@@ -1161,6 +1170,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         unreadNotificationCount,
         markNotificationRead,
         markAllNotificationsRead,
+        clearNotifications,
         currentUser,
         role,
         backendConnected,
