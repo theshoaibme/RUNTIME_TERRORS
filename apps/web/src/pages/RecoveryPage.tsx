@@ -63,7 +63,7 @@ export function RecoveryPage() {
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.recoveryTitle)}</h1>
         <div className="flex items-center gap-2">
           <Badge variant="outline">{t(STATUS_LABELS[activeScenario.status])}</Badge>
-          <Badge variant={activeScenario.verifiedRecovered ? "success" : "destructive"}>
+          <Badge variant={activeScenario.verifiedRecovered ? "default" : "destructive"}>
             {activeScenario.verifiedRecovered
               ? t(UI_TEXT.verifiedLabel)
               : t(UI_TEXT.unverifiedLabel)}

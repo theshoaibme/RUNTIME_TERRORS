@@ -70,9 +70,9 @@ export function KpiSparklineGrid() {
       label: t(UI_TEXT.kpiEdgeSli),
       value: `${computedSli.sliSuccessPct}%`,
       badge: `${computedSli.userVisibleErrorRatePct}%`,
-      badgeVariant: (computedSli.userVisibleErrorRatePct > 1 ? "destructive" : "success") as
+      badgeVariant: (computedSli.userVisibleErrorRatePct > 1 ? "destructive" : "default") as
         | "destructive"
-        | "success",
+        | "default",
       color: "var(--chart-1)",
       data: sliSeries,
     },
@@ -81,9 +81,9 @@ export function KpiSparklineGrid() {
       label: t(UI_TEXT.kpiBudgetLeft),
       value: `${activeScenario.budgetRemainingPct}%`,
       badge: `-${activeScenario.budgetConsumedPct}%`,
-      badgeVariant: (activeScenario.budgetRemainingPct < 50 ? "warning" : "success") as
-        | "warning"
-        | "success",
+      badgeVariant: (activeScenario.budgetRemainingPct < 50 ? "secondary" : "default") as
+        | "secondary"
+        | "default",
       color: "var(--chart-2)",
       data: budgetSeries,
     },
@@ -92,9 +92,9 @@ export function KpiSparklineGrid() {
       label: t(UI_TEXT.kpiBurnRate),
       value: `${computedSli.burnRate}×`,
       badge: `${computedSli.burnRate}× / ${(computedSli.burnRate * 1.1).toFixed(1)}×`,
-      badgeVariant: (computedSli.isBurningAboveTarget ? "destructive" : "success") as
+      badgeVariant: (computedSli.isBurningAboveTarget ? "destructive" : "default") as
         | "destructive"
-        | "success",
+        | "default",
       color: "var(--chart-3)",
       data: burnSeries,
     },
@@ -103,9 +103,9 @@ export function KpiSparklineGrid() {
       label: t(UI_TEXT.kpiActiveIncidents),
       value: String(activeCount),
       badge: activeScenario.severity,
-      badgeVariant: (activeScenario.severity === "SEV-1" ? "destructive" : "warning") as
+      badgeVariant: (activeScenario.severity === "SEV-1" ? "destructive" : "secondary") as
         | "destructive"
-        | "warning",
+        | "secondary",
       color: "var(--chart-4)",
       data: incidentSeries,
     },
