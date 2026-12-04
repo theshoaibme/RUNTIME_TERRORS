@@ -3,7 +3,6 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { UI_TEXT } from "../src/i18n/translations"
 import { canRoleAccessNav, NAV_TO_PATH, pathToNav, ROLE_NAV } from "../src/lib/routes"
-import { toBackendRole } from "../src/lib/backend-sync"
 
 function collectTsxFiles(dir: string): string[] {
   const out: string[] = []
@@ -54,11 +53,6 @@ describe("Web UI, RBAC Routing & AGENTS.md compliance", () => {
     expect(pathToNav("/pir")).toEqual({ nav: "pir", known: true })
 
     expect(canRoleAccessNav("sre", "agent")).toBe(true)
-    expect(canRoleAccessNav("super_admin", "sli")).toBe(true)
-    expect(canRoleAccessNav("super_admin", "agent")).toBe(true)
-    expect(canRoleAccessNav("super_admin", "pir")).toBe(true)
-    expect(ROLE_NAV.super_admin.length).toBe(Object.keys(NAV_TO_PATH).length)
-    expect(toBackendRole("super_admin")).toBe("super-admin")
     expect(canRoleAccessNav("platform", "sli")).toBe(true)
     expect(canRoleAccessNav("owner", "sli")).toBe(false)
     expect(canRoleAccessNav("manager", "agent")).toBe(false)

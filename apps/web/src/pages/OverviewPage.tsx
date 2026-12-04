@@ -104,53 +104,6 @@ export function OverviewPage() {
       {/* ReUI Radial Service SLO Rings */}
       <RadialServiceRingsCard services={services} />
 
-      {/* Role 0: Super Admin — Full System Control + Gates + Exclusions + Incident Grid */}
-      {role === "super_admin" && (
-        <>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t(UI_TEXT.superAdminPanelTitle)}</CardTitle>
-            </CardHeader>
-            <CardFooter className="flex flex-wrap gap-2">
-              {pendingApprovalAction && (
-                <Button
-                  size="sm"
-                  disabled={degradedMode}
-                  onClick={() => approveAction(pendingApprovalAction.id)}
-                >
-                  {t(UI_TEXT.approveBtn)}
-                </Button>
-              )}
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={degradedMode || activeScenario.verifiedRecovered}
-                onClick={verifyRecovery}
-              >
-                {t(UI_TEXT.verifyBtn)}
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setActiveNav("sli")}>
-                {t(UI_TEXT.navSli)}
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setActiveNav("attribution")}>
-                {t(UI_TEXT.navAttribution)}
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setActiveNav("recovery")}>
-                {t(UI_TEXT.navRecovery)}
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setActiveNav("agent")}>
-                {t(UI_TEXT.navAgent)}
-              </Button>
-            </CardFooter>
-          </Card>
-          <SafetyGatesTimeline gates={activeScenario.safetyGates} />
-          <ExclusionsBreakdown />
-          <TourTarget tourId="incident-grid">
-            <IncidentDataGrid />
-          </TourTarget>
-        </>
-      )}
-
       {/* Role 1: SRE On-Call — War-room Quick Actions + Incident Grid */}
       {role === "sre" && (
         <TourTarget tourId="incident-grid">

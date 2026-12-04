@@ -964,10 +964,6 @@ export const UI_TEXT = {
     bn: "কারণ",
     en: "Note",
   },
-  superAdminPanelTitle: {
-    bn: "সুপার অ্যাডমিন নিয়ন্ত্রণ",
-    en: "Super Admin Control",
-  },
   srePanelTitle: {
     bn: "এসআরই কন্ট্রোল প্যানেল",
     en: "SRE On-Call Panel",
@@ -2056,13 +2052,6 @@ export const SCENARIO_LABELS: Record<string, LocalizedText> = {
 }
 
 export const ROLE_LABELS: Record<RoleId, { label: LocalizedText; desc: LocalizedText }> = {
-  super_admin: {
-    label: { bn: "সুপার অ্যাডমিন", en: "Super Admin" },
-    desc: {
-      bn: "সিস্টেমের সব পেজ, কনফিগ, অনুমোদন ও কিল সুইচে পূর্ণ অ্যাক্সেস।",
-      en: "Full system access across all pages, configs, approvals, and kill switches.",
-    },
-  },
   sre: {
     label: { bn: "এসআরই অন-কল", en: "SRE On-Call" },
     desc: {
@@ -2149,48 +2138,6 @@ export interface RoleGuideStep {
 }
 
 export const ROLE_GUIDE_STEPS: Record<RoleId, RoleGuideStep[]> = {
-  super_admin: [
-    {
-      id: "sa-replay",
-      nav: "overview",
-      target: "scenario-replay",
-      title: { bn: "পূর্ণ সিনারিও ও সিস্টেম কন্ট্রোল", en: "Full Scenario & System Control" },
-      description: {
-        bn: "সুপার অ্যাডমিন হিসেবে সব পেজ, SLO কনফিগ, অনুমোদন, এক্সিকিউশন ও কিল সুইচ পরিচালনা করুন।",
-        en: "Manage all pages, SLO configs, approvals, executions, and kill switches as Super Admin.",
-      },
-    },
-    {
-      id: "sa-slo",
-      nav: "sli",
-      target: "slo-config",
-      title: { bn: "SLO ও এক্সক্লুশন কনফিগ", en: "SLO & Exclusion Config" },
-      description: {
-        bn: "টার্গেট SLO ও এক্সক্লুশন নিয়ম পরিবর্তন করে লাইভ বার্ন রেট দেখুন।",
-        en: "Configure SLO objectives and exclusion rules with live burn-rate recomputation.",
-      },
-    },
-    {
-      id: "sa-rec",
-      nav: "recovery",
-      target: "recovery-ladder",
-      title: { bn: "অনুমোদন ও রিকভারি এক্সিকিউশন", en: "Approve & Execute Recovery" },
-      description: {
-        bn: "রিকভারি ল্যাডার অনুমোদন, এডিট, এক্সিকিউট ও ভেরিফাই করুন।",
-        en: "Approve, edit, execute, and verify every step of the recovery ladder.",
-      },
-    },
-    {
-      id: "sa-agent",
-      nav: "agent",
-      target: "agent-killswitch",
-      title: { bn: "AI এজেন্ট, অ্যাডাপ্টার ও কিল সুইচ", en: "AI Agent, Adapters & Kill Switch" },
-      description: {
-        bn: "AI প্রোভাইডার কনফিগার করুন, এজেন্ট চালান বা Kill Switch দিয়ে L0-এ নামান।",
-        en: "Configure AI providers, run the agent, or engage the Kill Switch to drop to L0.",
-      },
-    },
-  ],
   sre: [
     {
       id: "sre-replay",
