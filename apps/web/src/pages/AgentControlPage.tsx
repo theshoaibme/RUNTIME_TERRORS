@@ -1,6 +1,6 @@
-import { CheckCircle2Icon, OctagonAlertIcon, ShieldAlertIcon } from "lucide-react"
+import { OctagonAlertIcon, ShieldAlertIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
-import { AUTONOMY_LABELS, UI_TEXT } from "@/i18n/translations"
+import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
 import type { AutonomyLevel } from "@/types/ops"
 import {
@@ -40,10 +40,7 @@ export function AgentControlPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.agentTitle)}</h1>
-          <p className="text-sm text-muted-foreground">{t(UI_TEXT.agentSub)}</p>
-        </div>
+        <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.agentTitle)}</h1>
 
         <AlertDialog>
           <AlertDialogTrigger render={<Button variant="destructive" size="sm" />}>
@@ -70,7 +67,7 @@ export function AgentControlPage() {
         <CardHeader>
           <CardTitle className="text-base">{t(UI_TEXT.autonomyTitle)}</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+        <CardContent>
           <ToggleGroup
             value={[autonomy]}
             onValueChange={(vals) => {
@@ -80,16 +77,10 @@ export function AgentControlPage() {
           >
             {LEVELS.map((lvl) => (
               <ToggleGroupItem key={lvl} value={lvl}>
-                {t(AUTONOMY_LABELS[lvl].short)}
+                {lvl}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-
-          <Alert>
-            <CheckCircle2Icon />
-            <AlertTitle>{t(AUTONOMY_LABELS[autonomy].short)}</AlertTitle>
-            <AlertDescription>{t(AUTONOMY_LABELS[autonomy].plain)}</AlertDescription>
-          </Alert>
         </CardContent>
       </Card>
 
@@ -97,23 +88,18 @@ export function AgentControlPage() {
       {activeScenario.clarificationQuestion && (
         <Alert variant="destructive">
           <ShieldAlertIcon />
-          <AlertTitle>
-            {lang === "bn" ? "আপনার সিদ্ধান্ত দরকার" : "Your Decision Needed"}
-          </AlertTitle>
-          <AlertDescription className="flex flex-col gap-3">
-            <span>{t(activeScenario.clarificationQuestion)}</span>
-            <div className="flex flex-wrap gap-2">
-              {activeScenario.clarificationOptions?.map((opt, idx) => (
-                <Button
-                  key={idx}
-                  size="sm"
-                  variant={idx === 0 ? "default" : "outline"}
-                  onClick={() => answerClarification(idx)}
-                >
-                  {t(opt)}
-                </Button>
-              ))}
-            </div>
+          <AlertTitle>{t(activeScenario.clarificationQuestion)}</AlertTitle>
+          <AlertDescription className="flex flex-wrap gap-2 pt-2">
+            {activeScenario.clarificationOptions?.map((opt, idx) => (
+              <Button
+                key={idx}
+                size="sm"
+                variant={idx === 0 ? "default" : "outline"}
+                onClick={() => answerClarification(idx)}
+              >
+                {t(opt)}
+              </Button>
+            ))}
           </AlertDescription>
         </Alert>
       )}
@@ -148,7 +134,7 @@ export function AgentControlPage() {
                 </AccordionTrigger>
                 <AccordionContent>
                   <div className="flex gap-4 text-xs text-muted-foreground">
-                    <span>Tool: {step.tool}</span>
+                    <span>{step.tool}</span>
                     <span>{step.durationMs} ms</span>
                   </div>
                 </AccordionContent>

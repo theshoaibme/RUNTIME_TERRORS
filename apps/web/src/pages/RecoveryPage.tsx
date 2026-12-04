@@ -22,7 +22,6 @@ import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -56,10 +55,7 @@ export function RecoveryPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.recoveryTitle)}</h1>
-          <p className="text-sm text-muted-foreground">{t(UI_TEXT.recoverySub)}</p>
-        </div>
+        <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.recoveryTitle)}</h1>
         <div className="flex items-center gap-2">
           <Badge variant="outline">{t(STATUS_LABELS[activeScenario.status])}</Badge>
           <Badge variant={activeScenario.verifiedRecovered ? "default" : "destructive"}>
@@ -74,22 +70,19 @@ export function RecoveryPage() {
         </div>
       </div>
 
-      {/* Role permission notice for non-executing roles */}
+      {/* Role permission notice */}
       {!canExecute && (
         <Alert>
           <ShieldAlertIcon />
           <AlertTitle>
-            {lang === "bn" ? "ভূমিকা অনুযায়ী সীমিত অনুমতি" : "Role Permission Notice"}
-          </AlertTitle>
-          <AlertDescription>
             {role === "manager"
               ? lang === "bn"
-                ? "ম্যানেজার শুধু অবস্থা দেখতে পারবেন। সমাধান চালাতে এসআরই বা প্ল্যাটফর্ম ইঞ্জিনিয়ার বেছে নিন।"
-                : "Manager role is read-only. Switch to SRE or Platform Engineer to run fixes."
+                ? "ম্যানেজার: শুধু দেখার অনুমতি"
+                : "Manager: Read-only"
               : lang === "bn"
-                ? "সার্ভিস মালিক অনুমোদন দিতে পারবেন, তবে সমাধান চালাবেন এসআরই বা প্ল্যাটফর্ম ইঞ্জিনিয়ার।"
-                : "Service Owner can approve/reject, while SRE or Platform Engineer executes fixes."}
-          </AlertDescription>
+                ? "সার্ভিস মালিক: শুধু অনুমোদন"
+                : "Owner: Approve only"}
+          </AlertTitle>
         </Alert>
       )}
 
@@ -200,11 +193,6 @@ export function RecoveryPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">{t(UI_TEXT.safetyGatesTitle)}</CardTitle>
-          <CardDescription>
-            {lang === "bn"
-              ? "কেন অটো-ফিক্স থেমেছে বা চালু আছে তা দেখতে ক্লিক করুন।"
-              : "Click to see why auto-fix is allowed or held."}
-          </CardDescription>
         </CardHeader>
         <CardContent>
           <Accordion>

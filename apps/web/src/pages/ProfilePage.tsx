@@ -3,7 +3,7 @@ import { LogOutIcon, SaveIcon, ShieldCheckIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -17,7 +17,6 @@ import {
 } from "@/components/ui/card"
 import {
   Field,
-  FieldDescription,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
@@ -48,10 +47,7 @@ export function ProfilePage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.profileTitle)}</h1>
-          <p className="text-sm text-muted-foreground">{t(UI_TEXT.profileSub)}</p>
-        </div>
+        <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.profileTitle)}</h1>
         <Button variant="outline" size="sm" onClick={logout}>
           <LogOutIcon data-icon="inline-start" />
           {t(UI_TEXT.logoutBtn)}
@@ -81,7 +77,6 @@ export function ProfilePage() {
               {lang === "bn" ? "নির্ধারিত ভূমিকা" : "Assigned Role"}:{" "}
               {t(ROLE_LABELS[currentUser.role].label)}
             </AlertTitle>
-            <AlertDescription>{t(ROLE_LABELS[currentUser.role].desc)}</AlertDescription>
           </Alert>
         </CardContent>
       </Card>
@@ -90,13 +85,8 @@ export function ProfilePage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">
-            {lang === "bn" ? "তথ্য পরিবর্তন করুন" : "Edit Profile Information"}
+            {lang === "bn" ? "তথ্য পরিবর্তন করুন" : "Edit Profile"}
           </CardTitle>
-          <CardDescription>
-            {lang === "bn"
-              ? "পরিবর্তনগুলো ব্রাউজারে সংরক্ষিত থাকবে।"
-              : "Updates are saved persistently in your browser."}
-          </CardDescription>
         </CardHeader>
         <form onSubmit={handleSave}>
           <CardContent>
@@ -160,11 +150,6 @@ export function ProfilePage() {
                   value={team}
                   onChange={(e) => setTeam(e.target.value)}
                 />
-                <FieldDescription>
-                  {lang === "bn"
-                    ? "ভূমিকা (Role) অ্যাডমিন কর্তৃক নির্ধারিত।"
-                    : "Your operational role is assigned by your organization."}
-                </FieldDescription>
               </Field>
             </FieldGroup>
           </CardContent>

@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
@@ -47,10 +46,7 @@ export function AttributionPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.attrTitle)}</h1>
-          <p className="text-sm text-muted-foreground">{t(UI_TEXT.attrSub)}</p>
-        </div>
+        <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.attrTitle)}</h1>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger render={<Button variant="outline" size="sm" />}>
             <Edit3Icon data-icon="inline-start" />
@@ -134,9 +130,6 @@ export function AttributionPage() {
           <CardTitle className="text-base">
             {lang === "bn" ? "প্রমাণ (লগ ও মেট্রিক)" : "Supporting Proof"}
           </CardTitle>
-          <CardDescription>
-            {lang === "bn" ? "সিস্টেম যে তথ্যের ওপর ভিত্তি করে সিদ্ধান্ত নিয়েছে।" : "Evidence behind this finding."}
-          </CardDescription>
         </CardHeader>
         <CardContent>
           <Tabs defaultValue="metric">

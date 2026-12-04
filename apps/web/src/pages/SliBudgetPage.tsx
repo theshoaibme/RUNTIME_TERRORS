@@ -65,10 +65,7 @@ export function SliBudgetPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.sliHeader)}</h1>
-        <p className="text-sm text-muted-foreground">{t(UI_TEXT.sliSub)}</p>
-      </div>
 
       <div className="grid gap-6 md:grid-cols-2">
         {/* Controls */}
