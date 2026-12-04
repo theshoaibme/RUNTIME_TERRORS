@@ -14,10 +14,11 @@ import { SelfTelemetryService } from '../application/self-telemetry';
 import { WorkerService } from '../application/worker-service';
 import type { Reasoning, Remediation } from '../domain/ports';
 import type { AppConfig } from './config/env';
-import type { SloSystemConfig } from '../domain/types/services';
+import type { PlatformPolicyConfig, SloSystemConfig } from '../domain/types/services';
 
 export interface AppContainer {
   env: AppConfig;
+  platformConfig: PlatformPolicyConfig;
   store: SqliteAuditStore;
   selfTelemetry: SelfTelemetryService;
   incidentService: IncidentService;
@@ -26,7 +27,11 @@ export interface AppContainer {
   getActiveAdapters: () => AppConfig['adapters'];
 }
 
-export function createContainer(env: AppConfig, sloConfig: SloSystemConfig): AppContainer {
+export function createContainer(
+  env: AppConfig,
+  sloConfig: SloSystemConfig,
+  platformConfig: PlatformPolicyConfig
+): AppContainer {
   const store = new SqliteAuditStore(env.databasePath);
   const clock = new SystemClock();
   const selfTelemetry = new SelfTelemetryService();
@@ -91,6 +96,7 @@ export function createContainer(env: AppConfig, sloConfig: SloSystemConfig): App
     clock,
     selfTelemetry,
     sloConfig,
+    platformConfig,
     agentLimits: env.agentLimits,
     defaultAutonomy: env.defaultAutonomy,
   });
@@ -105,6 +111,7 @@ export function createContainer(env: AppConfig, sloConfig: SloSystemConfig): App
 
   return {
     env,
+    platformConfig,
     store,
     selfTelemetry,
     incidentService,

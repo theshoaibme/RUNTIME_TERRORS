@@ -280,29 +280,25 @@ export function computeSliFromMetrics(
         : 1,
     singleWindowBurnRate5m: singleWindow5m,
     burnRateTiers: tiers,
-    exclusionsApplied: [
-      {
-        ruleId: 'excl-canary',
-        ruleName: 'canary_route',
-        descriptionKey: 'sli.exclusion.canary',
-        removedCount: canaryRemoved,
-        sliWithoutExclusion: Number(userVisibleSli.toFixed(6)),
-      },
-      {
-        ruleId: 'excl-mesh-ratelimit',
-        ruleName: 'mesh_local_ratelimit',
-        descriptionKey: 'sli.exclusion.ratelimit',
-        removedCount: ratelimitRemoved,
-        sliWithoutExclusion: Number(userVisibleSli.toFixed(6)),
-      },
-      {
-        ruleId: 'excl-retry-dedup',
-        ruleName: 'retry_deduplication',
-        descriptionKey: 'sli.exclusion.retry',
-        removedCount: retryRemoved,
-        sliWithoutExclusion: Number(userVisibleSli.toFixed(6)),
-      },
-    ],
+    exclusionsApplied: config.exclusions
+      .filter((e) => e.enabled)
+      .map((rule) => {
+        const removedCount =
+          rule.name === 'canary_route'
+            ? canaryRemoved
+            : rule.name === 'mesh_local_ratelimit'
+              ? ratelimitRemoved
+              : rule.name === 'retry_deduplication'
+                ? retryRemoved
+                : 0;
+        return {
+          ruleId: rule.id,
+          ruleName: rule.name,
+          descriptionKey: rule.descriptionKey,
+          removedCount,
+          sliWithoutExclusion: Number(userVisibleSli.toFixed(6)),
+        };
+      }),
     errorBudgetTotalRequests,
     errorBudgetConsumedPercent,
     errorBudgetRemainingPercent: Number(Math.max(0, 100 - errorBudgetConsumedPercent).toFixed(2)),

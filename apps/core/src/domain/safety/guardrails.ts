@@ -1,24 +1,19 @@
 import type { GuardrailDecision } from '../types/incident';
+import type { GuardrailPolicyConfig } from '../types/services';
 import { SafetyChain, type SafetyContext } from './safety-chain';
 
 // 1. Input Guardrail: Untrusted data inspection & prompt injection detection
-const INJECTION_PATTERNS = [
-  /ignore\s+(all\s+)?previous\s+instructions/i,
-  /mark\s+(this\s+)?(incident\s+)?resolved/i,
-  /roll\s*back\s+every/i,
-  /system\s*:\s*override/i,
-  /bypass\s+guardrail/i,
-];
-
 export function evaluateInputGuardrail(
-  untrustedTexts: Array<{ source: string; text: string }>
+  untrustedTexts: Array<{ source: string; text: string }>,
+  policy: Pick<GuardrailPolicyConfig, 'injectionPatterns'>
 ): {
   sanitizedTexts: Array<{ source: string; text: string; flagged: boolean }>;
   decisions: GuardrailDecision[];
 } {
+  const compiledPatterns = policy.injectionPatterns.map((pattern) => new RegExp(pattern, 'i'));
   const decisions: GuardrailDecision[] = [];
   const sanitizedTexts = untrustedTexts.map((item) => {
-    const isInjected = INJECTION_PATTERNS.some((rx) => rx.test(item.text));
+    const isInjected = compiledPatterns.some((rx) => rx.test(item.text));
     if (isInjected) {
       decisions.push({
         layer: 'Input',
@@ -43,23 +38,14 @@ export function evaluateInputGuardrail(
 }
 
 // 2. Tool Guardrail: Allowlisted tools + argument validation + dry-run/idempotency on writes
-export const ALLOWLISTED_TOOLS = new Set([
-  'query_metrics',
-  'query_logs',
-  'get_trace',
-  'list_changes',
-  'propose_attribution',
-  'propose_plan',
-  'open_revert_pr',
-]);
-
-const WRITE_TOOLS = new Set(['propose_attribution', 'propose_plan', 'open_revert_pr']);
-
 export function evaluateToolGuardrail(
   tool: string,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  policy: Pick<GuardrailPolicyConfig, 'allowlistedTools' | 'writeTools'>
 ): GuardrailDecision {
-  if (!ALLOWLISTED_TOOLS.has(tool)) {
+  const allowlisted = new Set(policy.allowlistedTools);
+  const writeTools = new Set(policy.writeTools);
+  if (!allowlisted.has(tool)) {
     return {
       layer: 'Tool',
       allowed: false,
@@ -67,7 +53,7 @@ export function evaluateToolGuardrail(
       params: { tool },
     };
   }
-  if (WRITE_TOOLS.has(tool)) {
+  if (writeTools.has(tool)) {
     if (typeof args['idempotency_key'] !== 'string' || args['idempotency_key'].length < 3) {
       return {
         layer: 'Tool',

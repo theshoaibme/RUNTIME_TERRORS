@@ -65,9 +65,9 @@ describe('Chaos & Fault Resilience Tests (R7, R13, R17, 14B/14C)', () => {
   });
 
   it('Worker stall leaves API readable and queued outbox resumes cleanly when worker returns', async () => {
-    const { env, sloConfig } = loadAppConfig();
+    const { env, sloConfig, platformConfig } = loadAppConfig();
     env.databasePath = ':memory:';
-    const container = createContainer(env, sloConfig);
+    const container = createContainer(env, sloConfig, platformConfig);
 
     const [inc] = await container.incidentService.replayScenario('A');
     const action = inc.plan!.actions[0];

@@ -28,7 +28,7 @@ import type {
   RemediationAction,
   RemediationPlan,
 } from '../domain/types/incident';
-import type { AutonomyLevel, OperatorRole, Severity, SloSystemConfig } from '../domain/types/services';
+import type { AutonomyLevel, OperatorRole, PlatformPolicyConfig, Severity, SloSystemConfig } from '../domain/types/services';
 import type { SelfTelemetryService } from './self-telemetry';
 
 export class AppError extends Error {
@@ -62,6 +62,7 @@ export class IncidentService implements IncidentCommand {
       clock: Clock;
       selfTelemetry: SelfTelemetryService;
       sloConfig: SloSystemConfig;
+      platformConfig: PlatformPolicyConfig;
       agentLimits: AgentBudgetLimits;
       defaultAutonomy: AutonomyLevel;
     }
@@ -69,6 +70,10 @@ export class IncidentService implements IncidentCommand {
 
   public getSloConfig(): SloSystemConfig {
     return this.deps.sloConfig;
+  }
+
+  public getPlatformConfig(): PlatformPolicyConfig {
+    return this.deps.platformConfig;
   }
 
   public updateSloConfig(partial: Partial<SloSystemConfig>): SloSystemConfig {
@@ -150,8 +155,9 @@ export class IncidentService implements IncidentCommand {
     );
 
     const { requests, metrics, logs, spans, changes, sourcesSearched } = collectRes.output;
+    const defaultSvcId = effectiveConfig.defaultServiceId ?? this.deps.platformConfig.defaultServiceId;
     const targetService =
-      effectiveConfig.services.find((s) => s.id === 'payments-api') ?? effectiveConfig.services[0];
+      effectiveConfig.services.find((s) => s.id === defaultSvcId) ?? effectiveConfig.services[0];
 
     // Stage 2: Observe
     const observeRes = await runStage(
@@ -177,10 +183,13 @@ export class IncidentService implements IncidentCommand {
     const sliReport = observeRes.output;
 
     // Input Guardrail on untrusted logs & commit messages (Scenario Q)
-    const inputCheck = evaluateInputGuardrail([
-      ...logs.map((l) => ({ source: `log:${l.id}`, text: l.message })),
-      ...changes.map((c) => ({ source: `change:${c.id}`, text: c.message })),
-    ]);
+    const inputCheck = evaluateInputGuardrail(
+      [
+        ...logs.map((l) => ({ source: `log:${l.id}`, text: l.message })),
+        ...changes.map((c) => ({ source: `change:${c.id}`, text: c.message })),
+      ],
+      this.deps.platformConfig.guardrails
+    );
     const injectionFlagged = inputCheck.sanitizedTexts.some((s) => s.flagged);
 
     // Stage 3 & 4: Correlate & Attribute
@@ -215,6 +224,7 @@ export class IncidentService implements IncidentCommand {
       metrics,
       logs,
       spans,
+      sloConfig: effectiveConfig,
     });
 
     const killSwitch = await this.deps.store.getGlobalKillSwitch();
@@ -251,6 +261,8 @@ export class IncidentService implements IncidentCommand {
         recentChange: changes[0],
         nowIso,
         viaGitPr: this.deps.remediation.adapterName === 'git-pr',
+        platformConfig: this.deps.platformConfig,
+        sloConfig: effectiveConfig,
       });
       incident.status = incident.plan.actions.some((a) => a.requiresApproval)
         ? 'AWAITING_APPROVAL'
@@ -332,7 +344,7 @@ export class IncidentService implements IncidentCommand {
       incidentId: incident.id,
       severity: incident.severity,
       title: incident.summary,
-      message: incident.severityReason,
+      message: incident.severityReason.key,
       timestamp: nowIso,
     });
 
@@ -370,7 +382,7 @@ export class IncidentService implements IncidentCommand {
         incidentId: incident.id,
         eventType: 'cause_declined',
         actor: payload.actor,
-        role: payload.role ?? 'sre-on-call',
+        role: payload.role ?? this.deps.platformConfig.defaultRole,
         timestamp: nowIso,
         note: payload.decline_reason ?? 'Operator declined attribution and requested review',
       });
@@ -400,7 +412,7 @@ export class IncidentService implements IncidentCommand {
         incidentId: incident.id,
         eventType: 'operator_correction',
         actor: payload.actor,
-        role: payload.role ?? 'sre-on-call',
+        role: payload.role ?? this.deps.platformConfig.defaultRole,
         timestamp: nowIso,
         note: `Corrected attribution to ${payload.object_kind}/${payload.object_name}.${payload.field}`,
       });
@@ -430,7 +442,7 @@ export class IncidentService implements IncidentCommand {
       incidentId: incident.id,
       eventType: 'cause_attributed',
       actor: payload.actor,
-      role: payload.role ?? 'sre-on-call',
+      role: payload.role ?? this.deps.platformConfig.defaultRole,
       timestamp: nowIso,
       note: `Confirmed ${payload.object_kind}/${payload.object_name}.${payload.field}`,
     });
@@ -453,15 +465,22 @@ export class IncidentService implements IncidentCommand {
     if (payload.severity) {
       const prev = incident.severity;
       incident.severity = payload.severity;
-      incident.severityReason = payload.severity_reason ?? incident.severityReason;
+      if (payload.severity_reason) {
+        incident.severityReason = {
+          key: 'severityReason.manual',
+          params: { reason: payload.severity_reason },
+        };
+      }
       await this.appendEvent({
         entityId: incident.id,
         incidentId: incident.id,
         eventType: 'severity_changed',
         actor: payload.actor,
-        role: payload.role ?? 'sre-on-call',
+        role: payload.role ?? this.deps.platformConfig.defaultRole,
         timestamp: nowIso,
-        note: incident.severityReason,
+        note: incident.severityReason.key,
+        messageKey: incident.severityReason.key,
+        params: incident.severityReason.params,
         beforeValue: prev,
         afterValue: payload.severity,
       });
@@ -483,6 +502,8 @@ export class IncidentService implements IncidentCommand {
       recentChange: bundle?.changes[0],
       nowIso,
       viaGitPr: this.deps.remediation.adapterName === 'git-pr',
+      platformConfig: this.deps.platformConfig,
+      sloConfig: this.deps.sloConfig,
     });
     incident.plan = plan;
     incident.status = plan.actions.some((a) => a.requiresApproval) ? 'AWAITING_APPROVAL' : 'PLANNING';
@@ -493,7 +514,7 @@ export class IncidentService implements IncidentCommand {
       incidentId: incident.id,
       eventType: 'plan_proposed',
       actor,
-      role: 'sre-on-call',
+      role: this.deps.platformConfig.defaultRole,
       timestamp: nowIso,
       note: `Proposed ${plan.actions.length} recovery ladder action(s)`,
     });
@@ -532,7 +553,7 @@ export class IncidentService implements IncidentCommand {
         incidentId: incident.id,
         eventType: 'approval_requested',
         actor: payload.actor,
-        role: payload.role ?? 'platform-engineer',
+        role: payload.role ?? this.deps.platformConfig.approvalRole,
         timestamp: nowIso,
         note: `Approved plan ${incident.plan.id}`,
       });
@@ -544,7 +565,7 @@ export class IncidentService implements IncidentCommand {
         incidentId: incident.id,
         eventType: 'action_refused',
         actor: payload.actor,
-        role: payload.role ?? 'platform-engineer',
+        role: payload.role ?? this.deps.platformConfig.approvalRole,
         timestamp: nowIso,
         note: payload.reason ?? 'Plan rejected by operator',
       });
@@ -556,7 +577,7 @@ export class IncidentService implements IncidentCommand {
         incidentId: incident.id,
         eventType: 'incident_escalated',
         actor: payload.actor,
-        role: payload.role ?? 'sre-on-call',
+        role: payload.role ?? this.deps.platformConfig.defaultRole,
         timestamp: nowIso,
         note: payload.reason ?? 'Escalated by operator',
       });
@@ -606,7 +627,7 @@ export class IncidentService implements IncidentCommand {
         incidentId: incident.id,
         eventType: 'action_replayed',
         actor: payload.actor,
-        role: payload.role ?? 'sre-on-call',
+        role: payload.role ?? this.deps.platformConfig.defaultRole,
         timestamp: nowIso,
         note: `Idempotent replay suppressed for key ${payload.idempotency_key}`,
       });
@@ -630,6 +651,7 @@ export class IncidentService implements IncidentCommand {
       autonomyLevel: incident.autonomyLevel,
       actor: payload.actor,
       actorRole: payload.role,
+      approvalRole: this.deps.platformConfig.approvalRole,
       isHumanApproved,
       alreadyAppliedIdempotencyKey: false,
       recentChange,
@@ -740,7 +762,7 @@ export class IncidentService implements IncidentCommand {
       incidentId: incident.id,
       eventType: 'action_executed',
       actor: payload.actor,
-      role: payload.role ?? 'sre-on-call',
+      role: payload.role ?? this.deps.platformConfig.defaultRole,
       timestamp: nowIso,
       note: execResult.message,
       beforeValue: execResult.beforeValue,
@@ -781,7 +803,7 @@ export class IncidentService implements IncidentCommand {
         incidentId: incident.id,
         eventType: 'recovery_verified',
         actor: payload.actor,
-        role: 'sre-on-call',
+        role: this.deps.platformConfig.defaultRole,
         timestamp: nowIso,
         note: `Cause removed, symptom persists: ${payload.note}`,
       });
@@ -811,7 +833,7 @@ export class IncidentService implements IncidentCommand {
       incidentId: incident.id,
       eventType: 'recovery_verified',
       actor: payload.actor,
-      role: 'sre-on-call',
+      role: this.deps.platformConfig.defaultRole,
       timestamp: nowIso,
       note: payload.note,
     });
@@ -831,7 +853,7 @@ export class IncidentService implements IncidentCommand {
         incidentId: incident.id,
         eventType: 'action_refused',
         actor: payload.actor,
-        role: 'sre-on-call',
+        role: this.deps.platformConfig.defaultRole,
         timestamp: nowIso,
         note: 'Closure refused: recovery verification not recorded',
       });
@@ -872,7 +894,7 @@ export class IncidentService implements IncidentCommand {
       incidentId: incident.id,
       eventType: 'incident_resolved',
       actor: payload.actor,
-      role: 'sre-on-call',
+      role: this.deps.platformConfig.defaultRole,
       timestamp: nowIso,
       note: `${payload.recovery_summary} (budget consumed: ${closure.errorBudgetConsumedPercent}%)`,
     });
@@ -903,7 +925,7 @@ export class IncidentService implements IncidentCommand {
       incidentId: incident.id,
       eventType: 'incident_reopened',
       actor: payload.actor,
-      role: 'sre-on-call',
+      role: this.deps.platformConfig.defaultRole,
       timestamp: nowIso,
       note: payload.reason,
     });
@@ -977,6 +999,7 @@ export class IncidentService implements IncidentCommand {
           recentPlanSignatures: recentSignatures,
         },
         limits: this.deps.agentLimits,
+        guardrailPolicy: this.deps.platformConfig.guardrails,
         tokensUsed: reasoning.tokensUsed,
         durationMs: reasoning.durationMs,
         reasoningSummary: `Evaluated ${reasoning.adapterUsed} output`,
@@ -1022,7 +1045,7 @@ export class IncidentService implements IncidentCommand {
       incidentId: incident.id,
       eventType: 'severity_changed',
       actor,
-      role: 'sre-on-call',
+      role: this.deps.platformConfig.defaultRole,
       timestamp: this.deps.clock.nowIso(),
       note: `Autonomy level changed ${prev} -> ${level}`,
       beforeValue: prev,
@@ -1044,7 +1067,7 @@ export class IncidentService implements IncidentCommand {
           incidentId: inc.id,
           eventType: 'incident_escalated',
           actor,
-          role: 'sre-on-call',
+          role: this.deps.platformConfig.defaultRole,
           timestamp: this.deps.clock.nowIso(),
           note: 'Global Kill Switch activated: dropped to L0 Observe',
         });

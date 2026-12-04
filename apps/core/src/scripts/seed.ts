@@ -3,8 +3,8 @@ import { loadAppConfig } from '../infrastructure/config/env';
 import { createContainer } from '../infrastructure/container';
 
 async function seed() {
-  const { env, sloConfig } = loadAppConfig();
-  const container = createContainer(env, sloConfig);
+  const { env, sloConfig, platformConfig } = loadAppConfig();
+  const container = createContainer(env, sloConfig, platformConfig);
 
   console.log(`[seed] Seeding all ${SCENARIO_CATALOG.length} scenarios (A–R) into ${env.databasePath}...`);
   await container.store.resetAll();

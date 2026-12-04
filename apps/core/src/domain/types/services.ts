@@ -1,4 +1,4 @@
-export type Severity = 'SEV-1' | 'SEV-2' | 'SEV-3' | 'UNATTRIBUTED';
+export type Severity = string;
 
 export type AutonomyLevel = 'L0' | 'L1' | 'L2' | 'L3';
 
@@ -6,30 +6,13 @@ export type IdempotencyClass = 'idempotent' | 'non_idempotent' | 'irreversible';
 
 export type Reversibility = 'reversible' | 'partially_reversible' | 'irreversible';
 
-export type RecoveryLadderStep =
-  | 'retry_with_backoff'
-  | 'refresh'
-  | 'circuit_break'
-  | 'fall_back'
-  | 'roll_back'
-  | 'quarantine'
-  | 'escalate_to_human';
+export type RecoveryLadderStep = string;
 
-export const RECOVERY_LADDER_ORDER: readonly RecoveryLadderStep[] = [
-  'retry_with_backoff',
-  'refresh',
-  'circuit_break',
-  'fall_back',
-  'roll_back',
-  'quarantine',
-  'escalate_to_human',
-] as const;
+export type OperatorRole = string;
 
-export type OperatorRole =
-  | 'sre-on-call'
-  | 'platform-engineer'
-  | 'service-owner'
-  | 'engineering-manager';
+export type ControlPlaneKind = string;
+
+export type ExclusionRuleName = string;
 
 export interface ServiceDefinition {
   id: string;
@@ -39,10 +22,12 @@ export interface ServiceDefinition {
   objective: number;
   latencyThresholdMs: number;
   windowDays: number;
+  defaultRoutes?: string[];
+  defaultJourneys?: string[];
 }
 
 export interface ControlPlaneObject {
-  kind: 'DestinationRule' | 'VirtualService' | 'Service' | 'Deployment' | 'Rollout' | 'ConfigMap' | 'FeatureFlag';
+  kind: ControlPlaneKind;
   name: string;
   serviceId: string;
   repository: string;
@@ -64,20 +49,102 @@ export interface BurnRateTierConfig {
 
 export interface ExclusionRuleConfig {
   id: string;
-  name: 'canary_route' | 'mesh_local_ratelimit' | 'retry_deduplication';
+  name: ExclusionRuleName;
   enabled: boolean;
   descriptionKey: string;
+}
+
+export interface SeverityThresholdsConfig {
+  pageBurnRate5m: number;
+  subsetUserVisibleErrorRate: number;
+  internalAnomalyErrorRate: number;
+  retryAmplificationCircuitBreak: number;
+}
+
+export interface ObjectiveBoundsConfig {
+  min: number;
+  max: number;
+  step: number;
 }
 
 export interface SloSystemConfig {
   timezone: string;
   utcOffsetMinutes: number;
   defaultWindowDays: number;
+  defaultServiceId?: string;
+  defaultScenarioId?: string;
   lowTrafficMinRequests: number;
   humanRecencyMinutes: number;
   gitopsSyncWindowSeconds: number;
+  severityThresholds?: SeverityThresholdsConfig;
+  objectiveBounds?: ObjectiveBoundsConfig;
+  defaultRoutes?: string[];
+  defaultJourneys?: string[];
   emergencyPatterns: string[];
   burnRateTiers: BurnRateTierConfig[];
   exclusions: ExclusionRuleConfig[];
   services: ServiceDefinition[];
+}
+
+export interface RolePolicyConfig {
+  id: OperatorRole;
+  labelKey: string;
+  permissions: string[];
+}
+
+export interface AutonomyLevelConfig {
+  id: AutonomyLevel;
+  labelKey: string;
+}
+
+export interface SeverityLevelConfig {
+  id: Severity;
+  labelKey: string;
+}
+
+export interface RecoveryLadderStepConfig {
+  step: RecoveryLadderStep;
+  level: number;
+  labelKey: string;
+  defaultIdempotencyClass: IdempotencyClass;
+  defaultReversibility: Reversibility;
+  defaultScope: 'single_route' | 'single_pod' | 'service' | 'mesh_wide';
+  defaultRequiresApproval: boolean;
+}
+
+export interface GuardrailBudgetLimitsConfig {
+  maxSteps: number;
+  maxToolCalls: number;
+  maxTokens: number;
+  maxWallMs: number;
+  maxActionsPerHour: number;
+  loopRepeatLimit: number;
+}
+
+export interface GuardrailPolicyConfig {
+  injectionPatterns: string[];
+  allowlistedTools: string[];
+  writeTools: string[];
+  budgetLimits: GuardrailBudgetLimitsConfig;
+}
+
+export interface AdapterOptionsConfig {
+  reasoning: string[];
+  remediation: string[];
+  metrics: string[];
+}
+
+export interface PlatformPolicyConfig {
+  defaultRole: OperatorRole;
+  defaultActor: string;
+  approvalRole: OperatorRole;
+  defaultScenarioId: string;
+  defaultServiceId: string;
+  roles: RolePolicyConfig[];
+  autonomyLevels: AutonomyLevelConfig[];
+  severityLevels: SeverityLevelConfig[];
+  controlPlaneKinds: ControlPlaneKind[];
+  adapterOptions?: AdapterOptionsConfig;
+  recoveryLadder: RecoveryLadderStepConfig[];
+  guardrails: GuardrailPolicyConfig;
 }

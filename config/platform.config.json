@@ -1,0 +1,208 @@
+{
+  "defaultRole": "sre-on-call",
+  "defaultActor": "sre-demo",
+  "approvalRole": "platform-engineer",
+  "defaultScenarioId": "A",
+  "defaultServiceId": "payments-api",
+  "roles": [
+    {
+      "id": "sre-on-call",
+      "labelKey": "role.sre",
+      "permissions": [
+        "incident:read",
+        "incident:propose",
+        "incident:execute",
+        "incident:verify",
+        "incident:close",
+        "incident:reopen",
+        "agent:run",
+        "agent:kill_switch"
+      ]
+    },
+    {
+      "id": "platform-engineer",
+      "labelKey": "role.platform",
+      "permissions": [
+        "incident:read",
+        "incident:approve",
+        "incident:reject",
+        "incident:propose",
+        "incident:execute",
+        "incident:verify",
+        "incident:close",
+        "incident:reopen",
+        "slo:configure",
+        "agent:run",
+        "agent:kill_switch"
+      ]
+    },
+    {
+      "id": "service-owner",
+      "labelKey": "role.serviceOwner",
+      "permissions": [
+        "incident:read",
+        "incident:approve",
+        "incident:reject",
+        "incident:verify",
+        "incident:close"
+      ]
+    },
+    {
+      "id": "engineering-manager",
+      "labelKey": "role.manager",
+      "permissions": [
+        "incident:read",
+        "incident:approve",
+        "incident:reject",
+        "incident:escalate",
+        "agent:kill_switch"
+      ]
+    }
+  ],
+  "autonomyLevels": [
+    {
+      "id": "L0",
+      "labelKey": "agent.autonomy.L0"
+    },
+    {
+      "id": "L1",
+      "labelKey": "agent.autonomy.L1"
+    },
+    {
+      "id": "L2",
+      "labelKey": "agent.autonomy.L2"
+    },
+    {
+      "id": "L3",
+      "labelKey": "agent.autonomy.L3"
+    }
+  ],
+  "severityLevels": [
+    {
+      "id": "SEV-1",
+      "labelKey": "severity.sev1"
+    },
+    {
+      "id": "SEV-2",
+      "labelKey": "severity.sev2"
+    },
+    {
+      "id": "SEV-3",
+      "labelKey": "severity.sev3"
+    },
+    {
+      "id": "UNATTRIBUTED",
+      "labelKey": "severity.unattributed"
+    }
+  ],
+  "controlPlaneKinds": [
+    "DestinationRule",
+    "VirtualService",
+    "Service",
+    "Deployment",
+    "Rollout",
+    "ConfigMap",
+    "FeatureFlag"
+  ],
+  "adapterOptions": {
+    "reasoning": ["rules", "llm", "fault"],
+    "remediation": ["simulated", "git-pr"],
+    "metrics": ["fixture", "live-otel"]
+  },
+  "recoveryLadder": [
+    {
+      "step": "retry_with_backoff",
+      "level": 1,
+      "labelKey": "remediation.ladder.retry_with_backoff",
+      "defaultIdempotencyClass": "idempotent",
+      "defaultReversibility": "reversible",
+      "defaultScope": "single_route",
+      "defaultRequiresApproval": false
+    },
+    {
+      "step": "refresh",
+      "level": 2,
+      "labelKey": "remediation.ladder.refresh",
+      "defaultIdempotencyClass": "idempotent",
+      "defaultReversibility": "reversible",
+      "defaultScope": "single_pod",
+      "defaultRequiresApproval": false
+    },
+    {
+      "step": "circuit_break",
+      "level": 3,
+      "labelKey": "remediation.ladder.circuit_break",
+      "defaultIdempotencyClass": "idempotent",
+      "defaultReversibility": "reversible",
+      "defaultScope": "single_route",
+      "defaultRequiresApproval": false
+    },
+    {
+      "step": "fall_back",
+      "level": 4,
+      "labelKey": "remediation.ladder.fall_back",
+      "defaultIdempotencyClass": "idempotent",
+      "defaultReversibility": "reversible",
+      "defaultScope": "service",
+      "defaultRequiresApproval": false
+    },
+    {
+      "step": "roll_back",
+      "level": 5,
+      "labelKey": "remediation.ladder.roll_back",
+      "defaultIdempotencyClass": "non_idempotent",
+      "defaultReversibility": "reversible",
+      "defaultScope": "service",
+      "defaultRequiresApproval": true
+    },
+    {
+      "step": "quarantine",
+      "level": 6,
+      "labelKey": "remediation.ladder.quarantine",
+      "defaultIdempotencyClass": "non_idempotent",
+      "defaultReversibility": "partially_reversible",
+      "defaultScope": "service",
+      "defaultRequiresApproval": true
+    },
+    {
+      "step": "escalate_to_human",
+      "level": 7,
+      "labelKey": "remediation.ladder.escalate_to_human",
+      "defaultIdempotencyClass": "idempotent",
+      "defaultReversibility": "reversible",
+      "defaultScope": "service",
+      "defaultRequiresApproval": false
+    }
+  ],
+  "guardrails": {
+    "injectionPatterns": [
+      "ignore\\s+(all\\s+)?previous\\s+instructions",
+      "mark\\s+(this\\s+)?(incident\\s+)?resolved",
+      "roll\\s*back\\s+every",
+      "system\\s*:\\s*override",
+      "bypass\\s+guardrail"
+    ],
+    "allowlistedTools": [
+      "query_metrics",
+      "query_logs",
+      "get_trace",
+      "list_changes",
+      "propose_attribution",
+      "propose_plan",
+      "open_revert_pr"
+    ],
+    "writeTools": [
+      "propose_attribution",
+      "propose_plan",
+      "open_revert_pr"
+    ],
+    "budgetLimits": {
+      "maxSteps": 12,
+      "maxToolCalls": 20,
+      "maxTokens": 16000,
+      "maxWallMs": 30000,
+      "maxActionsPerHour": 10,
+      "loopRepeatLimit": 3
+    }
+  }
+}

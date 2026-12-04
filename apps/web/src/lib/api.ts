@@ -1,50 +1,39 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api"
-export const USE_FIXTURES = import.meta.env.VITE_USE_FIXTURES !== "false"
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4001';
 
-export class ApiError extends Error {
-  status: number
-  code: string
-
-  constructor(status: number, code: string, message: string) {
-    super(message)
-    this.status = status
-    this.code = code
+export function formatUtcPlus6(iso: string): string {
+  try {
+    const d = new Date(iso);
+    return d.toLocaleString('en-GB', {
+      timeZone: 'Asia/Dhaka',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }) + ' +06:00';
+  } catch {
+    return iso;
   }
 }
 
 export async function apiFetch<T>(
   path: string,
-  options: RequestInit & { timeoutMs?: number } = {}
+  options?: RequestInit & { lang?: 'en' | 'bn' }
 ): Promise<T> {
-  const { timeoutMs = 8000, ...init } = options
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
-
-  try {
-    const res = await fetch(`${API_BASE_URL}${path}`, {
-      ...init,
-      signal: controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        ...init.headers,
-      },
-    })
-
-    if (!res.ok) {
-      let code = "HTTP_ERROR"
-      let message = res.statusText
-      try {
-        const body = (await res.json()) as { error?: string; message?: string }
-        code = body.error ?? code
-        message = body.message ?? message
-      } catch {
-        // non-JSON error body
-      }
-      throw new ApiError(res.status, code, message)
-    }
-
-    return (await res.json()) as T
-  } finally {
-    clearTimeout(timer)
+  const sep = path.includes('?') ? '&' : '?';
+  const langParam = options?.lang ? `${sep}lang=${options.lang}` : '';
+  const res = await fetch(`${API_BASE}${path}${langParam}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options?.headers ?? {}),
+    },
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.message ?? `HTTP ${res.status}`);
   }
+  return data as T;
 }

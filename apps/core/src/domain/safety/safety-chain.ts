@@ -7,6 +7,7 @@ export interface SafetyContext {
   autonomyLevel: AutonomyLevel;
   actor: string;
   actorRole?: OperatorRole;
+  approvalRole?: OperatorRole;
   isHumanApproved: boolean;
   alreadyAppliedIdempotencyKey: boolean;
   recentChange?: ChangeEventRecord;
@@ -220,7 +221,7 @@ export const ApprovalGuard: SafetyGuard = {
         reason: {
           key: 'guard.approval',
           params: {
-            role: 'platform-engineer',
+            role: ctx.approvalRole ?? '',
             action: ctx.action.action,
           },
         },

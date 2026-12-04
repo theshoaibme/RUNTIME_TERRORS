@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { AutonomyLevel, SloSystemConfig } from '../../domain/types/services';
+import type { AutonomyLevel, PlatformPolicyConfig, SloSystemConfig } from '../../domain/types/services';
 
 export interface AppConfig {
   port: number;
   instanceId: string;
   databasePath: string;
   sloConfigPath: string;
+  platformConfigPath: string;
   fixturesDir: string;
   workerPollIntervalMs: number;
   workerStallThresholdMs: number;
@@ -47,10 +48,20 @@ function findRepoRoot(): string {
   return process.cwd();
 }
 
-export function loadAppConfig(): { env: AppConfig; sloConfig: SloSystemConfig } {
+export function loadAppConfig(): {
+  env: AppConfig;
+  sloConfig: SloSystemConfig;
+  platformConfig: PlatformPolicyConfig;
+} {
   const root = findRepoRoot();
   const sloConfigPath = resolve(root, process.env.SLO_CONFIG_PATH ?? 'config/slo.config.json');
   const sloConfig = JSON.parse(readFileSync(sloConfigPath, 'utf-8')) as SloSystemConfig;
+
+  const platformConfigPath = resolve(
+    root,
+    process.env.PLATFORM_CONFIG_PATH ?? 'config/platform.config.json'
+  );
+  const platformConfig = JSON.parse(readFileSync(platformConfigPath, 'utf-8')) as PlatformPolicyConfig;
 
   if (process.env.HUMAN_RECENCY_MINUTES) {
     sloConfig.humanRecencyMinutes = Number(process.env.HUMAN_RECENCY_MINUTES);
@@ -59,11 +70,14 @@ export function loadAppConfig(): { env: AppConfig; sloConfig: SloSystemConfig } 
     sloConfig.gitopsSyncWindowSeconds = Number(process.env.GITOPS_SYNC_WINDOW_SECONDS);
   }
 
+  const budgetDefaults = platformConfig.guardrails.budgetLimits;
+
   const env: AppConfig = {
     port: Number(process.env.CORE_PORT ?? process.env.PORT ?? 4001),
     instanceId: process.env.CORE_INSTANCE_ID ?? 'core-api-1',
     databasePath: resolve(root, process.env.DATABASE_PATH ?? 'data/cha-bagan.db'),
     sloConfigPath,
+    platformConfigPath,
     fixturesDir: resolve(root, process.env.FIXTURES_DIR ?? 'fixtures'),
     workerPollIntervalMs: Number(process.env.WORKER_POLL_INTERVAL_MS ?? 1000),
     workerStallThresholdMs: Number(process.env.WORKER_STALL_THRESHOLD_MS ?? 15000),
@@ -85,14 +99,16 @@ export function loadAppConfig(): { env: AppConfig; sloConfig: SloSystemConfig } 
     otelPrometheusEndpoint: process.env.OTEL_PROMETHEUS_ENDPOINT ?? 'http://localhost:9090',
     defaultAutonomy: (process.env.AGENT_DEFAULT_AUTONOMY as AutonomyLevel) ?? 'L2',
     agentLimits: {
-      maxSteps: Number(process.env.AGENT_MAX_STEPS ?? 12),
-      maxToolCalls: Number(process.env.AGENT_MAX_TOOL_CALLS ?? 20),
-      maxTokens: Number(process.env.AGENT_MAX_TOKENS ?? 16000),
-      maxWallMs: Number(process.env.AGENT_MAX_WALL_MS ?? 30000),
-      maxActionsPerHour: Number(process.env.AGENT_MAX_ACTIONS_PER_HOUR ?? 10),
-      loopRepeatLimit: Number(process.env.AGENT_LOOP_REPEAT_LIMIT ?? 3),
+      maxSteps: Number(process.env.AGENT_MAX_STEPS ?? budgetDefaults.maxSteps),
+      maxToolCalls: Number(process.env.AGENT_MAX_TOOL_CALLS ?? budgetDefaults.maxToolCalls),
+      maxTokens: Number(process.env.AGENT_MAX_TOKENS ?? budgetDefaults.maxTokens),
+      maxWallMs: Number(process.env.AGENT_MAX_WALL_MS ?? budgetDefaults.maxWallMs),
+      maxActionsPerHour: Number(
+        process.env.AGENT_MAX_ACTIONS_PER_HOUR ?? budgetDefaults.maxActionsPerHour
+      ),
+      loopRepeatLimit: Number(process.env.AGENT_LOOP_REPEAT_LIMIT ?? budgetDefaults.loopRepeatLimit),
     },
   };
 
-  return { env, sloConfig };
+  return { env, sloConfig, platformConfig };
 }
