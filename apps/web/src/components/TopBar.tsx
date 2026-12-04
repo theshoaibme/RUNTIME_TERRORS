@@ -1,5 +1,6 @@
 import { t, type Locale } from '@cha-bagan/i18n';
-import { Badge, Select } from './ui/primitives';
+import { Badge } from './ui/badge';
+import { NativeSelect, NativeSelectOption } from './ui/native-select';
 
 export type Role = string;
 
@@ -44,21 +45,21 @@ export function TopBar({
 
           <div className="flex items-center gap-2">
             <span className="text-xs text-slate-500">{t(locale, 'role.label')}</span>
-            <Select value={role} onChange={(e) => onRoleChange(e.target.value)}>
+            <NativeSelect value={role} onChange={(e) => onRoleChange(e.target.value)}>
               {roles.map((r) => (
-                <option key={r.id} value={r.id}>
+                <NativeSelectOption key={r.id} value={r.id}>
                   {t(locale, r.labelKey)}
-                </option>
+                </NativeSelectOption>
               ))}
-            </Select>
+            </NativeSelect>
           </div>
 
           <div className="flex items-center gap-2">
             <span className="text-xs text-slate-500">{t(locale, 'lang.label')}</span>
-            <Select value={locale} onChange={(e) => onLocaleChange(e.target.value as Locale)}>
-              <option value="en">{t(locale, 'lang.en')}</option>
-              <option value="bn">{t(locale, 'lang.bn')}</option>
-            </Select>
+            <NativeSelect value={locale} onChange={(e) => onLocaleChange(e.target.value as Locale)}>
+              <NativeSelectOption value="en">{t(locale, 'lang.en')}</NativeSelectOption>
+              <NativeSelectOption value="bn">{t(locale, 'lang.bn')}</NativeSelectOption>
+            </NativeSelect>
           </div>
         </div>
       </div>

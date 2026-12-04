@@ -8,12 +8,16 @@ import {
   LiveObservabilityPanel,
   type AlertView,
   type CalibrationSummaryView,
+  type PlatformMetricsView,
 } from './components/LiveObservabilityPanel';
-import { RecoveryLadderPanel, type RemediationPlanView } from './components/RecoveryLadderPanel';
+import { RecoveryLadderPanel, type PirView, type RemediationPlanView } from './components/RecoveryLadderPanel';
 import { ScenarioRunner, type ScenarioItem } from './components/ScenarioRunner';
 import { SliOverviewPanel, type SliReportView } from './components/SliOverviewPanel';
 import { TopBar, type Role, type RoleOption } from './components/TopBar';
-import { Badge, Button, Card, CardTitle } from './components/ui/primitives';
+import { Badge } from './components/ui/badge';
+import { Button } from './components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from './components/ui/card';
+import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs';
 import { apiFetch } from './lib/api';
 
 interface IncidentDetail {
@@ -29,6 +33,7 @@ interface IncidentDetail {
   attribution: AttributionView | null;
   blastRadius: BlastRadiusView;
   plan: RemediationPlanView | null;
+  clarificationPrompt?: string;
 }
 
 interface ServiceOption {
@@ -69,6 +74,10 @@ export function App() {
   const [history, setHistory] = useState<HistoryEventView[]>([]);
   const [trajectory, setTrajectory] = useState<TrajectoryStepView[]>([]);
   const [alerts, setAlerts] = useState<AlertView[]>([]);
+  const [platformMetrics, setPlatformMetrics] = useState<PlatformMetricsView | undefined>(undefined);
+  const [outboxQueued, setOutboxQueued] = useState(0);
+  const [pir, setPir] = useState<PirView | null>(null);
+  const [sloExportYaml, setSloExportYaml] = useState<string | null>(null);
   const [degradedReasons, setDegradedReasons] = useState<string[]>([]);
   const [killSwitchActive, setKillSwitchActive] = useState(false);
   const [calibration, setCalibration] = useState<CalibrationSummaryView>({
@@ -93,7 +102,11 @@ export function App() {
         apiFetch<{ services: ServiceOption[] }>('/services', { lang: locale }),
         apiFetch<{ scenarios: ScenarioItem[] }>('/scenarios', { lang: locale }),
         apiFetch<{ incidents: IncidentDetail[] }>('/incidents', { lang: locale }),
-        apiFetch<{ alerts: AlertView[]; platform: { degradedReasons: string[] } }>('/alerts', {
+        apiFetch<{
+          alerts: AlertView[];
+          platform: PlatformMetricsView & { degradedReasons: string[] };
+          outboxQueued: number;
+        }>('/alerts', {
           lang: locale,
         }),
         apiFetch<{ summary: CalibrationSummaryView }>('/calibration', { lang: locale }),
@@ -110,6 +123,8 @@ export function App() {
       setScenarios(scenRes.scenarios);
       setIncidents(incRes.incidents);
       setAlerts(alertRes.alerts);
+      setPlatformMetrics(alertRes.platform);
+      setOutboxQueued(alertRes.outboxQueued ?? 0);
       setDegradedReasons(alertRes.platform.degradedReasons ?? []);
       setCalibration(calRes.summary);
       setAdapters(adpRes.adapters);
@@ -139,7 +154,10 @@ export function App() {
   }, [activeIncidentId, locale]);
 
   useEffect(() => {
-    refreshAll();
+    const timer = setTimeout(() => {
+      void refreshAll();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [refreshAll]);
 
   const activeIncident = incidents.find((i) => i.id === activeIncidentId) ?? null;
@@ -196,34 +214,20 @@ export function App() {
           }
         />
 
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant={activeTab === 'overview' ? 'default' : 'secondary'}
-            onClick={() => setActiveTab('overview')}
-          >
-            {t(locale, 'nav.overview')}
-          </Button>
-          <Button
-            size="sm"
-            variant={activeTab === 'agent' ? 'default' : 'secondary'}
-            onClick={() => setActiveTab('agent')}
-          >
-            {t(locale, 'nav.agent')}
-          </Button>
-          <Button
-            size="sm"
-            variant={activeTab === 'observability' ? 'default' : 'secondary'}
-            onClick={() => setActiveTab('observability')}
-          >
-            {t(locale, 'nav.observability')}
-          </Button>
-        </div>
+        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'overview' | 'agent' | 'observability')}>
+          <TabsList>
+            <TabsTrigger value="overview">{t(locale, 'nav.overview')}</TabsTrigger>
+            <TabsTrigger value="agent">{t(locale, 'nav.agent')}</TabsTrigger>
+            <TabsTrigger value="observability">{t(locale, 'nav.observability')}</TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         {incidents.length > 0 && (
-          <Card className="space-y-2">
-            <CardTitle>{t(locale, 'incident.listTitle')}</CardTitle>
-            <div className="flex flex-wrap gap-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>{t(locale, 'incident.listTitle')}</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-2">
               {incidents.map((inc) => (
                 <Button
                   key={inc.id}
@@ -234,7 +238,7 @@ export function App() {
                   {inc.id} · <Badge className="ml-1" variant={inc.severity === 'SEV-1' ? 'destructive' : 'warning'}>{inc.severity}</Badge> · {inc.status}
                 </Button>
               ))}
-            </div>
+            </CardContent>
           </Card>
         )}
 
@@ -242,6 +246,9 @@ export function App() {
           <LiveObservabilityPanel
             locale={locale}
             alerts={alerts}
+            platformMetrics={platformMetrics}
+            outboxQueued={outboxQueued}
+            services={services}
             calibration={calibration}
             adapters={adapters}
             adapterOptions={platformConfig?.adapterOptions}
@@ -257,7 +264,9 @@ export function App() {
           />
         ) : !activeIncident ? (
           <Card>
-            <p className="text-sm text-slate-600">{t(locale, 'incident.none')}</p>
+            <CardContent>
+              <p className="text-sm text-slate-600">{t(locale, 'incident.none')}</p>
+            </CardContent>
           </Card>
         ) : activeTab === 'agent' ? (
           <AgentControlPanel
@@ -292,6 +301,15 @@ export function App() {
                 })
               )
             }
+            onTakeover={() =>
+              runAction(() =>
+                apiFetch(`/incidents/${activeIncident.id}/agent/takeover`, {
+                  method: 'POST',
+                  body: JSON.stringify({ actor: role, role }),
+                  lang: locale,
+                })
+              )
+            }
           />
         ) : (
           <div className="space-y-4">
@@ -313,12 +331,31 @@ export function App() {
                   });
                 })
               }
+              onExportSlo={(format) =>
+                runAction(async () => {
+                  const base = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4001';
+                  const res = await fetch(
+                    `${base}/slo/export?format=${format}&service=${activeIncident.serviceId}`
+                  );
+                  if (res.ok) {
+                    setSloExportYaml(await res.text());
+                  }
+                })
+              }
             />
+            {sloExportYaml && (
+              <pre className="overflow-x-auto rounded-md bg-slate-900 p-3 text-xs text-slate-100">
+                {sloExportYaml}
+              </pre>
+            )}
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <AttributionEvidencePanel
+                key={activeIncident.id}
                 locale={locale}
                 serviceId={activeIncident.serviceId}
+                incidentStatus={activeIncident.status}
+                clarificationPrompt={activeIncident.clarificationPrompt}
                 controlPlaneKinds={platformConfig?.controlPlaneKinds}
                 attribution={activeIncident.attribution}
                 onConfirm={(payload) =>
@@ -350,6 +387,15 @@ export function App() {
                     })
                   )
                 }
+                onAnswerClarification={(answer) =>
+                  runAction(() =>
+                    apiFetch(`/incidents/${activeIncident.id}/clarification`, {
+                      method: 'POST',
+                      body: JSON.stringify({ answer, actor: role, role }),
+                      lang: locale,
+                    })
+                  )
+                }
               />
 
               <BlastRadiusPanel
@@ -364,6 +410,7 @@ export function App() {
               locale={locale}
               incidentStatus={activeIncident.status}
               plan={activeIncident.plan}
+              pir={pir}
               onApprove={(planId) =>
                 runAction(() =>
                   apiFetch(`/incidents/${activeIncident.id}/approvals`, {
@@ -408,6 +455,15 @@ export function App() {
                   })
                 )
               }
+              onEditPlan={(planId, actions) =>
+                runAction(() =>
+                  apiFetch(`/incidents/${activeIncident.id}/plans/${planId}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ actions, actor: role, role }),
+                    lang: locale,
+                  })
+                )
+              }
               onVerify={() =>
                 runAction(() =>
                   apiFetch(`/incidents/${activeIncident.id}/verification`, {
@@ -416,7 +472,7 @@ export function App() {
                       cause_removed: true,
                       symptom_resolved: true,
                       actor: role,
-                      note: 'Verified SLI recovered',
+                      note: t(locale, 'incident.service.verifiedRecovered'),
                     }),
                     lang: locale,
                   })
@@ -428,7 +484,7 @@ export function App() {
                     method: 'POST',
                     body: JSON.stringify({
                       actor: role,
-                      recovery_summary: 'Verified recovery and closed incident',
+                      recovery_summary: t(locale, 'incident.service.verifiedClosed'),
                     }),
                     lang: locale,
                   })
@@ -438,7 +494,29 @@ export function App() {
                 runAction(() =>
                   apiFetch(`/incidents/${activeIncident.id}/reopen`, {
                     method: 'POST',
-                    body: JSON.stringify({ actor: role, reason: 'Operator requested reopen' }),
+                    body: JSON.stringify({ actor: role, reason: t(locale, 'incident.service.operatorReopen') }),
+                    lang: locale,
+                  })
+                )
+              }
+              onGeneratePir={() =>
+                runAction(async () => {
+                  const res = await apiFetch<{ pir: PirView }>(
+                    `/incidents/${activeIncident.id}/pir`,
+                    {
+                      method: 'POST',
+                      body: JSON.stringify({ actor: role, role }),
+                      lang: locale,
+                    }
+                  );
+                  setPir(res.pir);
+                })
+              }
+              onSelfRollback={() =>
+                runAction(() =>
+                  apiFetch(`/incidents/${activeIncident.id}/self-rollback`, {
+                    method: 'POST',
+                    body: JSON.stringify({ actor: role, role }),
                     lang: locale,
                   })
                 )

@@ -1,3 +1,4 @@
+import { t } from '@cha-bagan/i18n';
 import { correlateEvidenceAndAttribute } from '../../domain/attribution/correlator';
 import type { Reasoning, ReasoningInput, ReasoningOutput } from '../../domain/ports';
 
@@ -22,7 +23,10 @@ export class RulesReasoningAdapter implements Reasoning {
     );
     if (correlated.attribution && matchingCorrection) {
       correlated.attribution.ruledOut.push(
-        `Applied prior operator correction (${matchingCorrection.id}): ${matchingCorrection.reason}`
+        t('en', 'reasoning.rules.priorCorrection', {
+          id: matchingCorrection.id,
+          reason: matchingCorrection.reason,
+        })
       );
     }
 
@@ -43,7 +47,9 @@ export class RulesReasoningAdapter implements Reasoning {
       attribution: correlated.attribution ?? undefined,
       uncertaintyNote: correlated.hasSufficientEvidence
         ? undefined
-        : `Insufficient evidence: ${correlated.missingEvidenceGaps.join('; ')}`,
+        : t('en', 'reasoning.rules.insufficientEvidence', {
+            gaps: correlated.missingEvidenceGaps.join('; '),
+          }),
       tokensUsed: 0,
       durationMs,
       adapterUsed: this.adapterName,

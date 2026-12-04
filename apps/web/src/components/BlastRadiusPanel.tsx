@@ -1,5 +1,6 @@
 import { t, type Locale } from '@cha-bagan/i18n';
-import { Badge, Card, CardTitle } from './ui/primitives';
+import { Badge } from './ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 
 export interface BlastRadiusView {
   affectedServices: string[];
@@ -34,14 +35,15 @@ export function BlastRadiusPanel({
       : t(locale, severityReason.key, severityReason.params);
 
   return (
-    <Card className="space-y-3">
-      <div className="flex items-center justify-between">
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle>{t(locale, 'blast.title')}</CardTitle>
         <Badge variant={severity === 'SEV-1' ? 'destructive' : 'warning'}>{severity}</Badge>
-      </div>
-      <p className="text-xs text-slate-600">
-        {t(locale, 'blast.severityReason')}: {renderedReason}
-      </p>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-xs text-slate-600">
+          {t(locale, 'blast.severityReason')}: {renderedReason}
+        </p>
 
       <div className="grid grid-cols-3 gap-3 text-xs">
         <div className="rounded-md bg-slate-50 p-2.5">
@@ -72,6 +74,7 @@ export function BlastRadiusPanel({
           {blast.affectedJourneys.join(', ')}
         </div>
       </div>
+      </CardContent>
     </Card>
   );
 }

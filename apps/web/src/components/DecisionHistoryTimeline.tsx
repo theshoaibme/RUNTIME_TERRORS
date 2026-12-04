@@ -1,6 +1,8 @@
 import { t, type Locale } from '@cha-bagan/i18n';
 import { formatUtcPlus6 } from '../lib/api';
-import { Badge, Card, CardTitle } from './ui/primitives';
+import { Badge } from './ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 
 export interface HistoryEventView {
   id: string;
@@ -21,40 +23,42 @@ export function DecisionHistoryTimeline({
   events: HistoryEventView[];
 }) {
   return (
-    <Card className="space-y-3">
-      <CardTitle>{t(locale, 'history.title')}</CardTitle>
-      {events.length === 0 ? (
-        <p className="text-xs text-slate-500">{t(locale, 'history.empty')}</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="text-slate-500">
-                <th className="py-2 pr-3">{t(locale, 'history.timestamp')}</th>
-                <th className="py-2 pr-3">{t(locale, 'history.event')}</th>
-                <th className="py-2 pr-3">{t(locale, 'history.actor')}</th>
-                <th className="py-2">{t(locale, 'history.note')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
+    <Card>
+      <CardHeader>
+        <CardTitle>{t(locale, 'history.title')}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {events.length === 0 ? (
+          <p className="text-xs text-slate-500">{t(locale, 'history.empty')}</p>
+        ) : (
+          <Table className="text-xs">
+            <TableHeader>
+              <TableRow className="border-0 text-slate-500">
+                <TableHead>{t(locale, 'history.timestamp')}</TableHead>
+                <TableHead>{t(locale, 'history.event')}</TableHead>
+                <TableHead>{t(locale, 'history.actor')}</TableHead>
+                <TableHead>{t(locale, 'history.note')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {events.map((ev) => (
-                <tr key={ev.id}>
-                  <td className="py-2 pr-3 font-mono text-slate-600">
+                <TableRow key={ev.id} className="border-0">
+                  <TableCell className="font-mono text-slate-600">
                     {formatUtcPlus6(ev.timestamp)}
-                  </td>
-                  <td className="py-2 pr-3">
+                  </TableCell>
+                  <TableCell>
                     <Badge variant="secondary">{ev.eventType}</Badge>
-                  </td>
-                  <td className="py-2 pr-3 font-mono">
+                  </TableCell>
+                  <TableCell className="font-mono">
                     {ev.actor} ({ev.role})
-                  </td>
-                  <td className="py-2 text-slate-700">{ev.note}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell className="text-slate-700">{ev.note}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
     </Card>
   );
 }

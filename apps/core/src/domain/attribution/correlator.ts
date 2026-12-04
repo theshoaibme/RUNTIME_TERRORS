@@ -1,4 +1,5 @@
-import type { AttributionCandidate, AttributionRecord, EvidenceLink } from '../types/incident';
+import type { AttributionCandidate, AttributionRecord, EvidenceLink, LocalizedMessage } from '../types/incident';
+import type { PlatformPolicyConfig, SloSystemConfig } from '../types/services';
 import type { ChangeEventRecord, LogLine, MetricSeries, TraceSpan } from '../types/telemetry';
 import { classifyFailureMode, type MeshFailureMode } from './classifier';
 
@@ -31,6 +32,33 @@ function mechanismScore(change: ChangeEventRecord, failureMode: MeshFailureMode,
   } else if (failureMode === 'deadline_exceeded' && fieldLower.includes('timeout')) {
     score += 60;
     mechanism = 'route_timeout_reduction';
+  } else if (
+    failureMode === 'host_ejection' &&
+    (fieldLower.includes('outlierdetection') ||
+      fieldLower.includes('consecutive') ||
+      fieldLower.includes('ejection'))
+  ) {
+    score += 60;
+    mechanism = 'outlier_detection_host_ejection';
+  } else if (
+    failureMode === 'retry_overflow' &&
+    (fieldLower.includes('retries') ||
+      fieldLower.includes('attempts') ||
+      fieldLower.includes('pertrytimeout') ||
+      fieldLower.includes('retry'))
+  ) {
+    score += 60;
+    mechanism = 'retry_policy_budget_overflow';
+  } else if (
+    failureMode === 'connection_termination' &&
+    (fieldLower.includes('idletimeout') ||
+      fieldLower.includes('tls') ||
+      fieldLower.includes('mtls') ||
+      fieldLower.includes('keepalive') ||
+      fieldLower.includes('connection'))
+  ) {
+    score += 55;
+    mechanism = 'upstream_connection_termination';
   } else if (failureMode === 'canary_failure' && (change.object_kind === 'Rollout' || fieldLower.includes('canary'))) {
     score += 60;
     mechanism = 'canary_rollout_fault';
@@ -56,26 +84,29 @@ export function correlateEvidenceAndAttribute(params: {
   spans: TraceSpan[];
   changes: ChangeEventRecord[];
   sourcesSearched: string[];
+  sloConfig?: SloSystemConfig;
+  platformConfig?: PlatformPolicyConfig;
 }): {
   attribution: AttributionRecord | null;
   missingEvidenceGaps: string[];
+  missingEvidenceGapMessages: LocalizedMessage[];
   hasSufficientEvidence: boolean;
 } {
-  const { serviceId, metrics, logs, spans, changes, sourcesSearched } = params;
-  const missingEvidenceGaps: string[] = [];
+  const { serviceId, metrics, logs, spans, changes, sourcesSearched, sloConfig, platformConfig } = params;
+  const missingEvidenceGapMessages: LocalizedMessage[] = [];
 
   const hasScrapeGap = metrics.some((m) => m.is_scrape_gap);
   if (hasScrapeGap) {
-    missingEvidenceGaps.push('Metric scrape gap detected in observation window');
+    missingEvidenceGapMessages.push({ key: 'attribution.correlator.scrapeGap' });
   }
   if (metrics.length === 0) {
-    missingEvidenceGaps.push('No metric series available for correlation');
+    missingEvidenceGapMessages.push({ key: 'attribution.correlator.noMetrics' });
   }
   if (logs.length === 0) {
-    missingEvidenceGaps.push('No proxy or application log lines available');
+    missingEvidenceGapMessages.push({ key: 'attribution.correlator.noLogs' });
   }
   if (spans.length === 0) {
-    missingEvidenceGaps.push('No trace spans available (sampled out or collector dropped)');
+    missingEvidenceGapMessages.push({ key: 'attribution.correlator.noSpans' });
   }
 
   // Check trace_id joins & orphan CLIENT spans
@@ -87,17 +118,19 @@ export function correlateEvidenceAndAttribute(params: {
       !spans.some((other) => other.trace_id === s.trace_id && other.span_kind === 'SERVER')
   );
   if (orphanClientSpans.length > 0) {
-    missingEvidenceGaps.push(
-      `Orphan CLIENT spans without destination SERVER span (${orphanClientSpans.map((s) => s.span_id).join(', ')})`
-    );
+    missingEvidenceGapMessages.push({
+      key: 'attribution.correlator.orphanSpans',
+      params: { spans: orphanClientSpans.map((s) => s.span_id).join(', ') },
+    });
   }
 
   const logTraceIds = logs.map((l) => l.trace_id).filter((id): id is string => Boolean(id));
   const unjoinedLogTraces = logTraceIds.filter((id) => !traceIds.has(id));
   if (unjoinedLogTraces.length > 0 && spans.length > 0) {
-    missingEvidenceGaps.push(
-      `Trace join gap: ${unjoinedLogTraces.length} log trace_id(s) not found in trace store`
-    );
+    missingEvidenceGapMessages.push({
+      key: 'attribution.correlator.traceJoinGap',
+      params: { count: unjoinedLogTraces.length },
+    });
   }
 
   const classification = classifyFailureMode(logs, spans, metrics);
@@ -138,11 +171,17 @@ export function correlateEvidenceAndAttribute(params: {
     });
   }
 
-  // Requirement R2: Must have metric + span + log (or explicit blind-spot abstention)
-  if (metrics.length === 0 || spans.length === 0 || (changes.length === 0 && classification.failureMode === 'unknown')) {
+  // Requirement R2: Must have metric + span + log and no scrape gap (or explicit blind-spot abstention)
+  if (
+    hasScrapeGap ||
+    metrics.length === 0 ||
+    spans.length === 0 ||
+    (changes.length === 0 && classification.failureMode === 'unknown')
+  ) {
     return {
       attribution: null,
-      missingEvidenceGaps,
+      missingEvidenceGaps: missingEvidenceGapMessages.map((m) => m.key),
+      missingEvidenceGapMessages,
       hasSufficientEvidence: false,
     };
   }
@@ -174,10 +213,13 @@ export function correlateEvidenceAndAttribute(params: {
       classification.failureMode === 'genuine_upstream_error' ||
       classification.failureMode === 'latency_gray_failure'
     ) {
+      const podSuffix = sloConfig?.podSuffix ?? 'pod-2';
+      const defaultLatencyMs = sloConfig?.defaultLatencyThresholdMs ?? 500;
+      const defaultSlowMs = sloConfig?.defaultSlowLatencyMs ?? 850;
       const crashedPod =
         metrics.find((m) => m.name === 'kube_pod_status_ready' && m.value === 0)?.labels.pod ??
         (spans.find((s) => typeof s.attributes['pod'] === 'string')?.attributes['pod'] as string | undefined) ??
-        `${serviceId}-pod-2`;
+        `${serviceId}-${podSuffix}`;
 
       const upstreamErrorService =
         spans.find((s) => s.span_kind === 'SERVER' && s.status_code >= 500)?.service ??
@@ -186,53 +228,70 @@ export function correlateEvidenceAndAttribute(params: {
 
       const slowMetric = metrics.find((m) => m.name.includes('duration_ms_p99'));
       const slowService =
-        spans.find((s) => s.duration_ms > 500)?.service ??
+        spans.find((s) => s.duration_ms > defaultLatencyMs)?.service ??
         slowMetric?.labels.service ??
         serviceId;
 
       const isPod = classification.failureMode === 'pod_crash_subset';
       const isGray = classification.failureMode === 'latency_gray_failure';
+      const defaults = platformConfig?.domainDefaults;
+      const podKind = defaults?.podObjectKind ?? 'Pod';
+      const upstreamKind = defaults?.upstreamObjectKind ?? 'UpstreamDependency';
+      const latencyBaseline = defaults?.latencyBaselineLabel ?? '<=300ms';
+      const healthyLabel = defaults?.healthyStatusLabel ?? 'healthy';
+      const crashLoopLabel = defaults?.crashLoopStatusLabel ?? 'CrashLoopBackOff';
+      const saturatedLabel = defaults?.saturatedStatusLabel ?? 'saturated';
+      const obsActor = defaults?.systemObservationActor ?? 'system-observation';
+
+      const ruledOutMessages: LocalizedMessage[] = isGray
+        ? [{ key: 'attribution.correlator.ruledOutLatency' }]
+        : [
+            {
+              key: 'attribution.correlator.ruledOutMesh',
+              params: { sources: sourcesSearched.join(', ') },
+            },
+          ];
 
       return {
         attribution: {
-          objectKind: isPod ? 'Pod' : 'UpstreamDependency',
+          objectKind: isPod ? podKind : upstreamKind,
           objectName: isPod ? crashedPod : isGray ? slowService : upstreamErrorService,
           field: isPod
             ? 'status.containerStatuses.ready'
             : isGray
               ? 'http_request_duration_ms_p99'
               : 'database.connectionPool.active',
-          previousValue: isGray ? '<=300ms' : 'healthy',
+          previousValue: isGray ? latencyBaseline : healthyLabel,
           currentValue: isPod
-            ? 'CrashLoopBackOff'
+            ? crashLoopLabel
             : isGray
-              ? `${slowMetric?.value ?? 850}ms`
-              : 'saturated',
+              ? `${slowMetric?.value ?? defaultSlowMs}ms`
+              : saturatedLabel,
           changeEventId: 'NONE',
           commitSha: 'NONE',
-          actor: 'system-observation',
+          actor: obsActor,
           mechanism: classification.failureMode,
           failureMode: classification.summary,
-          ruledOut: isGray
-            ? ['Availability SLO: within error budget; only tail latency p99 degraded on subset of routes']
-            : [
-                `Mesh DestinationRule/VirtualService configuration: no matching mesh change in ${sourcesSearched.join(', ')}`,
-              ],
+          failureModeMessage: classification.summaryMessage,
+          ruledOut: ruledOutMessages.map((m) => m.key),
+          ruledOutMessages,
           evidenceLinks,
-          missingEvidenceGaps,
+          missingEvidenceGaps: missingEvidenceGapMessages.map((m) => m.key),
+          missingEvidenceGapMessages,
           candidates: ranked,
         },
-        missingEvidenceGaps,
+        missingEvidenceGaps: missingEvidenceGapMessages.map((m) => m.key),
+        missingEvidenceGapMessages,
         hasSufficientEvidence: true,
       };
     }
 
+    const noMatchMsg: LocalizedMessage = { key: 'attribution.correlator.noMatchingChange' };
+    const allGapMessages = [...missingEvidenceGapMessages, noMatchMsg];
     return {
       attribution: null,
-      missingEvidenceGaps: [
-        ...missingEvidenceGaps,
-        'No configuration change event matches the observed failure mechanism',
-      ],
+      missingEvidenceGaps: allGapMessages.map((m) => m.key),
+      missingEvidenceGapMessages: allGapMessages,
       hasSufficientEvidence: false,
     };
   }
@@ -245,16 +304,27 @@ export function correlateEvidenceAndAttribute(params: {
     summary: `${winningChange.object_kind}/${winningChange.object_name} ${winningChange.field}: ${winningChange.previous_value} -> ${winningChange.current_value}`,
   });
 
-  const ruledOut: string[] = [];
+  const ruledOutMessages: LocalizedMessage[] = [];
   for (const other of ranked.slice(1)) {
-    ruledOut.push(
-      `${other.objectKind}/${other.objectName} (${other.field}): mechanism '${other.mechanism}' does not match ${classification.failureMode}`
-    );
+    ruledOutMessages.push({
+      key: 'attribution.correlator.ruledOutOther',
+      params: {
+        kind: other.objectKind,
+        name: other.objectName,
+        field: other.field,
+        mechanism: other.mechanism,
+        failureMode: classification.failureMode,
+      },
+    });
   }
-  if (ruledOut.length === 0) {
-    ruledOut.push(
-      `${serviceId} pod health: replicas Ready and no deadline breach in traces outside ${classification.responseFlag}`
-    );
+  if (ruledOutMessages.length === 0) {
+    ruledOutMessages.push({
+      key: 'attribution.correlator.ruledOutPodHealth',
+      params: {
+        serviceId,
+        flag: classification.responseFlag,
+      },
+    });
   }
 
   return {
@@ -269,12 +339,16 @@ export function correlateEvidenceAndAttribute(params: {
       actor: winningChange.author,
       mechanism: top.mechanism,
       failureMode: classification.summary,
-      ruledOut,
+      failureModeMessage: classification.summaryMessage,
+      ruledOut: ruledOutMessages.map((m) => m.key),
+      ruledOutMessages,
       evidenceLinks,
-      missingEvidenceGaps,
+      missingEvidenceGaps: missingEvidenceGapMessages.map((m) => m.key),
+      missingEvidenceGapMessages,
       candidates: ranked,
     },
-    missingEvidenceGaps,
+    missingEvidenceGaps: missingEvidenceGapMessages.map((m) => m.key),
+    missingEvidenceGapMessages,
     hasSufficientEvidence: true,
   };
 }

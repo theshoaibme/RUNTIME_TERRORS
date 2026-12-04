@@ -31,6 +31,9 @@ processors:
       - context: span
         statements:
           - set(attributes["service.normalized"], attributes["service.name"]) where attributes["service.name"] != null
+          - set(attributes["http.request.method"], attributes["http.method"]) where attributes["http.method"] != null and attributes["http.request.method"] == null
+          - set(attributes["http.response.status_code"], attributes["http.status_code"]) where attributes["http.status_code"] != null and attributes["http.response.status_code"] == null
+          - set(attributes["url.path"], attributes["http.target"]) where attributes["http.target"] != null and attributes["url.path"] == null
   tail_sampling:
     decision_wait: 5s
     policies:
@@ -46,18 +49,28 @@ processors:
 exporters:
   debug:
     verbosity: basic
+  prometheus:
+    endpoint: 0.0.0.0:8889
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+    tls:
+      insecure: true
 
 service:
   pipelines:
     traces:
       receivers: [otlp]
       processors: [memory_limiter, resource, transform, tail_sampling, batch]
-      exporters: [debug]
+      exporters: [debug, otlp/tempo]
     metrics:
       receivers: [otlp, prometheus]
       processors: [memory_limiter, resource, batch]
-      exporters: [debug]
+      exporters: [debug, prometheus]
     logs:
       receivers: [otlp]
       processors: [memory_limiter, resource, batch]
-      exporters: [debug]
+      exporters: [debug, otlphttp/loki]

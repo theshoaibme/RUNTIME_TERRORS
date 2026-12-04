@@ -97,9 +97,77 @@ export function createHttpApp(container: AppContainer): Hono {
   });
 
   app.patch('/slo/config', async (c) => {
-    const body = (await c.req.json()) as Partial<SloSystemConfig>;
-    const updated = container.incidentService.updateSloConfig(body);
+    const body = (await c.req.json()) as Partial<SloSystemConfig> & { role?: OperatorRole };
+    const role = body.role ?? c.req.header('X-Actor-Role');
+    const updated = await container.incidentService.updateSloConfig(body, role);
     return c.json(updated);
+  });
+
+  app.get('/slo/counters', async (c) => {
+    const cfg = container.incidentService.getSloConfig();
+    const defaultServiceId =
+      cfg.defaultServiceId ?? container.platformConfig.defaultServiceId ?? cfg.services[0]?.id;
+    const serviceId = c.req.query('service') ?? defaultServiceId;
+    const windowMinutes = Number(c.req.query('windowMinutes') ?? 4320);
+    const defaultScenario =
+      cfg.defaultScenarioId ??
+      container.platformConfig.defaultScenarioId ??
+      SCENARIO_CATALOG[0]?.id ??
+      'A';
+    const scenarioId = (c.req.query('scenario') ?? defaultScenario).toUpperCase();
+    const bundle = await container.store.getTelemetryBundle(scenarioId);
+
+    const minuteMap = new Map<
+      string,
+      { total: number; failed: number; canary: number; ratelimit: number; retry: number }
+    >();
+    for (const r of bundle?.requests ?? []) {
+      const min = `${r.timestamp.slice(0, 16)}:00Z`;
+      const b = minuteMap.get(min) ?? { total: 0, failed: 0, canary: 0, ratelimit: 0, retry: 0 };
+      b.total++;
+      if (r.outcome !== '200') b.failed++;
+      if (r.is_canary) b.canary++;
+      if (r.mesh_rejected || r.outcome === '429') b.ratelimit++;
+      if (r.attempt_number > 1) b.retry++;
+      minuteMap.set(min, b);
+    }
+
+    const sortedMins = Array.from(minuteMap.keys()).sort();
+    let cumTotal = 0;
+    let cumFailed = 0;
+    let cumCanary = 0;
+    let cumRatelimit = 0;
+    let cumRetry = 0;
+    const totalPoints = [];
+    const failedPoints = [];
+    const canaryPoints = [];
+    const ratelimitPoints = [];
+    const retryPoints = [];
+
+    for (const min of sortedMins) {
+      const b = minuteMap.get(min)!;
+      cumTotal += b.total;
+      cumFailed += b.failed;
+      cumCanary += b.canary;
+      cumRatelimit += b.ratelimit;
+      cumRetry += b.retry;
+      totalPoints.push({ timestamp: min, value: cumTotal });
+      failedPoints.push({ timestamp: min, value: cumFailed });
+      canaryPoints.push({ timestamp: min, value: cumCanary });
+      ratelimitPoints.push({ timestamp: min, value: cumRatelimit });
+      retryPoints.push({ timestamp: min, value: cumRetry });
+    }
+
+    const report = container.incidentService.computeCounterWindowSli({
+      serviceId,
+      totalPoints,
+      failedPoints,
+      canaryPoints,
+      ratelimitPoints,
+      retryPoints,
+      windowMinutes: Number.isFinite(windowMinutes) ? windowMinutes : 4320,
+    });
+    return c.json({ counters: report, scenarioId });
   });
 
   app.get('/slo/export', (c) => {
@@ -158,7 +226,8 @@ export function createHttpApp(container: AppContainer): Hono {
     const body = (await c.req.json()) as Parameters<
       typeof container.incidentService.submitAttribution
     >[1];
-    const inc = await container.incidentService.submitAttribution(c.req.param('id'), body);
+    const role = body.role ?? c.req.header('X-Actor-Role');
+    const inc = await container.incidentService.submitAttribution(c.req.param('id'), { ...body, role });
     return c.json({ incident: inc });
   });
 
@@ -166,24 +235,65 @@ export function createHttpApp(container: AppContainer): Hono {
     const body = (await c.req.json()) as Parameters<
       typeof container.incidentService.updateIncident
     >[1];
-    const inc = await container.incidentService.updateIncident(c.req.param('id'), body);
+    const role = body.role ?? c.req.header('X-Actor-Role');
+    const inc = await container.incidentService.updateIncident(c.req.param('id'), { ...body, role });
     return c.json({ incident: inc });
   });
 
   app.post('/incidents/:id/plans', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { actor?: string };
+    const body = (await c.req.json().catch(() => ({}))) as { actor?: string; role?: OperatorRole };
+    const role = body.role ?? c.req.header('X-Actor-Role');
     const plan = await container.incidentService.proposePlan(
       c.req.param('id'),
-      body.actor ?? container.platformConfig.defaultActor
+      body.actor ?? container.platformConfig.defaultActor,
+      role
     );
     return c.json({ plan });
+  });
+
+  app.patch('/incidents/:id/plans/:planId', async (c) => {
+    const body = (await c.req.json()) as Parameters<
+      typeof container.incidentService.editPlan
+    >[2];
+    const role = body.role ?? c.req.header('X-Actor-Role');
+    const inc = await container.incidentService.editPlan(
+      c.req.param('id'),
+      c.req.param('planId'),
+      { ...body, actor: body.actor ?? container.platformConfig.defaultActor, role }
+    );
+    return c.json({ incident: inc });
+  });
+
+  app.post('/incidents/:id/clarification', async (c) => {
+    const body = (await c.req.json()) as Parameters<
+      typeof container.incidentService.answerClarification
+    >[1];
+    const role = body.role ?? c.req.header('X-Actor-Role');
+    const inc = await container.incidentService.answerClarification(c.req.param('id'), {
+      ...body,
+      actor: body.actor ?? container.platformConfig.defaultActor,
+      role,
+    });
+    return c.json({ incident: inc });
+  });
+
+  app.post('/incidents/:id/self-rollback', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { actor?: string; role?: OperatorRole };
+    const role = body.role ?? c.req.header('X-Actor-Role');
+    const res = await container.incidentService.selfRollback(
+      c.req.param('id'),
+      body.actor ?? container.platformConfig.defaultActor,
+      role
+    );
+    return c.json(res);
   });
 
   app.post('/incidents/:id/approvals', async (c) => {
     const body = (await c.req.json()) as Parameters<
       typeof container.incidentService.handleApproval
     >[1];
-    const inc = await container.incidentService.handleApproval(c.req.param('id'), body);
+    const role = body.role ?? c.req.header('X-Actor-Role');
+    const inc = await container.incidentService.handleApproval(c.req.param('id'), { ...body, role });
     return c.json({ incident: inc });
   });
 
@@ -191,32 +301,61 @@ export function createHttpApp(container: AppContainer): Hono {
     const body = (await c.req.json()) as Parameters<
       typeof container.incidentService.executeAction
     >[1];
-    const result = await container.incidentService.executeAction(c.req.param('id'), body);
+    const role = body.role ?? c.req.header('X-Actor-Role');
+    const result = await container.incidentService.executeAction(c.req.param('id'), { ...body, role });
     return c.json(result, 200);
   });
 
   app.post('/incidents/:id/verification', async (c) => {
     const body = (await c.req.json()) as Parameters<
       typeof container.incidentService.recordVerification
-    >[1];
-    const inc = await container.incidentService.recordVerification(c.req.param('id'), body);
+    >[1] & { role?: OperatorRole };
+    const role = body.role ?? c.req.header('X-Actor-Role');
+    const inc = await container.incidentService.recordVerification(c.req.param('id'), { ...body, role });
     return c.json({ incident: inc });
   });
 
   app.post('/incidents/:id/closure', async (c) => {
     const body = (await c.req.json()) as Parameters<
       typeof container.incidentService.closeIncident
-    >[1];
-    const inc = await container.incidentService.closeIncident(c.req.param('id'), body);
+    >[1] & { role?: OperatorRole };
+    const role = body.role ?? c.req.header('X-Actor-Role');
+    const inc = await container.incidentService.closeIncident(c.req.param('id'), { ...body, role });
     return c.json({ incident: inc });
   });
 
   app.post('/incidents/:id/reopen', async (c) => {
     const body = (await c.req.json()) as Parameters<
       typeof container.incidentService.reopenIncident
-    >[1];
-    const inc = await container.incidentService.reopenIncident(c.req.param('id'), body);
+    >[1] & { role?: OperatorRole };
+    const role = body.role ?? c.req.header('X-Actor-Role');
+    const inc = await container.incidentService.reopenIncident(c.req.param('id'), { ...body, role });
     return c.json({ incident: inc });
+  });
+
+  app.get('/incidents/:id/pir', async (c) => {
+    const locale = getLocale(c.req.header('Accept-Language'), c.req.query('lang'));
+    const role = c.req.header('X-Actor-Role');
+    const pir = await container.incidentService.generatePir(
+      c.req.param('id'),
+      container.platformConfig.defaultActor,
+      role,
+      locale
+    );
+    return c.json({ pir });
+  });
+
+  app.post('/incidents/:id/pir', async (c) => {
+    const locale = getLocale(c.req.header('Accept-Language'), c.req.query('lang'));
+    const body = (await c.req.json().catch(() => ({}))) as { actor?: string; role?: OperatorRole };
+    const role = body.role ?? c.req.header('X-Actor-Role');
+    const pir = await container.incidentService.generatePir(
+      c.req.param('id'),
+      body.actor ?? container.platformConfig.defaultActor,
+      role,
+      locale
+    );
+    return c.json({ pir });
   });
 
   app.get('/revisions', async (c) => {
@@ -237,7 +376,19 @@ export function createHttpApp(container: AppContainer): Hono {
 
   // Scenarios & Replay
   app.get('/scenarios', (c) => {
-    return c.json({ scenarios: SCENARIO_CATALOG });
+    const locale = getLocale(c.req.header('Accept-Language'), c.req.query('lang'));
+    const localized = SCENARIO_CATALOG.map((s) => {
+      const nameKey = `scenario.${s.id}.name`;
+      const descKey = `scenario.${s.id}.description`;
+      const trName = t(locale, nameKey);
+      const trDesc = t(locale, descKey);
+      return {
+        ...s,
+        name: trName === nameKey ? s.name : trName,
+        description: trDesc === descKey ? s.description : trDesc,
+      };
+    });
+    return c.json({ scenarios: localized });
   });
 
   app.post('/scenarios/:id/replay', async (c) => {
@@ -248,7 +399,8 @@ export function createHttpApp(container: AppContainer): Hono {
 
   // Bounded Agent Controls (R15 & R16)
   app.post('/incidents/:id/agent/run', async (c) => {
-    const res = await container.incidentService.runAgentLoop(c.req.param('id'));
+    const role = c.req.header('X-Actor-Role');
+    const res = await container.incidentService.runAgentLoop(c.req.param('id'), role);
     return c.json(res);
   });
 
@@ -258,20 +410,40 @@ export function createHttpApp(container: AppContainer): Hono {
   });
 
   app.post('/incidents/:id/agent/autonomy', async (c) => {
-    const body = (await c.req.json()) as { level: AutonomyLevel; actor?: string };
+    const body = (await c.req.json()) as { level: AutonomyLevel; actor?: string; role?: OperatorRole };
+    const role = body.role ?? c.req.header('X-Actor-Role');
     const inc = await container.incidentService.setAutonomyLevel(
       c.req.param('id'),
       body.level,
-      body.actor ?? container.platformConfig.defaultActor
+      body.actor ?? container.platformConfig.defaultActor,
+      role
+    );
+    return c.json({ incident: inc });
+  });
+
+  app.post('/incidents/:id/agent/takeover', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      actor?: string;
+      role?: OperatorRole;
+      reason?: string;
+    };
+    const role = body.role ?? c.req.header('X-Actor-Role');
+    const inc = await container.incidentService.takeoverAgent(
+      c.req.param('id'),
+      body.actor ?? container.platformConfig.defaultActor,
+      role,
+      body.reason
     );
     return c.json({ incident: inc });
   });
 
   app.post('/agent/kill-switch', async (c) => {
-    const body = (await c.req.json()) as { active: boolean; actor?: string };
+    const body = (await c.req.json()) as { active: boolean; actor?: string; role?: OperatorRole };
+    const role = body.role ?? c.req.header('X-Actor-Role');
     const res = await container.incidentService.triggerKillSwitch(
       body.active,
-      body.actor ?? container.platformConfig.defaultActor
+      body.actor ?? container.platformConfig.defaultActor,
+      role
     );
     return c.json(res);
   });
@@ -282,19 +454,23 @@ export function createHttpApp(container: AppContainer): Hono {
 
   // Live Observability, Alerts (14B), Calibration (R14), Adapter Switching (R19)
   app.get('/alerts', async (c) => {
+    const locale = getLocale(c.req.header('Accept-Language'), c.req.query('lang'));
     const outbox = await container.store.listOutbox();
     const queued = outbox.filter((o) => o.status === 'queued');
     const oldestQueuedAgeMs =
       queued.length > 0
         ? Date.now() - new Date(queued[queued.length - 1].createdAt).getTime()
         : 0;
+    const persistedHb = await container.store.getSystemFlag('worker_last_heartbeat_ms');
+    const persistedHbMs = persistedHb ? Number(persistedHb) : undefined;
     container.selfTelemetry.evaluateWorkerHealth(
       container.env.workerMaxQueueAgeMs,
       oldestQueuedAgeMs,
-      container.env.workerStallThresholdMs
+      container.env.workerStallThresholdMs,
+      Number.isFinite(persistedHbMs) ? persistedHbMs : undefined
     );
     return c.json({
-      alerts: container.selfTelemetry.getAlerts(),
+      alerts: container.selfTelemetry.getAlerts(locale),
       platform: container.selfTelemetry.getMetricsSnapshot(),
       outboxQueued: queued.length,
     });
@@ -316,6 +492,18 @@ export function createHttpApp(container: AppContainer): Hono {
 
   app.post('/adapter-switch', async (c) => {
     const body = (await c.req.json()) as Partial<AppContainer['env']['adapters']>;
+    const options = container.platformConfig.adapterOptions;
+    if (options) {
+      if (body.metrics && !options.metrics.includes(body.metrics)) {
+        throw new AppError(400, 'INVALID_INPUT', `Unsupported metrics adapter: ${body.metrics}`, `Allowed: ${options.metrics.join(', ')}`, 'error.invalidInput', { detail: 'metrics' });
+      }
+      if (body.remediation && !options.remediation.includes(body.remediation)) {
+        throw new AppError(400, 'INVALID_INPUT', `Unsupported remediation adapter: ${body.remediation}`, `Allowed: ${options.remediation.join(', ')}`, 'error.invalidInput', { detail: 'remediation' });
+      }
+      if (body.reasoning && !options.reasoning.includes(body.reasoning)) {
+        throw new AppError(400, 'INVALID_INPUT', `Unsupported reasoning adapter: ${body.reasoning}`, `Allowed: ${options.reasoning.join(', ')}`, 'error.invalidInput', { detail: 'reasoning' });
+      }
+    }
     const updated = container.switchAdapters(body);
     return c.json({ adapters: updated });
   });

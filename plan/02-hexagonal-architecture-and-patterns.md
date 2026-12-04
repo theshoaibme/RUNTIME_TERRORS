@@ -64,3 +64,8 @@
 | **ADR-004** | `docs/adr/ADR-004-multi-instance-outbox-and-idempotency.md` | Multi-instance API (`R17`), separate worker, shared SQLite WAL store, idempotency keys & outbox |
 | **ADR-005** | `docs/adr/ADR-005-dual-telemetry-and-degraded-mode.md` | OTel Collector (`R7`), dual telemetry paths (metrics + observations), and `14C` degraded read-only mode |
 | **C4 Diagrams** | `docs/c4/c4-architecture.md` | System Context (Operator, CHA-BAGAN, OTel Collector, LLM, GitOps) + Container Diagram (`nginx`, `web`, `core-api-1`, `core-api-2`, `core-worker`, `sqlite`, `otelcol`) |
+
+
+## Verified Implementation Sync
+- Domain core (`classifier.ts`, `correlator.ts`, `sli-calculator.ts`, `safety-chain.ts`, `bounded-agent.ts`) remains 100% pure with zero adapter, framework, DB, or `@cha-bagan/i18n` imports (`LocalizedMessage` returned by domain).
+- `domainDefaults` externalized in `config/platform.config.json`.

@@ -24,7 +24,9 @@ export type HistoryEventType =
   | 'cause_attributed'
   | 'cause_declined'
   | 'severity_changed'
+  | 'autonomy_changed'
   | 'plan_proposed'
+  | 'plan_edited'
   | 'approval_requested'
   | 'action_executed'
   | 'action_replayed'
@@ -34,7 +36,11 @@ export type HistoryEventType =
   | 'incident_escalated'
   | 'incident_reopened'
   | 'prompt_injection_flagged'
-  | 'operator_correction';
+  | 'operator_correction'
+  | 'agent_takeover'
+  | 'clarification_answered'
+  | 'self_rollback'
+  | 'pir_generated';
 
 export interface LocalizedMessage {
   key: string;
@@ -94,6 +100,8 @@ export interface SliReport {
     firing: boolean;
   }>;
   lowTrafficGuardTriggered: boolean;
+  noDataAlert?: boolean;
+  scrapeGapsDetected?: number;
   occurrencesVsTimeslices: {
     occurrencesErrorRate: number;
     timeslicesBadMinutes: number;
@@ -133,9 +141,12 @@ export interface AttributionRecord {
   actor: string;
   mechanism: string;
   failureMode: string;
+  failureModeMessage?: LocalizedMessage;
   ruledOut: string[];
+  ruledOutMessages?: LocalizedMessage[];
   evidenceLinks: EvidenceLink[];
   missingEvidenceGaps: string[];
+  missingEvidenceGapMessages?: LocalizedMessage[];
   candidates?: AttributionCandidate[];
   operatorCorrected?: boolean;
   correctionNote?: string;
@@ -163,7 +174,7 @@ export interface RemediationAction {
   blastRadiusScope: 'single_route' | 'single_pod' | 'service' | 'mesh_wide';
   idempotencyKey: string;
   requiresApproval: boolean;
-  status: 'pending' | 'approved' | 'rejected' | 'executed' | 'replayed' | 'refused' | 'compensated';
+  status: 'pending' | 'approved' | 'rejected' | 'queued' | 'executed' | 'replayed' | 'refused' | 'compensated';
   refusalReason?: LocalizedMessage;
 }
 
@@ -289,4 +300,19 @@ export interface OperatorCorrection {
   reason: string;
   actor: string;
   createdAt: string;
+}
+
+export interface PostIncidentReview {
+  id: string;
+  incidentId: string;
+  serviceId: string;
+  severity: Severity;
+  summary: string;
+  rootCause: string;
+  impactSummary: string;
+  timeline: Array<{ timestamp: string; eventType: HistoryEventType; actor: string; note: string }>;
+  actionItems: string[];
+  errorBudgetConsumedPercent: number;
+  generatedAt: string;
+  generatedBy: string;
 }

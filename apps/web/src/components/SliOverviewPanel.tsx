@@ -1,6 +1,9 @@
 import { t, type Locale } from '@cha-bagan/i18n';
-import { useEffect, useState } from 'react';
-import { Badge, Button, Card, CardTitle } from './ui/primitives';
+import { useState } from 'react';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import { Input } from './ui/input';
 
 export interface SliReportView {
   serviceId: string;
@@ -52,26 +55,26 @@ export function SliOverviewPanel({
   sli,
   objectiveBounds,
   onRecomputeObjective,
+  onExportSlo,
 }: {
   locale: Locale;
   sli: SliReportView;
   objectiveBounds?: { min: number; max: number; step: number };
   onRecomputeObjective: (objective: number) => void;
+  onExportSlo?: (format: 'openslo' | 'prometheus') => void;
 }) {
-  const [objectiveInput, setObjectiveInput] = useState(String(sli.objective));
-
-  useEffect(() => {
-    setObjectiveInput(String(sli.objective));
-  }, [sli.objective]);
+  const [editedObjective, setEditedObjective] = useState<string | null>(null);
+  const objectiveInput = editedObjective ?? String(sli.objective);
 
   return (
-    <Card className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <Card>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <CardTitle>{t(locale, 'sli.title')}</CardTitle>
         {sli.lowTrafficGuardTriggered && (
           <Badge variant="warning">{t(locale, 'sli.lowTrafficGuard')}</Badge>
         )}
-      </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <div className="rounded-md bg-slate-50 p-3">
@@ -143,6 +146,22 @@ export function SliOverviewPanel({
         </div>
       </div>
 
+      {sli.latencySli && (
+        <div className="rounded-md bg-slate-50 p-3 text-xs space-y-1">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold">{t(locale, 'sli.latencyTitle')}</span>
+            <Badge variant={sli.latencySli.firing ? 'destructive' : 'success'}>
+              {sli.latencySli.firing ? t(locale, 'obs.statusFiring') : t(locale, 'obs.statusOk')}
+            </Badge>
+          </div>
+          <div className="flex flex-wrap gap-4 text-slate-600 font-mono">
+            <span>{t(locale, 'sli.p99')}: {sli.latencySli.p99Ms}ms</span>
+            <span>{t(locale, 'sli.threshold')}: {sli.latencySli.thresholdMs}ms</span>
+            <span>{t(locale, 'sli.goodRatio')}: {(sli.latencySli.goodRatio * 100).toFixed(2)}%</span>
+          </div>
+        </div>
+      )}
+
       {sli.perMerchantSli && sli.perMerchantSli.length > 0 && (
         <div className="flex flex-wrap gap-2 text-xs">
           <span className="font-medium text-slate-600">{t(locale, 'sli.perMerchantSli')}:</span>
@@ -156,23 +175,37 @@ export function SliOverviewPanel({
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <span className="text-xs text-slate-600">{t(locale, 'sli.objectiveConfig')}:</span>
-        <input
+        <Input
           type="number"
           step={objectiveBounds?.step ?? 0.001}
           min={objectiveBounds?.min ?? 0.9}
           max={objectiveBounds?.max ?? 0.9999}
           value={objectiveInput}
-          onChange={(e) => setObjectiveInput(e.target.value)}
-          className="h-8 w-28 rounded-md bg-slate-100 px-2 text-xs font-mono"
+          onChange={(e) => setEditedObjective(e.target.value)}
+          className="h-8 w-28 font-mono text-xs"
         />
         <Button
           size="sm"
           variant="secondary"
-          onClick={() => onRecomputeObjective(Number(objectiveInput))}
+          onClick={() => {
+            onRecomputeObjective(Number(objectiveInput));
+            setEditedObjective(null);
+          }}
         >
           {t(locale, 'sli.applyConfig')}
         </Button>
+        {onExportSlo && (
+          <>
+            <Button size="sm" variant="secondary" onClick={() => onExportSlo('openslo')}>
+              {t(locale, 'sli.exportOpenSlo')}
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => onExportSlo('prometheus')}>
+              {t(locale, 'sli.exportPrometheus')}
+            </Button>
+          </>
+        )}
       </div>
+      </CardContent>
     </Card>
   );
 }
