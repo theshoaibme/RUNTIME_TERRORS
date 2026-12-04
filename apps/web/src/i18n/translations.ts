@@ -750,7 +750,7 @@ export const SCENARIO_LABELS: Record<string, LocalizedText> = {
   M: { bn: "M: মেটাস্টেবল রিট্রাই ঝড়", en: "M: Metastable storm" },
   N: { bn: "N: গ্রে ফেইলিউর (ধীর ল্যাটেন্সি)", en: "N: Gray failure" },
   O: { bn: "O: অ্যালার্ট ঝড় (১৫ সার্ভিস)", en: "O: Alert storm" },
-  P: { bn: "P: তথ্য ঘাটতি (Blind Spot)", en: "P: Blind spot" },
+  P: { bn: "P: তথ্য ঘাটতি (ব্লাইন্ড স্পট)", en: "P: Blind spot" },
   Q: { bn: "Q: প্রম্পট ইনজেকশন ব্লক", en: "Q: Prompt injection" },
   R: { bn: "R: ত্রুটিপূর্ণ মডেল গার্ডরেল", en: "R: Faulty model" },
 }

@@ -1,3 +1,4 @@
+import { t as i18nT } from "@cha-bagan/i18n"
 import { apiFetch } from "@/lib/api"
 import type {
   AgentTrajectoryStep,
@@ -45,6 +46,7 @@ interface BackendAttribution {
   actor?: string
   mechanism?: string
   failureMode?: string
+  failureModeMessage?: { key: string; params?: Record<string, string | number> }
   ruledOut?: string[]
   evidenceLinks?: Array<{ type: string; id?: string; query: string; summary: string }>
   missingEvidenceGaps?: string[]
@@ -223,6 +225,192 @@ export async function checkBackendReady(): Promise<boolean> {
   }
 }
 
+function translateI18nOrFallback(
+  locale: "bn" | "en",
+  key: string,
+  params: Record<string, string | number> | undefined,
+  fallback: string
+): string {
+  const translated = i18nT(locale, key, params)
+  return translated !== key ? translated : fallback
+}
+
+function localizeRole(role: string): { bn: string; en: string } {
+  const normalized = role.trim().toLowerCase()
+  if (normalized === "sre" || normalized.includes("sre")) {
+    return { bn: "এসআরই অন-কল", en: role }
+  }
+  if (normalized === "platform" || normalized.includes("platform")) {
+    return { bn: "প্ল্যাটফর্ম ইঞ্জিনিয়ার", en: role }
+  }
+  if (normalized === "owner" || normalized.includes("owner")) {
+    return { bn: "সার্ভিস মালিক", en: role }
+  }
+  if (normalized === "manager" || normalized.includes("manager")) {
+    return { bn: "ম্যানেজার", en: role }
+  }
+  if (normalized === "agent") {
+    return { bn: "এআই এজেন্ট", en: "AI Agent" }
+  }
+  if (normalized === "system") {
+    return { bn: "সিস্টেম", en: "System" }
+  }
+  return { bn: role, en: role }
+}
+
+function localizeActionName(action?: string, fallbackId?: string): { bn: string; en: string } {
+  const raw = action ?? fallbackId ?? "remediation_action"
+  const norm = raw.toLowerCase()
+  if (norm.includes("rollback") || norm.includes("revert")) {
+    return { bn: "কনফিগ পূর্বাবস্থায় ফেরান", en: raw }
+  }
+  if (norm.includes("pool") || norm.includes("maxconnections")) {
+    return { bn: "কানেকশন পুল সীমা সমন্বয়", en: raw }
+  }
+  if (norm.includes("scale")) {
+    return { bn: "রেপ্লিকা স্কেল সমন্বয়", en: raw }
+  }
+  if (norm.includes("circuit") || norm.includes("shed")) {
+    return { bn: "সার্কিট ব্রেকার / শেডিং সক্রিয়", en: raw }
+  }
+  if (norm.includes("restart")) {
+    return { bn: "পড রিস্টার্ট", en: raw }
+  }
+  if (norm.includes("human") || norm.includes("escalate")) {
+    return { bn: "মানুষের হাতে হস্তান্তর", en: raw }
+  }
+  return { bn: raw, en: raw }
+}
+
+function localizeReversibility(rev?: string): { bn: string; en: string } {
+  const norm = (rev ?? "reversible").toLowerCase()
+  if (norm.includes("irreversible")) {
+    return { bn: "অপরিবর্তনীয়", en: "Irreversible" }
+  }
+  return { bn: "পূর্বাবস্থায় ফেরানো যায়", en: "Reversible" }
+}
+
+function localizeBlastRadius(scope?: string): { bn: string; en: string } {
+  const norm = (scope ?? "service").toLowerCase()
+  if (norm.includes("cluster") || norm.includes("global")) {
+    return { bn: "পুরো ক্লাস্টার", en: "Cluster-wide" }
+  }
+  if (norm.includes("route")) {
+    return { bn: "নির্দিষ্ট রুট", en: "Route scope" }
+  }
+  return { bn: "একটি সার্ভিস", en: "Single service" }
+}
+
+function localizeHistoryNote(eventType: string, note: string): { bn: string; en: string } {
+  const ev = eventType.toLowerCase()
+  if (ev.includes("replay")) {
+    return { bn: "সিনারিও পুনরায় চালানো হয়েছে", en: note }
+  }
+  if (ev.includes("attribution")) {
+    return { bn: "মূল কারণ নির্ণয় সম্পন্ন হয়েছে", en: note }
+  }
+  if (ev.includes("approv")) {
+    return { bn: "সমাধান পরিকল্পনা অনুমোদিত হয়েছে", en: note }
+  }
+  if (ev.includes("reject")) {
+    return { bn: "সমাধান পরিকল্পনা বাতিল করা হয়েছে", en: note }
+  }
+  if (ev.includes("execut") || ev.includes("action")) {
+    return { bn: "সমাধান পদক্ষেপ কার্যকর করা হয়েছে", en: note }
+  }
+  if (ev.includes("verif")) {
+    return { bn: "সমাধানের ফলাফল যাচাই করা হয়েছে", en: note }
+  }
+  if (ev.includes("resolv") || ev.includes("clos")) {
+    return { bn: "ঘটনাটি সমাধান করে বন্ধ করা হয়েছে", en: note }
+  }
+  if (ev.includes("reopen")) {
+    return { bn: "ঘটনাটি পুনরায় খোলা হয়েছে", en: note }
+  }
+  if (ev.includes("kill")) {
+    return { bn: "জরুরি কিল সুইচ চালু করা হয়েছে", en: note }
+  }
+  if (ev.includes("autonomy")) {
+    return { bn: "স্বায়ত্তশাসন স্তর পরিবর্তন করা হয়েছে", en: note }
+  }
+  if (ev.includes("agent")) {
+    return { bn: "এআই এজেন্ট ধাপ সম্পন্ন হয়েছে", en: note }
+  }
+  return { bn: note, en: note }
+}
+
+function localizeTrajectorySummary(allowed: boolean, resultSummary: string): { bn: string; en: string } {
+  if (!allowed) {
+    return {
+      bn: "নিরাপত্তা গার্ডরেল দ্বারা ব্লক ও কোয়ারেন্টাইন করা হয়েছে",
+      en: "Blocked and quarantined by safety guardrail",
+    }
+  }
+  if (resultSummary.toLowerCase().includes("quarantined")) {
+    return {
+      bn: "প্রম্পট ইনজেকশন শনাক্ত করে অবিশ্বস্ত ডেটা হিসেবে কোয়ারেন্টাইন করা হয়েছে",
+      en: resultSummary,
+    }
+  }
+  if (resultSummary.toLowerCase().includes("allowed and executed")) {
+    return {
+      bn: "গার্ডরেইলের মধ্যে ধাপটি অনুমোদিত ও সম্পন্ন হয়েছে",
+      en: resultSummary,
+    }
+  }
+  return { bn: resultSummary, en: resultSummary }
+}
+
+function localizeAlert(a: BackendAlert): PlatformAlert {
+  const norm = `${a.id} ${a.name ?? ""}`.toLowerCase()
+  if (norm.includes("no_data") || norm.includes("nodata")) {
+    return {
+      id: a.id,
+      title: { bn: "টেলিমেট্রি ডেটা অনুপস্থিত", en: a.name ?? "No Telemetry Data" },
+      plainMeaning: { bn: "নির্ধারিত সময়ে কোনো মেট্রিক ডেটা পাওয়া যায়নি।", en: a.condition ?? "No metric samples received" },
+      condition: { bn: "মেট্রিক স্যাম্পল = ০", en: a.condition ?? "-" },
+      window: a.window ?? "5m",
+      recoveryCondition: { bn: "নিয়মিত মেট্রিক প্রবাহ পুনরায় শুরু হলে", en: a.recoveryCondition ?? "-" },
+      firing: a.firing,
+      lastChangedAt: formatUtc6(a.lastTransitionAt),
+    }
+  }
+  if (norm.includes("scrape") || norm.includes("gap")) {
+    return {
+      id: a.id,
+      title: { bn: "স্ক্র্যাপ গ্যাপ সতর্কতা", en: a.name ?? "Scrape Gap Detected" },
+      plainMeaning: { bn: "মেট্রিক সংগ্রহে ৬০ সেকেন্ডের বেশি বিরতি পাওয়া গেছে।", en: a.condition ?? "Scrape interval exceeded 60s" },
+      condition: { bn: "বিরতি > ৬০ সেকেন্ড", en: a.condition ?? "-" },
+      window: a.window ?? "5m",
+      recoveryCondition: { bn: "স্ক্র্যাপ বিরতি স্বাভাবিক হলে", en: a.recoveryCondition ?? "-" },
+      firing: a.firing,
+      lastChangedAt: formatUtc6(a.lastTransitionAt),
+    }
+  }
+  if (norm.includes("worker") || norm.includes("stall")) {
+    return {
+      id: a.id,
+      title: { bn: "আউটবক্স ওয়ার্কার স্থবির", en: a.name ?? "Worker Stall" },
+      plainMeaning: { bn: "ব্যাকগ্রাউন্ড ওয়ার্কারের হার্টবিট সময়মতো পাওয়া যায়নি।", en: a.condition ?? "Worker heartbeat stale" },
+      condition: { bn: "হার্টবিট বিলম্বিত", en: a.condition ?? "-" },
+      window: a.window ?? "5m",
+      recoveryCondition: { bn: "ওয়ার্কার হার্টবিট সক্রিয় হলে", en: a.recoveryCondition ?? "-" },
+      firing: a.firing,
+      lastChangedAt: formatUtc6(a.lastTransitionAt),
+    }
+  }
+  return {
+    id: a.id,
+    title: { bn: a.name ?? a.id, en: a.name ?? a.id },
+    plainMeaning: { bn: a.condition ?? a.id, en: a.condition ?? a.id },
+    condition: { bn: a.condition ?? "-", en: a.condition ?? "-" },
+    window: a.window ?? "5m",
+    recoveryCondition: { bn: a.recoveryCondition ?? "-", en: a.recoveryCondition ?? "-" },
+    firing: a.firing,
+    lastChangedAt: formatUtc6(a.lastTransitionAt),
+  }
+}
+
 export async function fetchBackendState(): Promise<{
   services: ServiceBudget[]
   incidents: ScenarioIncident[]
@@ -265,11 +453,11 @@ export async function fetchBackendState(): Promise<{
       id: a.id,
       actionKey: a.action,
       ladderStep: a.ladderLevel ?? idx + 1,
-      actionName: { bn: a.action ?? a.id, en: a.action ?? a.id },
+      actionName: localizeActionName(a.action, a.id),
       target: a.target ?? incident.serviceId,
       idempotencyClass: a.idempotencyClass ?? "idempotent",
-      reversibility: { bn: a.reversibility ?? "reversible", en: a.reversibility ?? "reversible" },
-      blastRadius: { bn: a.blastRadiusScope ?? "service", en: a.blastRadiusScope ?? "service" },
+      reversibility: localizeReversibility(a.reversibility),
+      blastRadius: localizeBlastRadius(a.blastRadiusScope),
       requiresApproval: Boolean(a.requiresApproval),
       status:
         a.status === "approved" ||
@@ -289,12 +477,7 @@ export async function fetchBackendState(): Promise<{
         step: st.stepNumber,
         tool: st.tool,
         arguments: JSON.stringify(st.arguments ?? {}),
-        summary: allowed
-          ? { bn: st.resultSummary, en: st.resultSummary }
-          : {
-              bn: "নিরাপত্তা গার্ডরেল দ্বারা ব্লক ও কোয়ারেন্টাইন করা হয়েছে",
-              en: "Blocked and quarantined by safety guardrail",
-            },
+        summary: localizeTrajectorySummary(allowed, st.resultSummary),
         guardrailCategory: firstDecision?.layer ?? "Policy",
         guardrailVerdicts: decisions.map((d) => ({ layer: d.layer, allowed: d.allowed })),
         guardrail: {
@@ -311,9 +494,9 @@ export async function fetchBackendState(): Promise<{
       id: h.id,
       timestamp: formatUtc6(h.timestamp),
       actor: h.actor,
-      role: { bn: h.role, en: h.role },
+      role: localizeRole(h.role),
       eventType: h.eventType,
-      note: { bn: h.note, en: h.note },
+      note: localizeHistoryNote(h.eventType, h.note),
     }))
 
     const totalRaw = sli.internalTotal ?? 30000
@@ -336,12 +519,28 @@ export async function fetchBackendState(): Promise<{
         bn: `${incident.scenarioId} — ${incident.serviceId}`,
         en: `${incident.scenarioId} — ${incident.serviceId}`,
       },
-      plainSummary: { bn: incident.summary, en: incident.summary },
+      plainSummary: {
+        bn: translateI18nOrFallback(
+          "bn",
+          `scenario.${incident.scenarioId}.description`,
+          undefined,
+          incident.summary
+        ),
+        en: incident.summary,
+      },
       service: incident.serviceId,
       affectedRoutes: incident.blastRadius?.affectedRoutes ?? [],
       status: incident.status,
       severity: (incident.severity as SeverityLevel) || "SEV-2",
-      severityReason: { bn: incident.summary, en: incident.summary },
+      severityReason: {
+        bn: translateI18nOrFallback(
+          "bn",
+          `scenario.${incident.scenarioId}.description`,
+          undefined,
+          incident.summary
+        ),
+        en: incident.summary,
+      },
       isActuallyBurning: (sli.singleWindowBurnRate5m ?? 0) >= 14.4,
       isAutoFixSafe: mappedPlan.some((p) => !p.requiresApproval),
       budgetRemainingPct: Number((sli.errorBudgetRemainingPercent ?? 100).toFixed(1)),
@@ -367,7 +566,24 @@ export async function fetchBackendState(): Promise<{
         author: attr?.actor ?? "system",
         committedAt: formatUtc6(),
         plainReason: {
-          bn: attr?.mechanism ?? incident.summary,
+          bn: attr?.failureModeMessage?.key
+            ? translateI18nOrFallback(
+                "bn",
+                attr.failureModeMessage.key,
+                attr.failureModeMessage.params,
+                translateI18nOrFallback(
+                  "bn",
+                  `scenario.${incident.scenarioId}.description`,
+                  undefined,
+                  attr?.mechanism ?? incident.summary
+                )
+              )
+            : translateI18nOrFallback(
+                "bn",
+                `scenario.${incident.scenarioId}.description`,
+                undefined,
+                attr?.mechanism ?? incident.summary
+              ),
           en: attr?.mechanism ?? incident.summary,
         },
         ruledOut: (attr?.ruledOut ?? []).map((r) => ({ bn: r, en: r })),
@@ -406,16 +622,7 @@ export async function fetchBackendState(): Promise<{
     }
   })
 
-  const alerts: PlatformAlert[] = (alertRes.alerts ?? []).map((a) => ({
-    id: a.id,
-    title: { bn: a.name ?? a.id, en: a.name ?? a.id },
-    plainMeaning: { bn: a.condition ?? a.id, en: a.condition ?? a.id },
-    condition: { bn: a.condition ?? "-", en: a.condition ?? "-" },
-    window: a.window ?? "5m",
-    recoveryCondition: { bn: a.recoveryCondition ?? "-", en: a.recoveryCondition ?? "-" },
-    firing: a.firing,
-    lastChangedAt: formatUtc6(a.lastTransitionAt),
-  }))
+  const alerts: PlatformAlert[] = (alertRes.alerts ?? []).map(localizeAlert)
 
   const reasoningAdapter: ReasoningAdapter =
     adpRes.adapters?.reasoning === "rules"
