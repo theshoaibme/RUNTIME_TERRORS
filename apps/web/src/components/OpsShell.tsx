@@ -9,7 +9,6 @@ import {
   CpuIcon,
   FileSearchIcon,
   HeartPulseIcon,
-  LanguagesIcon,
   LayoutDashboardIcon,
   MoonIcon,
   ScrollTextIcon,
@@ -28,7 +27,6 @@ import { canRoleAccessNav, ROLE_NAV } from "@/lib/routes"
 import type { NavSection } from "@/types/ops"
 import { BrandLogo } from "@/components/ops/BrandLogo"
 import { NotificationBellDrawer } from "@/components/ops/NotificationBellDrawer"
-import { ProfileDropdownMenu } from "@/components/ops/ProfileDropdownMenu"
 import { HeaderGuideMenu, RoleGuideTourDialog } from "@/components/ops/RoleGuideTour"
 import { SidebarUserMenu } from "@/components/ops/SidebarUserMenu"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -88,7 +86,7 @@ const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof ty
 ]
 
 export function OpsShell() {
-  const { lang, setLang, t } = useLanguage()
+  const { t } = useLanguage()
   const { theme, setTheme } = useTheme()
   const {
     currentUser,
@@ -103,8 +101,8 @@ export function OpsShell() {
   const [guideOpen, setGuideOpen] = useState(false)
   const [guideStep, setGuideStep] = useState(0)
   const [showBreadcrumb, setShowBreadcrumb] = useState(() => {
-    if (typeof window === "undefined") return true
-    return localStorage.getItem("chabagan-ops-show-breadcrumb") !== "false"
+    if (typeof window === "undefined") return false
+    return localStorage.getItem("chabagan-ops-show-breadcrumb") === "true"
   })
   const handleToggleBreadcrumb = (checked: boolean) => {
     setShowBreadcrumb(checked)
@@ -345,19 +343,6 @@ export function OpsShell() {
             >
               {isDark ? <SunIcon /> : <MoonIcon />}
             </Button>
-
-            {/* Single Language Toggle Button */}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setLang(lang === "bn" ? "en" : "bn")}
-            >
-              <LanguagesIcon data-icon="inline-start" />
-              {t(UI_TEXT.langToggleLabel)}
-            </Button>
-
-            {/* Redesigned shadcn Profile Dropdown Menu */}
-            <ProfileDropdownMenu />
           </div>
         </header>
 

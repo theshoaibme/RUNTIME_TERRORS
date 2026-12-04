@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ChevronsUpDownIcon, LogOutIcon, RotateCcwIcon, SettingsIcon } from "lucide-react"
+import { ChevronsUpDownIcon, LanguagesIcon, LogOutIcon, RotateCcwIcon, SettingsIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
@@ -24,10 +24,10 @@ interface SidebarUserMenuProps {
 }
 
 export function SidebarUserMenu({
-  showBreadcrumb = true,
+  showBreadcrumb = false,
   onShowBreadcrumbChange,
 }: SidebarUserMenuProps) {
-  const { t } = useLanguage()
+  const { lang, setLang, t } = useLanguage()
   const { currentUser, role, degradedMode, setDegradedMode, resetDemo, logout } = useOps()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const canConfigureSystem =
@@ -92,6 +92,10 @@ export function SidebarUserMenu({
               <DropdownMenuSeparator />
 
               <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => setLang(lang === "bn" ? "en" : "bn")}>
+                  <LanguagesIcon />
+                  <span>{t(UI_TEXT.langToggleLabel)}</span>
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
                   <SettingsIcon />
                   <span>{t(UI_TEXT.settingsTitle)}</span>
