@@ -9,7 +9,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   Table,
   TableBody,
@@ -69,8 +68,7 @@ export function ExclusionsBreakdown() {
         <CardTitle className="text-base">{t(UI_TEXT.exclusionsTitle)}</CardTitle>
       </CardHeader>
       <CardContent className="w-full overflow-x-auto">
-        <ScrollArea className="h-48 w-full">
-        <Table>
+        <Table containerClassName="max-h-48">
           <TableHeader>
             <TableRow>
               <TableHead>{t(UI_TEXT.ruleName)}</TableHead>
@@ -101,7 +99,6 @@ export function ExclusionsBreakdown() {
             ))}
           </TableBody>
         </Table>
-        </ScrollArea>
       </CardContent>
     </Card>
   )

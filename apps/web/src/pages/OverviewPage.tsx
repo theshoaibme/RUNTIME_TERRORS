@@ -13,7 +13,6 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   Select,
   SelectContent,
@@ -188,8 +187,7 @@ export function OverviewPage() {
               <CardTitle className="text-base">{t(UI_TEXT.serviceBudgetsTitle)}</CardTitle>
             </CardHeader>
             <CardContent>
-              <ScrollArea className="h-64 w-full">
-              <Table>
+              <Table containerClassName="max-h-64">
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t(UI_TEXT.tableService)}</TableHead>
@@ -221,7 +219,6 @@ export function OverviewPage() {
                   ))}
                 </TableBody>
               </Table>
-              </ScrollArea>
             </CardContent>
             <CardFooter className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => setActiveNav("alerts")}>

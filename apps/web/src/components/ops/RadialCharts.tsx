@@ -120,8 +120,8 @@ export function RadialServiceRingsCard({ services }: RadialServiceRingsCardProps
           )}
         </div>
 
-        <ScrollArea className="h-56 w-full min-w-0 lg:col-span-7">
-          <Table className="w-full table-fixed">
+        <div className="min-w-0 lg:col-span-7">
+          <Table containerClassName="max-h-56" className="w-full table-fixed">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-36">{t(UI_TEXT.tableService)}</TableHead>
@@ -176,7 +176,7 @@ export function RadialServiceRingsCard({ services }: RadialServiceRingsCardProps
               })}
             </TableBody>
           </Table>
-        </ScrollArea>
+        </div>
       </CardContent>
 
       <CardFooter className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">

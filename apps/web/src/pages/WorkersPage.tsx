@@ -39,7 +39,6 @@ import {
 } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   Select,
   SelectContent,
@@ -478,8 +477,7 @@ export function WorkersPage() {
                   </EmptyHeader>
                 </Empty>
               ) : (
-                <ScrollArea className="h-[460px] w-full">
-                  <Table>
+                <Table containerClassName="max-h-[460px]">
                     <TableHeader>
                       <TableRow>
                         <TableHead>{t(UI_TEXT.tableTime)}</TableHead>
@@ -532,7 +530,6 @@ export function WorkersPage() {
                       ))}
                     </TableBody>
                   </Table>
-                </ScrollArea>
               )}
             </CardContent>
           </Card>
