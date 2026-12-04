@@ -970,6 +970,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         triggerKillSwitch,
         setDegradedMode,
         setActiveScenarioId,
+        replayScenario,
         runAgentOnActive,
         updateExclusions,
         approveAction,
