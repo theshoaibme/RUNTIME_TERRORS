@@ -743,7 +743,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         action_id: actionId,
         decision: "approve",
         actor: currentUser?.email ?? role,
-        role,
+        role: toBackendRole(role),
       })
     )
   }
@@ -775,7 +775,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         action: action.actionKey ?? "roll_back",
         target: action.target,
         actor: currentUser?.email ?? role,
-        role,
+        role: toBackendRole(role),
         idempotency_key: `${activeScenario.id}-${actionId}`,
       })
     )
@@ -806,7 +806,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         action: action.actionKey ?? "roll_back",
         target: action.target,
         actor: currentUser?.email ?? role,
-        role,
+        role: toBackendRole(role),
         idempotency_key: `${activeScenario.id}-${actionId}`,
       })
     )
@@ -834,7 +834,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         plan_id: planId,
         decision: "reject",
         actor: currentUser?.email ?? role,
-        role,
+        role: toBackendRole(role),
       })
     )
   }
@@ -861,7 +861,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         plan_id: planId,
         decision: "escalate",
         actor: currentUser?.email ?? role,
-        role,
+        role: toBackendRole(role),
       })
     )
   }
@@ -1080,7 +1080,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         current_value: activeScenario.attribution.currentValue,
         change_event: activeScenario.attribution.commitSha,
         actor: currentUser?.email ?? role,
-        role,
+        role: toBackendRole(role),
         ruled_out: activeScenario.attribution.ruledOut.map((r) => t(r)),
       })
     )
