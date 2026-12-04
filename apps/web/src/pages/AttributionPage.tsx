@@ -1,17 +1,21 @@
 import { useState } from "react"
-import { CheckCircle2Icon, Edit3Icon, XCircleIcon } from "lucide-react"
+import { CheckCircle2Icon, XCircleIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
 import {
   Dialog,
   DialogContent,
@@ -23,11 +27,22 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@/components/ui/resizable"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import {
+  Trace,
+  TraceDescription,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
 
 export function AttributionPage() {
-  const { t, lang } = useLanguage()
+  const { t } = useLanguage()
   const { activeScenario, correctAttribution } = useOps()
   const attr = activeScenario.attribution
 
@@ -38,10 +53,12 @@ export function AttributionPage() {
 
   const handleSave = () => {
     if (!objName.trim() || !field.trim()) return
-    correctAttribution(objName.trim(), field.trim(), note.trim() || "Updated by operator")
+    correctAttribution(objName.trim(), field.trim(), note.trim() || attr.commitSha)
     setOpen(false)
     setNote("")
   }
+
+  const diffRaw = `${attr.field}: ${attr.previousValue} -> ${attr.currentValue}`
 
   return (
     <div className="flex flex-col gap-6">
@@ -49,23 +66,16 @@ export function AttributionPage() {
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.attrTitle)}</h1>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger render={<Button variant="outline" size="sm" />}>
-            <Edit3Icon data-icon="inline-start" />
             {t(UI_TEXT.correctCauseBtn)}
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>{t(UI_TEXT.correctCauseBtn)}</DialogTitle>
-              <DialogDescription>
-                {lang === "bn"
-                  ? "এআই ভুল করলে সঠিক তথ্য লিখুন।"
-                  : "Update the cause if AI guessed wrong."}
-              </DialogDescription>
+              <DialogDescription>{t(UI_TEXT.editCauseDialogDesc)}</DialogDescription>
             </DialogHeader>
             <FieldGroup>
               <Field>
-                <FieldLabel htmlFor="corr-obj">
-                  {lang === "bn" ? "সার্ভিস / অবজেক্ট" : "Object Name"}
-                </FieldLabel>
+                <FieldLabel htmlFor="corr-obj">{t(UI_TEXT.objectNameLabel)}</FieldLabel>
                 <Input
                   id="corr-obj"
                   value={objName}
@@ -73,9 +83,7 @@ export function AttributionPage() {
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="corr-field">
-                  {lang === "bn" ? "ফিল্ড" : "Field"}
-                </FieldLabel>
+                <FieldLabel htmlFor="corr-field">{t(UI_TEXT.fieldLabel)}</FieldLabel>
                 <Input
                   id="corr-field"
                   value={field}
@@ -83,9 +91,7 @@ export function AttributionPage() {
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="corr-note">
-                  {lang === "bn" ? "কারণ" : "Note"}
-                </FieldLabel>
+                <FieldLabel htmlFor="corr-note">{t(UI_TEXT.noteLabel)}</FieldLabel>
                 <Textarea
                   id="corr-note"
                   value={note}
@@ -97,9 +103,7 @@ export function AttributionPage() {
               <Button variant="outline" onClick={() => setOpen(false)}>
                 {t(UI_TEXT.cancel)}
               </Button>
-              <Button onClick={handleSave}>
-                {lang === "bn" ? "সংরক্ষণ" : "Save"}
-              </Button>
+              <Button onClick={handleSave}>{t(UI_TEXT.saveLabel)}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -120,57 +124,106 @@ export function AttributionPage() {
             <span className="text-muted-foreground">
               • {attr.author} ({attr.committedAt})
             </span>
+            {activeScenario.affectedRoutes.map((route) => (
+              <Badge key={route} variant="secondary">
+                {route}
+              </Badge>
+            ))}
           </div>
         </AlertDescription>
       </Alert>
 
-      {/* Proof Tabs */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">
-            {lang === "bn" ? "প্রমাণ (লগ ও মেট্রিক)" : "Supporting Proof"}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Tabs defaultValue="metric">
-            <TabsList>
-              <TabsTrigger value="metric">{lang === "bn" ? "মেট্রিক" : "Metric"}</TabsTrigger>
-              <TabsTrigger value="log">{lang === "bn" ? "লগ" : "Log"}</TabsTrigger>
-              <TabsTrigger value="trace">{lang === "bn" ? "ট্রেস" : "Trace"}</TabsTrigger>
-            </TabsList>
-            <TabsContent value="metric">
-              <pre className="rounded-lg bg-muted p-3 font-mono text-xs overflow-x-auto">
-                {attr.evidenceMetric}
-              </pre>
-            </TabsContent>
-            <TabsContent value="log">
-              <pre className="rounded-lg bg-muted p-3 font-mono text-xs overflow-x-auto">
-                {attr.evidenceLog}
-              </pre>
-            </TabsContent>
-            <TabsContent value="trace">
-              <pre className="rounded-lg bg-muted p-3 font-mono text-xs overflow-x-auto">
-                {attr.evidenceTrace}
-              </pre>
-            </TabsContent>
-          </Tabs>
-        </CardContent>
-      </Card>
+      {/* Responsive Split-Pane Attribution & Evidence */}
+      <ResizablePanelGroup orientation="horizontal" className="min-h-80 rounded-lg bg-card">
+        <ResizablePanel defaultSize={50} minSize={30} className="p-4">
+          <div className="flex flex-col gap-4">
+            <CodeBlock size="sm">
+              <CodeBlockHeader>
+                <CodeBlockTitle>{t(UI_TEXT.configDiffTitle)}</CodeBlockTitle>
+                <CodeBlockActions>
+                  <CodeBlockCopyButton value={diffRaw} />
+                </CodeBlockActions>
+              </CodeBlockHeader>
+              <CodeBlockContent>
+                <CodeBlockLine variant="removed">
+                  {attr.field}: {attr.previousValue}
+                </CodeBlockLine>
+                <CodeBlockLine variant="added">
+                  {attr.field}: {attr.currentValue}
+                </CodeBlockLine>
+              </CodeBlockContent>
+            </CodeBlock>
 
-      {/* Ruled Out */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">{t(UI_TEXT.ruledOutTitle)}</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          {attr.ruledOut.map((item, idx) => (
-            <div key={idx} className="flex items-center gap-2 text-sm text-muted-foreground">
-              <XCircleIcon className="shrink-0" />
-              <span>{t(item)}</span>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">{t(UI_TEXT.ruledOutTitle)}</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-2">
+                {attr.ruledOut.map((item, idx) => (
+                  <div key={idx} className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <XCircleIcon className="shrink-0" />
+                    <span>{t(item)}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        </ResizablePanel>
+
+        <ResizableHandle withHandle />
+
+        <ResizablePanel defaultSize={50} minSize={30} className="p-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">{t(UI_TEXT.evidenceLinksTitle)}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Tabs defaultValue="metric">
+                <TabsList>
+                  <TabsTrigger value="metric">{t(UI_TEXT.tabMetric)}</TabsTrigger>
+                  <TabsTrigger value="log">{t(UI_TEXT.tabLog)}</TabsTrigger>
+                  <TabsTrigger value="trace">{t(UI_TEXT.tabTrace)}</TabsTrigger>
+                  <TabsTrigger value="query">{t(UI_TEXT.tabQuery)}</TabsTrigger>
+                </TabsList>
+                <TabsContent value="metric">
+                  <CodeBlock size="sm">
+                    <CodeBlockContent>
+                      <CodeBlockLine>{attr.evidenceMetric}</CodeBlockLine>
+                    </CodeBlockContent>
+                  </CodeBlock>
+                </TabsContent>
+                <TabsContent value="log">
+                  <CodeBlock size="sm">
+                    <CodeBlockContent>
+                      <CodeBlockLine>{attr.evidenceLog}</CodeBlockLine>
+                    </CodeBlockContent>
+                  </CodeBlock>
+                </TabsContent>
+                <TabsContent value="trace">
+                  <Trace className="pt-2">
+                    <TraceLine status="error">
+                      <TraceTitle>{attr.evidenceTrace}</TraceTitle>
+                      <TraceDescription>{attr.commitSha}</TraceDescription>
+                    </TraceLine>
+                  </Trace>
+                </TabsContent>
+                <TabsContent value="query">
+                  <CodeBlock size="sm">
+                    <CodeBlockHeader>
+                      <CodeBlockActions>
+                        <CodeBlockCopyButton value={attr.evidenceQuery} />
+                      </CodeBlockActions>
+                    </CodeBlockHeader>
+                    <CodeBlockContent>
+                      <CodeBlockLine>{attr.evidenceQuery}</CodeBlockLine>
+                    </CodeBlockContent>
+                  </CodeBlock>
+                </TabsContent>
+              </Tabs>
+            </CardContent>
+          </Card>
+        </ResizablePanel>
+      </ResizablePanelGroup>
     </div>
   )
 }

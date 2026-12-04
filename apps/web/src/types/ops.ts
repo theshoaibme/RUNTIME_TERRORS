@@ -4,6 +4,9 @@ export type RoleId = "sre" | "platform" | "owner" | "manager"
 
 export type AutonomyLevel = "L0" | "L1" | "L2" | "L3"
 
+export type ReasoningAdapter = "llm" | "rules" | "fault"
+export type TelemetryAdapter = "fixture" | "live"
+
 export type IncidentStatus =
   | "DETECTED"
   | "ATTRIBUTING"
@@ -81,7 +84,9 @@ export interface RecoveryAction {
 export interface AgentTrajectoryStep {
   step: number
   tool: string
+  arguments: string
   summary: LocalizedText
+  guardrailCategory: "Input" | "Tool" | "Output" | "Policy" | "Budget"
   guardrail: LocalizedText
   guardrailStatus: "pass" | "blocked" | "warn"
   durationMs: number

@@ -1,9 +1,8 @@
 import { useState } from "react"
-import { LogOutIcon, SaveIcon, ShieldCheckIcon } from "lucide-react"
+import { CheckCircle2Icon, LogOutIcon, SaveIcon, ShieldAlertIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
-import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -15,16 +14,43 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import {
-  Field,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import type { RoleId } from "@/types/ops"
+
+const ROLE_PERMISSIONS: Record<
+  RoleId,
+  { key: keyof typeof UI_TEXT; allowed: boolean }[]
+> = {
+  sre: [
+    { key: "permApprove", allowed: true },
+    { key: "permExecute", allowed: true },
+    { key: "permEditCause", allowed: true },
+    { key: "permAgentControl", allowed: true },
+  ],
+  platform: [
+    { key: "permApprove", allowed: true },
+    { key: "permExecute", allowed: true },
+    { key: "permEditCause", allowed: true },
+    { key: "permAgentControl", allowed: true },
+  ],
+  owner: [
+    { key: "permApprove", allowed: true },
+    { key: "permEditCause", allowed: true },
+    { key: "permExecute", allowed: false },
+    { key: "permAgentControl", allowed: false },
+  ],
+  manager: [
+    { key: "permReadOnlyBudget", allowed: true },
+    { key: "permApprove", allowed: false },
+    { key: "permExecute", allowed: false },
+    { key: "permAgentControl", allowed: false },
+  ],
+}
 
 export function ProfilePage() {
   const { t, lang } = useLanguage()
-  const { currentUser, updateProfile, logout } = useOps()
+  const { currentUser, services, updateProfile, logout } = useOps()
 
   const [nameBn, setNameBn] = useState(currentUser?.name.bn ?? "")
   const [nameEn, setNameEn] = useState(currentUser?.name.en ?? "")
@@ -38,6 +64,9 @@ export function ProfilePage() {
     .split(" ")
     .map((n) => n[0])
     .join("")
+
+  const ownedServices = services.filter((s) => s.team === currentUser.team)
+  const permissions = ROLE_PERMISSIONS[currentUser.role]
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault()
@@ -54,32 +83,62 @@ export function ProfilePage() {
         </Button>
       </div>
 
-      {/* User Summary + Assigned Role */}
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <Avatar className="size-12">
-                <AvatarFallback>{initials}</AvatarFallback>
-              </Avatar>
-              <div className="flex flex-col gap-1">
-                <CardTitle>{t(currentUser.name)}</CardTitle>
-                <CardDescription>{currentUser.email}</CardDescription>
+      {/* User Summary + Role Permissions + Owned Services */}
+      <div className="grid gap-6 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <Avatar className="size-12">
+                  <AvatarFallback>{initials}</AvatarFallback>
+                </Avatar>
+                <div className="flex flex-col gap-1">
+                  <CardTitle>{t(currentUser.name)}</CardTitle>
+                  <CardDescription>{currentUser.email}</CardDescription>
+                </div>
               </div>
+              <Badge variant="default">{t(ROLE_LABELS[currentUser.role].label)}</Badge>
             </div>
-            <Badge variant="default">{t(ROLE_LABELS[currentUser.role].label)}</Badge>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <Alert>
-            <ShieldCheckIcon />
-            <AlertTitle>
-              {lang === "bn" ? "নির্ধারিত ভূমিকা" : "Assigned Role"}:{" "}
-              {t(ROLE_LABELS[currentUser.role].label)}
-            </AlertTitle>
-          </Alert>
-        </CardContent>
-      </Card>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <span className="text-xs font-medium text-muted-foreground">
+              {t(UI_TEXT.ownedServicesTitle)} ({currentUser.team})
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {ownedServices.length > 0 ? (
+                ownedServices.map((s) => (
+                  <Badge key={s.id} variant="secondary">
+                    {s.name}
+                  </Badge>
+                ))
+              ) : (
+                <Badge variant="outline">All Services</Badge>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">{t(UI_TEXT.permissionsTitle)}</CardTitle>
+            <CardDescription>{t(ROLE_LABELS[currentUser.role].desc)}</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            {permissions.map((perm) => (
+              <div key={perm.key} className="flex items-center gap-2 text-sm">
+                {perm.allowed ? (
+                  <CheckCircle2Icon className="text-primary" />
+                ) : (
+                  <ShieldAlertIcon className="text-muted-foreground" />
+                )}
+                <span className={perm.allowed ? undefined : "text-muted-foreground line-through"}>
+                  {t(UI_TEXT[perm.key])}
+                </span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Edit Profile Form */}
       <Card>
@@ -156,7 +215,7 @@ export function ProfilePage() {
           <CardFooter>
             <Button type="submit">
               <SaveIcon data-icon="inline-start" />
-              {lang === "bn" ? "তথ্য সংরক্ষণ করুন" : "Save Changes"}
+              {t(UI_TEXT.saveLabel)}
             </Button>
           </CardFooter>
         </form>

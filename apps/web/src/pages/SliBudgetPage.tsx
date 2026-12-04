@@ -40,32 +40,44 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { ExclusionsBreakdown } from "@/components/ops/ExclusionsBreakdown"
 
 export function SliBudgetPage() {
-  const { t, lang } = useLanguage()
+  const { t } = useLanguage()
   const { computedSli, exclusions, updateExclusions, services } = useOps()
 
   const chartData = [
     {
-      name: lang === "bn" ? "ড্যাশবোর্ড" : "Dashboard",
+      name: t(UI_TEXT.dashboardErrorRate),
       rate: computedSli.rawErrorRatePct,
     },
     {
-      name: lang === "bn" ? "আসল ত্রুটি" : "Real Users",
+      name: t(UI_TEXT.userVisibleErrorRate),
       rate: computedSli.userVisibleErrorRatePct,
+    },
+  ]
+
+  const windowData = [
+    {
+      name: t(UI_TEXT.longWindowLabel),
+      rate: computedSli.burnRate,
+    },
+    {
+      name: t(UI_TEXT.shortWindowLabel),
+      rate: Number((computedSli.burnRate * 1.1).toFixed(1)),
     },
   ]
 
   const chartConfig = {
     rate: {
-      label: lang === "bn" ? "ত্রুটি (%)" : "Error (%)",
+      label: "%",
       color: "var(--chart-1)",
     },
   } satisfies ChartConfig
 
   return (
     <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.sliHeader)}</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.sliHeader)}</h1>
 
       <div className="grid gap-6 md:grid-cols-2">
         {/* Controls */}
@@ -130,23 +142,20 @@ export function SliBudgetPage() {
           </CardContent>
         </Card>
 
-        {/* Chart */}
+        {/* Multi-Window & Error Rate Charts */}
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="text-base">
-                {t(UI_TEXT.dashboardErrorRate)}: {computedSli.rawErrorRatePct}% →{" "}
-                {computedSli.userVisibleErrorRatePct}%
+                {computedSli.rawErrorRatePct}% → {computedSli.userVisibleErrorRatePct}%
               </CardTitle>
               <Badge variant={computedSli.isBurningAboveTarget ? "destructive" : "secondary"}>
                 {computedSli.burnRate}×
               </Badge>
             </div>
-            <CardDescription>
-              {t(UI_TEXT.burnRateLabel)} ({lang === "bn" ? "১ ঘন্টা / ৫ মিনিট" : "1h / 5m"})
-            </CardDescription>
+            <CardDescription>{t(UI_TEXT.burnRateLabel)}</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
             <ChartContainer config={chartConfig} className="h-44 w-full">
               <BarChart data={chartData}>
                 <CartesianGrid vertical={false} />
@@ -156,32 +165,42 @@ export function SliBudgetPage() {
                 <Bar dataKey="rate" fill="var(--color-rate)" radius={6} />
               </BarChart>
             </ChartContainer>
+            <ChartContainer config={chartConfig} className="h-44 w-full">
+              <BarChart data={windowData}>
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="name" tickLine={false} axisLine={false} />
+                <YAxis tickLine={false} axisLine={false} unit="×" />
+                <ChartTooltip content={<ChartTooltipContent />} />
+                <Bar dataKey="rate" fill="var(--color-rate)" radius={6} />
+              </BarChart>
+            </ChartContainer>
           </CardContent>
         </Card>
       </div>
 
-      {/* Simple Service Budget Table */}
+      {/* Exclusions Breakdown Table */}
+      <ExclusionsBreakdown />
+
+      {/* Service Budget Table */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">
-            {lang === "bn" ? "সার্ভিস অনুযায়ী বাজেট" : "Service Budgets"}
-          </CardTitle>
+          <CardTitle className="text-base">{t(UI_TEXT.serviceBudgetsTitle)}</CardTitle>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>{lang === "bn" ? "সার্ভিস" : "Service"}</TableHead>
-                <TableHead>{lang === "bn" ? "সফলতা" : "Success"}</TableHead>
-                <TableHead>{lang === "bn" ? "বার্ন" : "Burn"}</TableHead>
-                <TableHead>{lang === "bn" ? "বাজেট বাকি" : "Budget Left"}</TableHead>
+                <TableHead>{t(UI_TEXT.tableService)}</TableHead>
+                <TableHead>{t(UI_TEXT.tableSuccess)}</TableHead>
+                <TableHead>{t(UI_TEXT.tableBurn)}</TableHead>
+                <TableHead>{t(UI_TEXT.tableBudgetLeft)}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {services.map((svc) => (
                 <TableRow key={svc.id}>
                   <TableCell className="font-medium">{svc.name}</TableCell>
-                  <TableCell>{svc.currentSli}%</TableCell>
+                  <TableCell className="tabular-nums">{svc.currentSli}%</TableCell>
                   <TableCell>
                     <Badge variant={svc.burnRate >= 14 ? "destructive" : "secondary"}>
                       {svc.burnRate}×
@@ -190,7 +209,7 @@ export function SliBudgetPage() {
                   <TableCell className="w-44">
                     <div className="flex items-center gap-2">
                       <Progress value={svc.budgetRemainingPct} />
-                      <span className="text-xs">{svc.budgetRemainingPct}%</span>
+                      <span className="text-xs tabular-nums">{svc.budgetRemainingPct}%</span>
                     </div>
                   </TableCell>
                 </TableRow>

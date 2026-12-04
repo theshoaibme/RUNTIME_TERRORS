@@ -20,9 +20,16 @@ import { useTheme } from "@/components/theme-provider"
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
-import type { NavSection } from "@/types/ops"
+import type { NavSection, RoleId } from "@/types/ops"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -83,6 +90,12 @@ const ProfilePage = lazy(() =>
   import("@/pages/ProfilePage").then((m) => ({ default: m.ProfilePage }))
 )
 
+const ROLE_NAV: Record<RoleId, NavSection[]> = {
+  sre: ["overview", "sli", "attribution", "recovery", "agent", "alerts", "profile"],
+  platform: ["overview", "attribution", "recovery", "sli", "agent", "profile"],
+  owner: ["overview", "attribution", "recovery", "alerts", "profile"],
+  manager: ["overview", "sli", "alerts", "profile"],
+}
 const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof typeof UI_TEXT }[] = [
   { id: "overview", icon: LayoutDashboardIcon, labelKey: "navOverview" },
   { id: "sli", icon: ActivityIcon, labelKey: "navSli" },
@@ -114,7 +127,9 @@ export function OpsShell() {
     return <LoginPage />
   }
 
+  const visibleNavItems = NAV_ITEMS.filter((item) => ROLE_NAV[role].includes(item.id))
   const firingCount = alerts.filter((a) => a.firing).length
+  const activeNavItem = visibleNavItems.find((n) => n.id === activeNav) ?? visibleNavItems[0]
 
   const renderPage = () => {
     switch (activeNav) {
@@ -131,7 +146,7 @@ export function OpsShell() {
       case "alerts":
         return <AlertsHistoryPage />
       case "profile":
-        return <ProfilePage />
+        return <ProfilePage key={currentUser.id} />
     }
   }
 
@@ -150,7 +165,7 @@ export function OpsShell() {
             <SidebarGroupLabel>{t(UI_TEXT.navGroupMain)}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {NAV_ITEMS.map((item) => {
+                {visibleNavItems.map((item) => {
                   const Icon = item.icon
                   return (
                     <SidebarMenuItem key={item.id}>
@@ -168,7 +183,7 @@ export function OpsShell() {
             </SidebarGroupContent>
           </SidebarGroup>
         </SidebarContent>
-        <SidebarFooter className="p-4 flex flex-col gap-3">
+        <SidebarFooter className="flex flex-col gap-3 p-4">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="text-muted-foreground">{t(UI_TEXT.degradedMode)}</span>
             <Switch checked={degradedMode} onCheckedChange={setDegradedMode} />
@@ -185,14 +200,35 @@ export function OpsShell() {
       </Sidebar>
 
       <SidebarInset>
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
+        <header className="flex flex-wrap items-center justify-between gap-3 bg-card px-4 py-3">
           <div className="flex items-center gap-3">
             <SidebarTrigger />
             <Separator orientation="vertical" className="h-5" />
-            <Badge variant="outline">{autonomy}</Badge>
+            <Breadcrumb>
+              <BreadcrumbList>
+                <BreadcrumbItem className="hidden sm:inline-flex">
+                  <span>{t(UI_TEXT.appTitle)}</span>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator className="hidden sm:inline-flex" />
+                <BreadcrumbItem>
+                  <BreadcrumbPage>{t(UI_TEXT[activeNavItem.labelKey])}</BreadcrumbPage>
+                </BreadcrumbItem>
+              </BreadcrumbList>
+            </Breadcrumb>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Live Kill-Switch / Degraded-Mode status badge */}
+            {degradedMode ? (
+              <Badge variant="destructive">{t(UI_TEXT.degradedBadge)}</Badge>
+            ) : autonomy === "L0" ? (
+              <Badge variant="destructive">{t(UI_TEXT.killSwitchActiveBadge)}</Badge>
+            ) : (
+              <Badge variant="secondary">
+                {autonomy} • {t(UI_TEXT.liveHealthyBadge)}
+              </Badge>
+            )}
+
             {/* Notification Bell with Side Drawer */}
             <Sheet>
               <SheetTrigger
@@ -205,18 +241,12 @@ export function OpsShell() {
                 }
               >
                 <BellIcon data-icon="inline-start" />
-                {firingCount > 0 && (
-                  <Badge variant="destructive">{firingCount}</Badge>
-                )}
+                {firingCount > 0 && <Badge variant="destructive">{firingCount}</Badge>}
               </SheetTrigger>
               <SheetContent side="right">
                 <SheetHeader>
                   <SheetTitle>{t(UI_TEXT.alertsTitle)}</SheetTitle>
-                  <SheetDescription>
-                    {lang === "bn"
-                      ? "সিস্টেমের বর্তমান সতর্কতাগুলো এখানে দেখুন।"
-                      : "Live platform alerts at a glance."}
-                  </SheetDescription>
+                  <SheetDescription>{t(UI_TEXT.alertsDrawerSub)}</SheetDescription>
                 </SheetHeader>
                 <div className="flex flex-col gap-3 px-4 pb-4">
                   {alerts.map((al) => (
@@ -225,13 +255,7 @@ export function OpsShell() {
                       <AlertTitle className="flex items-center justify-between gap-2">
                         <span>{t(al.title)}</span>
                         <Badge variant={al.firing ? "destructive" : "secondary"}>
-                          {al.firing
-                            ? lang === "bn"
-                              ? "সক্রিয়"
-                              : "ACTIVE"
-                            : lang === "bn"
-                              ? "স্বাভাবিক"
-                              : "OK"}
+                          {al.firing ? t(UI_TEXT.statusActive) : t(UI_TEXT.statusClear)}
                         </Badge>
                       </AlertTitle>
                       <AlertDescription>{t(al.plainMeaning)}</AlertDescription>
@@ -245,7 +269,7 @@ export function OpsShell() {
             <Button
               variant="outline"
               size="icon-sm"
-              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              aria-label={theme === "dark" ? t(UI_TEXT.switchToLight) : t(UI_TEXT.switchToDark)}
               onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             >
               {theme === "dark" ? <SunIcon /> : <MoonIcon />}
@@ -258,10 +282,10 @@ export function OpsShell() {
               onClick={() => setLang(lang === "bn" ? "en" : "bn")}
             >
               <LanguagesIcon data-icon="inline-start" />
-              {lang === "bn" ? "English" : "বাংলা"}
+              {t(UI_TEXT.langToggleLabel)}
             </Button>
 
-            {/* Logged-in User Menu (icon only in header, name inside menu) */}
+            {/* Icon-only User Menu */}
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -286,14 +310,12 @@ export function OpsShell() {
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
                   <DropdownMenuItem onClick={() => setActiveNav("profile")}>
-                    <UserIcon />
                     <span>{t(UI_TEXT.navProfile)}</span>
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
                   <DropdownMenuItem onClick={logout}>
-                    <LogOutIcon />
                     <span>{t(UI_TEXT.logoutBtn)}</span>
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
@@ -314,10 +336,11 @@ export function OpsShell() {
             fallback={
               <div className="flex flex-col gap-4">
                 <Skeleton className="h-24 w-full" />
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  <Skeleton className="h-36 w-full" />
-                  <Skeleton className="h-36 w-full" />
-                  <Skeleton className="h-36 w-full" />
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <Skeleton className="h-32 w-full" />
+                  <Skeleton className="h-32 w-full" />
+                  <Skeleton className="h-32 w-full" />
+                  <Skeleton className="h-32 w-full" />
                 </div>
               </div>
             }
@@ -325,10 +348,11 @@ export function OpsShell() {
             {isLoading ? (
               <div className="flex flex-col gap-4">
                 <Skeleton className="h-24 w-full" />
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  <Skeleton className="h-36 w-full" />
-                  <Skeleton className="h-36 w-full" />
-                  <Skeleton className="h-36 w-full" />
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <Skeleton className="h-32 w-full" />
+                  <Skeleton className="h-32 w-full" />
+                  <Skeleton className="h-32 w-full" />
+                  <Skeleton className="h-32 w-full" />
                 </div>
               </div>
             ) : (

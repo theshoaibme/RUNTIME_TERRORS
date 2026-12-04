@@ -263,6 +263,351 @@ export const UI_TEXT = {
     bn: "কাজের ইতিহাস (UTC+6)",
     en: "Action History (UTC+6)",
   },
+  // ReUI Upgrade keys (100% en + bn parity)
+  kpiEdgeSli: {
+    bn: "এজ এসএলআই (SLI)",
+    en: "Edge SLI",
+  },
+  kpiBudgetLeft: {
+    bn: "৩০ দিনের বাজেট বাকি",
+    en: "30-Day Budget Left",
+  },
+  kpiBurnRate: {
+    bn: "বার্ন রেট (১ ঘন্টা / ৫ মি.)",
+    en: "Burn Rate (1h / 5m)",
+  },
+  kpiActiveIncidents: {
+    bn: "সক্রিয় ঘটনা",
+    en: "Active Incidents",
+  },
+  exclusionsTitle: {
+    bn: "এক্সক্লুশন বিশ্লেষণ",
+    en: "Exclusions Breakdown",
+  },
+  exclusionsSub: {
+    bn: "প্রতিটি নিয়ম বাদ দিলে এসএলআই কত হয় তা পাশাপাশি দেখুন।",
+    en: "Each rule's removed requests and SLI without that exclusion.",
+  },
+  ruleName: {
+    bn: "নিয়ম",
+    en: "Rule",
+  },
+  removedCount: {
+    bn: "বাদ দেওয়া রিকোয়েস্ট",
+    en: "Removed Requests",
+  },
+  sliWithoutRule: {
+    bn: "এই নিয়ম ছাড়া এসএলআই",
+    en: "SLI Without Rule",
+  },
+  sliWithRule: {
+    bn: "বর্তমান এসএলআই",
+    en: "Current SLI",
+  },
+  ruleActive: {
+    bn: "সক্রিয়",
+    en: "Active",
+  },
+  ruleOff: {
+    bn: "বন্ধ",
+    en: "Off",
+  },
+  searchPlaceholder: {
+    bn: "খুঁজুন...",
+    en: "Search...",
+  },
+  filterAllSeverity: {
+    bn: "সব তীব্রতা",
+    en: "All Severities",
+  },
+  filterAllStatus: {
+    bn: "সব অবস্থা",
+    en: "All Statuses",
+  },
+  noResultsTitle: {
+    bn: "কোনো তথ্য পাওয়া যায়নি",
+    en: "No matching records",
+  },
+  noResultsDesc: {
+    bn: "ফিল্টার পরিবর্তন করে আবার চেষ্টা করুন।",
+    en: "Try clearing or adjusting your search filters.",
+  },
+  inspectAction: {
+    bn: "বিস্তারিত",
+    en: "Inspect",
+  },
+  openCaseAction: {
+    bn: "কেস খুলুন",
+    en: "Open Case",
+  },
+  incidentDirectoryTitle: {
+    bn: "ঘটনা তালিকা",
+    en: "Incident Directory",
+  },
+  configDiffTitle: {
+    bn: "কনফিগ পরিবর্তন (Diff)",
+    en: "Configuration Diff",
+  },
+  evidenceLinksTitle: {
+    bn: "প্রমাণ ও ট্রেস",
+    en: "Evidence & Trace",
+  },
+  tabMetric: {
+    bn: "মেট্রিক",
+    en: "Metric",
+  },
+  tabLog: {
+    bn: "লগ",
+    en: "Log",
+  },
+  tabTrace: {
+    bn: "ট্রেস স্প্যান",
+    en: "Trace Span",
+  },
+  tabQuery: {
+    bn: "কোয়েরি",
+    en: "Query",
+  },
+  ladderStepLabel: {
+    bn: "ধাপ",
+    en: "Step",
+  },
+  reversibilityLabel: {
+    bn: "রিভার্সিবল",
+    en: "Reversibility",
+  },
+  blastRadiusLabel: {
+    bn: "ব্লাস্ট রেডিয়াস",
+    en: "Blast Radius",
+  },
+  guardrailLabel: {
+    bn: "গার্ডরেল",
+    en: "Guardrail",
+  },
+  argumentsLabel: {
+    bn: "আর্গুমেন্ট",
+    en: "Arguments",
+  },
+  durationLabel: {
+    bn: "সময়",
+    en: "Duration",
+  },
+  tokensLabel: {
+    bn: "টোকেন",
+    en: "Tokens",
+  },
+  killSwitchActiveBadge: {
+    bn: "কিল সুইচ সক্রিয় (L0)",
+    en: "Kill Switch Active (L0)",
+  },
+  degradedBadge: {
+    bn: "ডিগ্রেডেড মোড",
+    en: "Degraded Mode",
+  },
+  liveHealthyBadge: {
+    bn: "সিস্টেম সচল",
+    en: "Healthy",
+  },
+  statusActive: {
+    bn: "সক্রিয়",
+    en: "ACTIVE",
+  },
+  statusClear: {
+    bn: "স্বাভাবিক",
+    en: "CLEAR",
+  },
+  tableTime: {
+    bn: "সময়",
+    en: "Time",
+  },
+  tableWho: {
+    bn: "কে",
+    en: "Actor",
+  },
+  tableEvent: {
+    bn: "ইভেন্ট",
+    en: "Event",
+  },
+  tableWhat: {
+    bn: "বিবরণ",
+    en: "Details",
+  },
+  tableService: {
+    bn: "সার্ভিস",
+    en: "Service",
+  },
+  tableSeverity: {
+    bn: "তীব্রতা",
+    en: "Severity",
+  },
+  tableStatus: {
+    bn: "অবস্থা",
+    en: "Status",
+  },
+  tableBurn: {
+    bn: "বার্ন",
+    en: "Burn",
+  },
+  tableSuccess: {
+    bn: "সফলতা",
+    en: "Success",
+  },
+  tableBudgetLeft: {
+    bn: "বাজেট বাকি",
+    en: "Budget Left",
+  },
+  serviceBudgetsTitle: {
+    bn: "সার্ভিস অনুযায়ী বাজেট",
+    en: "Service Budgets",
+  },
+  longWindowLabel: {
+    bn: "দীর্ঘ উইন্ডো (১ ঘন্টা)",
+    en: "Long Window (1h)",
+  },
+  shortWindowLabel: {
+    bn: "সংক্ষিপ্ত উইন্ডো (৫ মি.)",
+    en: "Short Window (5m)",
+  },
+  editLabel: {
+    bn: "সম্পাদনা",
+    en: "Edit",
+  },
+  saveLabel: {
+    bn: "সংরক্ষণ",
+    en: "Save",
+  },
+  reopenLabel: {
+    bn: "পুনরায় খুলুন",
+    en: "Reopen",
+  },
+  takeOverLabel: {
+    bn: "দায়িত্ব নিন",
+    en: "Take Over",
+  },
+  adaptersTitle: {
+    bn: "অ্যাডাপ্টার পরিবর্তন",
+    en: "Runtime Adapters",
+  },
+  reasoningLabel: {
+    bn: "এআই মডেল",
+    en: "Reasoning",
+  },
+  telemetryLabel: {
+    bn: "টেলিমেট্রি",
+    en: "Telemetry",
+  },
+  verifiedLabel: {
+    bn: "যাচাই শেষ",
+    en: "Verified",
+  },
+  unverifiedLabel: {
+    bn: "যাচাই বাকি",
+    en: "Unverified",
+  },
+  switchToLight: {
+    bn: "লাইট মোড",
+    en: "Switch to light mode",
+  },
+  switchToDark: {
+    bn: "ডার্ক মোড",
+    en: "Switch to dark mode",
+  },
+  langToggleLabel: {
+    bn: "English",
+    en: "বাংলা",
+  },
+  alertsDrawerSub: {
+    bn: "সিস্টেমের বর্তমান সতর্কতা।",
+    en: "Live platform alerts.",
+  },
+  editPlanTitle: {
+    bn: "সমাধানের ধাপ সম্পাদনা",
+    en: "Edit Plan Step",
+  },
+  actionNameLabel: {
+    bn: "কাজের নাম",
+    en: "Action Name",
+  },
+  targetLabel: {
+    bn: "টার্গেট",
+    en: "Target",
+  },
+  viewSafetyChecks: {
+    bn: "নিরাপত্তা পরীক্ষা দেখুন",
+    en: "View safety checks",
+  },
+  managerReadOnlyNotice: {
+    bn: "ম্যানেজার: শুধু দেখার অনুমতি",
+    en: "Manager: Read-only",
+  },
+  ownerApproveOnlyNotice: {
+    bn: "সার্ভিস মালিক: শুধু অনুমোদন",
+    en: "Owner: Approve only",
+  },
+  editCauseDialogDesc: {
+    bn: "এআই ভুল করলে সঠিক তথ্য লিখুন।",
+    en: "Update the cause if AI guessed wrong.",
+  },
+  objectNameLabel: {
+    bn: "সার্ভিস / অবজেক্ট",
+    en: "Object Name",
+  },
+  fieldLabel: {
+    bn: "ফিল্ড",
+    en: "Field",
+  },
+  noteLabel: {
+    bn: "কারণ",
+    en: "Note",
+  },
+  srePanelTitle: {
+    bn: "এসআরই কন্ট্রোল প্যানেল",
+    en: "SRE On-Call Panel",
+  },
+  platformPanelTitle: {
+    bn: "প্ল্যাটফর্ম ও গিট-অপস প্যানেল",
+    en: "Platform & GitOps Panel",
+  },
+  ownerPanelTitle: {
+    bn: "সার্ভিস মালিক প্যানেল",
+    en: "Service Owner Panel",
+  },
+  managerPanelTitle: {
+    bn: "ম্যানেজার বাজেট প্যানেল",
+    en: "Manager Budget Panel",
+  },
+  reopenReasonDefault: {
+    bn: "পুনরায় সমস্যা দেখা দিয়েছে",
+    en: "Symptom recurred",
+  },
+  permissionsTitle: {
+    bn: "আপনার অনুমতিসমূহ",
+    en: "Your Permissions",
+  },
+  ownedServicesTitle: {
+    bn: "দায়িত্বপ্রাপ্ত সার্ভিস",
+    en: "Owned Services",
+  },
+  permApprove: {
+    bn: "সমাধান অনুমোদন / বাতিল",
+    en: "Approve / Reject Fixes",
+  },
+  permExecute: {
+    bn: "সমাধান কার্যকর ও যাচাই",
+    en: "Execute & Verify Fixes",
+  },
+  permEditCause: {
+    bn: "মূল কারণ সংশোধন",
+    en: "Edit Root Cause",
+  },
+  permAgentControl: {
+    bn: "এআই এজেন্ট ও কিল সুইচ",
+    en: "AI Agent & Kill Switch",
+  },
+  permReadOnlyBudget: {
+    bn: "বাজেট ও অডিট পর্যবেক্ষণ (শুধু দেখা)",
+    en: "Budget & Audit Oversight (Read-Only)",
+  },
 }
 
 export const ROLE_LABELS: Record<RoleId, { label: LocalizedText; desc: LocalizedText }> = {

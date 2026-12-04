@@ -1,15 +1,22 @@
+import { useMemo, useState } from "react"
 import { BellRingIcon, CheckCircle2Icon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
+import type { HistoryEvent } from "@/types/ops"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { Input } from "@/components/ui/input"
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
 import {
   Table,
   TableBody,
@@ -20,14 +27,26 @@ import {
 } from "@/components/ui/table"
 
 export function AlertsHistoryPage() {
-  const { t, lang } = useLanguage()
+  const { t } = useLanguage()
   const { alerts, activeScenario } = useOps()
+
+  const [query, setQuery] = useState("")
+  const [inspected, setInspected] = useState<HistoryEvent | null>(null)
+
+  const filteredHistory = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return activeScenario.history
+    return activeScenario.history.filter(
+      (evt) =>
+        evt.eventType.toLowerCase().includes(q) ||
+        t(evt.role).toLowerCase().includes(q) ||
+        t(evt.note).toLowerCase().includes(q)
+    )
+  }, [activeScenario.history, query, t])
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.alertsTitle)}</h1>
-      </div>
+      <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.alertsTitle)}</h1>
 
       {/* 3 Clean Alerts */}
       <div className="grid gap-4 md:grid-cols-3">
@@ -37,13 +56,7 @@ export function AlertsHistoryPage() {
             <AlertTitle className="flex items-center justify-between gap-2">
               <span>{t(al.title)}</span>
               <Badge variant={al.firing ? "destructive" : "secondary"}>
-                {al.firing
-                  ? lang === "bn"
-                    ? "সক্রিয়"
-                    : "ACTIVE"
-                  : lang === "bn"
-                    ? "স্বাভাবিক"
-                    : "OK"}
+                {al.firing ? t(UI_TEXT.statusActive) : t(UI_TEXT.statusClear)}
               </Badge>
             </AlertTitle>
             <AlertDescription>{t(al.plainMeaning)}</AlertDescription>
@@ -51,36 +64,87 @@ export function AlertsHistoryPage() {
         ))}
       </div>
 
-      {/* Clean 3-column History Table */}
+      {/* Faceted Audit History Table + Slide-Over Inspector */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">{t(UI_TEXT.historyTitle)}</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <CardTitle className="text-base">{t(UI_TEXT.historyTitle)}</CardTitle>
+            <Input
+              className="w-52"
+              placeholder={t(UI_TEXT.searchPlaceholder)}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{lang === "bn" ? "সময়" : "Time"}</TableHead>
-                <TableHead>{lang === "bn" ? "কে" : "Who"}</TableHead>
-                <TableHead>{lang === "bn" ? "কী ঘটেছে" : "What Happened"}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {activeScenario.history.map((evt) => (
-                <TableRow key={evt.id}>
-                  <TableCell className="font-mono text-xs whitespace-nowrap">
-                    {evt.timestamp}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="outline">{t(evt.role)}</Badge>
-                  </TableCell>
-                  <TableCell className="text-sm">{t(evt.note)}</TableCell>
+          {filteredHistory.length === 0 ? (
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>{t(UI_TEXT.noResultsTitle)}</EmptyTitle>
+                <EmptyDescription>{t(UI_TEXT.noResultsDesc)}</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t(UI_TEXT.tableTime)}</TableHead>
+                  <TableHead>{t(UI_TEXT.tableWho)}</TableHead>
+                  <TableHead>{t(UI_TEXT.tableWhat)}</TableHead>
+                  <TableHead>{t(UI_TEXT.inspectAction)}</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {filteredHistory.map((evt) => (
+                  <TableRow key={evt.id}>
+                    <TableCell className="font-mono text-xs whitespace-nowrap">
+                      {evt.timestamp}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline">{t(evt.role)}</Badge>
+                    </TableCell>
+                    <TableCell className="text-sm">{t(evt.note)}</TableCell>
+                    <TableCell>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setInspected(evt)}
+                      >
+                        {t(UI_TEXT.inspectAction)}
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
+
+      <Sheet open={inspected !== null} onOpenChange={(o) => !o && setInspected(null)}>
+        <SheetContent side="right">
+          {inspected && (
+            <>
+              <SheetHeader>
+                <Badge variant="outline" className="w-fit">
+                  {inspected.eventType}
+                </Badge>
+                <SheetTitle>{t(inspected.role)}</SheetTitle>
+                <SheetDescription className="font-mono text-xs">
+                  {inspected.timestamp}
+                </SheetDescription>
+              </SheetHeader>
+              <div className="flex flex-col gap-3 px-4 text-sm">
+                <div className="rounded-lg bg-muted p-3">{t(inspected.note)}</div>
+                <div className="text-xs text-muted-foreground font-mono">
+                  {inspected.id} • {inspected.actor}
+                </div>
+              </div>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   )
 }
