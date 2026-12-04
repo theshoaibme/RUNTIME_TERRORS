@@ -21,7 +21,11 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 
-export function LoginPage() {
+type LoginPageProps = {
+  onBack?: () => void
+}
+
+export function LoginPage({ onBack }: LoginPageProps) {
   const { lang, setLang, t } = useLanguage()
   const { theme, setTheme } = useTheme()
   const { users, loginWithCredentials, loginAsDemoUser } = useOps()
@@ -45,7 +49,14 @@ export function LoginPage() {
   return (
     <div className="flex min-h-svh flex-col justify-between p-4 md:p-6">
       <div className="flex items-center justify-between gap-2">
-        <BrandLogo compact />
+        <div className="flex items-center gap-2">
+          {onBack && (
+            <Button variant="ghost" size="sm" onClick={onBack}>
+              {t(UI_TEXT.loginBack)}
+            </Button>
+          )}
+          <BrandLogo compact />
+        </div>
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
