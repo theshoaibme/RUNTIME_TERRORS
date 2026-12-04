@@ -1,94 +1,211 @@
-# System Architecture
+# CHA-BAGAN OPS AI — Complete System Architecture
 
-**Source:** [CHA-BAGAN-OPS-AI-statement.docx.md](../CHA-BAGAN-OPS-AI-statement.docx.md) (Sections 2, 14, 18, 19).
-
----
-
-## 1. Workflow Pipeline
-
-- **Part I (5 stages):** `Observe (R1) → Attribute (R2) → Decide (R3, R4) → Remediate (R5) → Verify (R6)`.
-- **Part II (8 stages):** `Collect (R7) → Observe (R1, R8) → Correlate (R9) → Attribute (R2, R10) → Decide (R3, R4) → Remediate (R5, R11) → Verify (R6, R12) → Learn (R14)`.
-- Any stage can end the chain early with a recorded reason (e.g., Observe finds no user-visible burn; Attribute declines due to insufficient evidence; Decide holds for human approval or controller conflict).
+This document describes the **as-built system architecture** of **CHA-BAGAN OPS AI**, a service-mesh SLO monitoring, root-cause attribution, and bounded AI remediation platform implemented as a Bun + Turborepo monorepo.
 
 ---
 
-## 2. Mandatory Architecture: Hexagonal (Ports & Adapters) (Section 19)
+## 1. Monorepo & Workspace Topology
 
-**Rule:** The **domain core** (SLO arithmetic, exclusions, attribution, safety chain, guardrails, lifecycle, audit model) imports **no** framework, database driver, HTTP client, LLM SDK, telemetry client, Git, or Kubernetes library.
+| Workspace | Package | Stack | Responsibility |
+| :--- | :--- | :--- | :--- |
+| `apps/core` | `@cha-bagan/core` | Bun, Hono `^4.6.14`, Zod, SQLite / `postgres` | Hexagonal domain core, HTTP/SSE API server (`:4001`), background worker (`src/worker.ts`), and all port adapters |
+| `apps/web` | `@cha-bagan/web` | React 19, Vite 8, Tailwind CSS v4, shadcn/ui + Base UI, Recharts | Operator console SPA (`:5173`), RBAC navigation, bilingual `en`/`bn` UI, live SSE log/worker streaming, theme customization |
+| `packages/i18n` | `@cha-bagan/i18n` | TypeScript, JSON dictionaries | Shared bilingual localization (`src/en.json`, `src/bn.json`) and parity verification tests |
+| `config/` | — | JSON | Externalized policy & SLO definitions (`platform.config.json`, `slo.config.json`) |
+| `otel/`, `nginx/` | — | OTel Collector, Prometheus, Loki, Tempo, Nginx | Local observability pipeline and reverse-proxy load balancing across core API replicas |
 
-### Required Ports
+---
 
-| Direction | Port | Adapters |
+## 2. High-Level Runtime & Deployment Topology
+
+```mermaid
+flowchart LR
+  User["Operator Browser"] -->|"HTTP :8080 / :5173"| Nginx["Nginx Reverse Proxy (:8080)"]
+  Nginx -->|"/"| Web["apps/web (React 19 + Vite SPA)"]
+  Nginx -->|"/api/*"| Api1["core-api-1 (Hono :4001)"]
+  Nginx -->|"/api/*"| Api2["core-api-2 (Hono :4001)"]
+
+  Api1 <--> Store["Shared AuditStore (SQLite / PostgreSQL)"]
+  Api2 <--> Store
+  Worker["core-worker (src/worker.ts)"] <--> Store
+
+  Api1 -->|"Metrics / Logs / Traces"| OTel["LiveOtelTelemetryAdapter"]
+  OTel --> Prom["Prometheus (:9090)"]
+  OTel --> Loki["Loki (:3100)"]
+  OTel --> Tempo["Tempo (:3200)"]
+  Collector["OTel Collector (:4317/:4318)"] --> Prom
+  Collector --> Loki
+  Collector --> Tempo
+
+  Api1 -->|"Optional LLM Reasoning"| LLM["OpenAI-Compatible LLM API"]
+  Worker -->|"Optional Git PR Remediation"| Git["GitHub / GitLab / Gitea / Bitbucket"]
+```
+
+- **Multi-Instance Serving (`docker-compose.yml`):** `nginx` load-balances `/api/*` across `core-api-1` and `core-api-2`, both sharing a persistent `AuditStore` (`SqliteAuditStore` on `shared-data:/app/data/cha-bagan.db` or `PostgresAuditStore` when `DATABASE_URL` is configured).
+- **Decoupled Worker (`apps/core/src/worker.ts`):** Executes queued outbox remediation actions and periodic background ticks independently from HTTP request handlers via `WorkerService`.
+
+---
+
+## 3. Backend Hexagonal Architecture (`apps/core`)
+
+`apps/core` enforces strict **Ports & Adapters** separation, verified by `apps/core/tests/architecture.test.ts` (the `domain/` directory must not import frameworks, database drivers, HTTP clients, LLM SDKs, Git, or Kubernetes libraries).
+
+```mermaid
+flowchart TB
+  subgraph Driving["Driving Layer"]
+    HTTP["Hono HTTP & SSE Server (infrastructure/http/server.ts)"]
+    WorkerEntry["Background Worker (src/worker.ts)"]
+  end
+
+  subgraph App["Application Layer (src/application/)"]
+    IncSvc["IncidentService"]
+    WrkSvc["WorkerService"]
+    LogBus["LogStreamBus"]
+    SelfTel["SelfTelemetryService"]
+  end
+
+  subgraph Domain["Domain Core (src/domain/) — Pure TypeScript"]
+    Ports["Ports (ports/index.ts)"]
+    Pipeline["8-Stage Workflow & DomainEventBus (pipeline/workflow.ts)"]
+    SLO["SLI Calculator & Burn Rate (slo/)"]
+    Attr["Classifier & Correlator (attribution/)"]
+    State["Incident State Machine (lifecycle/state-machine.ts)"]
+    Safety["SafetyChain & 5 Guardrails (safety/)"]
+    Agent["BoundedAgent (agent/bounded-agent.ts)"]
+  end
+
+  subgraph Adapters["Driven Adapters (src/adapters/)"]
+    TelAdp["FixtureTelemetryAdapter / LiveOtelTelemetryAdapter"]
+    ChgAdp["MultiSourceChangeEventAdapter"]
+    ReasAdp["Rules / LLM / Fault Reasoning Adapters"]
+    RemAdp["SimulatedCluster / GitPr Remediation Adapters"]
+    PersAdp["SqliteAuditStore / PostgresAuditStore"]
+    NotifAdp["ConsoleWebhookNotificationAdapter"]
+    ClkAdp["SystemClock"]
+  end
+
+  HTTP --> IncSvc
+  HTTP --> WrkSvc
+  HTTP --> LogBus
+  WorkerEntry --> WrkSvc
+  IncSvc --> Domain
+  WrkSvc --> Domain
+  Domain --> Ports
+  Adapters -.->|"implements"| Ports
+```
+
+### 3.1 Domain Ports & Implemented Adapters
+
+| Direction | Port (`src/domain/ports/index.ts`) | Concrete Implementations (`src/adapters/`) |
 | :--- | :--- | :--- |
-| **Driving** | `IncidentCommand` | API and UI |
-| **Driven** | `MetricsQuery` | Fixture adapter + one live adapter (free, local) |
-| **Driven** | `LogQuery` | Fixture adapter + one live adapter (free, local) |
-| **Driven** | `TraceQuery` | Fixture adapter + one live adapter (free, local) |
-| **Driven** | `ChangeEvent` | Fixture adapter + live adapters (4 sources: Git, GitOps, Kubernetes audit, feature flags) |
-| **Driven** | `Remediation` | Simulated-cluster adapter + Git pull-request adapter |
-| **Driven** | `Reasoning` | LLM adapter + deterministic rules adapter + **fault adapter** (replays `fixtures/agentic/llm-faults.json`) |
-| **Driven** | `Notification` | Notification adapter(s) |
-| **Driven** | `AuditStore` | Persistent store adapter |
-| **Driven** | `Clock` | System / deterministic test clock adapter |
+| **Driving** | `IncidentCommand` | `IncidentService` invoked by Hono routes (`server.ts`) and `WorkerService` |
+| **Driven** | `MetricsQuery` | `FixtureTelemetryAdapter`, `LiveOtelTelemetryAdapter` |
+| **Driven** | `LogQuery` | `FixtureTelemetryAdapter`, `LiveOtelTelemetryAdapter` |
+| **Driven** | `TraceQuery` | `FixtureTelemetryAdapter`, `LiveOtelTelemetryAdapter` |
+| **Driven** | `ChangeEvent` | `MultiSourceChangeEventAdapter` |
+| **Driven** | `Remediation` | `SimulatedClusterRemediationAdapter`, `GitPrRemediationAdapter` |
+| **Driven** | `Reasoning` | `RulesReasoningAdapter`, `LlmReasoningAdapter`, `FaultReasoningAdapter` |
+| **Driven** | `Notification` | `ConsoleWebhookNotificationAdapter` |
+| **Driven** | `AuditStore` | `SqliteAuditStore`, `PostgresAuditStore` |
+| **Driven** | `Clock` | `SystemClock` |
 
-### Enforcement, Documentation & Swappability
-- **Swap live:** During judging, switch one port to a second adapter by configuration only and run the same incident.
-- **Enforce and test it:**
-  - Architecture test that fails the build if the core imports an adapter.
-  - Contract tests per port.
-  - Unit tests per guard and guardrail.
-  - Replay tests on event history.
-  - Chaos test that kills worker, Collector, and LLM adapter mid-incident with no action lost or duplicated.
-- **Document it:**
-  - **Five ADRs** (one must explain how remediation avoids fighting the GitOps controller; one must explain how guardrails are enforced outside the model).
-  - **C4 Context and Container diagram**.
+Adapters can be inspected and hot-swapped at runtime via `AppContainer.switchAdapters` (`POST /adapter-switch`) and persisted configuration endpoints (`/config/llm`, `/config/git`, `/config/github`).
 
----
+### 3.2 Eight-Stage Workflow & Domain Events
 
-## 3. Mandatory Design Patterns (Section 19)
+Implemented in `apps/core/src/domain/pipeline/workflow.ts`:
 
-| Pattern | Required For | What Judges Check |
-| :--- | :--- | :--- |
-| **Pipes and Filters** | The eight-stage chain | Typed stage inputs and outputs; any stage can end the chain with a recorded reason |
-| **Strategy + Specification** | Exclusions, budgeting method, ladder policy, autonomy level | Composable rules chosen by configuration, each explaining itself (e.g., *"removed 4,242 requests: rollout = canary"*) |
-| **Chain of Responsibility** | Safety gate: `human-recency → emergency → self-heal ownership → sync window → idempotency → blast radius → autonomy level → approval` | Each refusal names the guard; a new guard needs no change to existing ones |
-| **State** | Section 9 lifecycle | Invalid transitions impossible by construction |
-| **Command + Saga** | Actions and multi-step remediation (`R11`) | Idempotency key, precondition, execute, undo; compensations run in reverse on failure |
-| **Transactional Outbox** | Action dispatch and notifications | Stored with the state change in one transaction; never lost or duplicated |
-| **Event Sourcing + CQRS** | History, audit, and agent trajectories | State and trajectories rebuilt from the event stream; dashboards are projections |
-| **Anti-Corruption Layer** | Telemetry and model output | Old/new attribute names, vendor formats, and raw model text translated and validated at the boundary only |
-| **Circuit Breaker, Bulkhead, Retry Budget** | Every outbound adapter | An LLM outage opens a breaker and falls back to rules without blocking other adapters |
-| **Observer / Domain Events** | Stage completion, state changes, human decisions | UI, audit store, and notifier subscribe; no stage calls the UI directly |
+```
+Collect → Observe → Correlate → Attribute → Decide → Remediate → Verify → Learn
+```
+
+Each stage produces a typed `StageResult<T>` (`stage`, `continueChain`, `stopReason?`, `output`) and emits events (`stage_completed`, `state_changed`, `human_decision`, `guardrail_triggered`) onto `DomainEventBus`.
 
 ---
 
-## 4. Telemetry Collection & Correlation Pipeline (`R7`, `R9`)
+## 4. Incident Lifecycle & Safety Architecture
 
-- **OpenTelemetry Collector (`R7`):** Ingests traces, metrics, and logs via `otlp` and `prometheus` receivers; uses `memory_limiter`, `batch`, `resource`, `transform` (for semconv normalisation), and `tail_sampling` (keeping error traces) into one backend per signal.
-- **Query-based Correlation (`R9`):** Core retrieves evidence by query (PromQL, LogQL, TraceQL or equivalent); joins by `trace_id`, `x-request-id`, exemplars, and normalised labels; bounds its own query load; reports every failed join as a gap; uses orphan `CLIENT` spans as evidence.
+### 4.1 Incident State Machine (`apps/core/src/domain/lifecycle/state-machine.ts`)
+
+```mermaid
+stateDiagram-v2
+  [*] --> DETECTED
+  DETECTED --> ATTRIBUTING
+  DETECTED --> ESCALATED
+  ATTRIBUTING --> ATTRIBUTED
+  ATTRIBUTING --> NEEDS_REVIEW
+  ATTRIBUTING --> ESCALATED
+  ATTRIBUTED --> PLANNING
+  ATTRIBUTED --> NEEDS_REVIEW
+  ATTRIBUTED --> ESCALATED
+  NEEDS_REVIEW --> ATTRIBUTING
+  NEEDS_REVIEW --> ESCALATED
+  PLANNING --> AWAITING_APPROVAL
+  PLANNING --> EXECUTING
+  PLANNING --> NEEDS_REVIEW
+  PLANNING --> ESCALATED
+  AWAITING_APPROVAL --> EXECUTING
+  AWAITING_APPROVAL --> NEEDS_REVIEW
+  AWAITING_APPROVAL --> ESCALATED
+  EXECUTING --> VERIFYING
+  EXECUTING --> ESCALATED
+  VERIFYING --> RESOLVED: requires verification + closure
+  VERIFYING --> PLANNING
+  VERIFYING --> ESCALATED
+  RESOLVED --> ATTRIBUTING: explicit reopen only
+  ESCALATED --> PLANNING
+  ESCALATED --> ATTRIBUTING
+```
+
+### 4.2 Safety Chain & Five Guardrail Layers
+
+- **Safety Chain (`src/domain/safety/safety-chain.ts`):** Evaluates remediation actions through ordered `SafetyGuard` checks (starting with `HumanRecencyGuard`, emergency patterns, self-heal ownership, GitOps sync window, idempotency replay detection, blast radius, autonomy level, and approval state) before execution.
+- **Guardrails (`src/domain/safety/guardrails.ts`):**
+  1. **Input Guardrail (`evaluateInputGuardrail`):** Scans untrusted telemetry/log text against configured `injectionPatterns` and quarantines matches.
+  2. **Tool Guardrail (`evaluateToolGuardrail`):** Enforces `allowlistedTools` and requires valid `idempotency_key` arguments on `writeTools`.
+  3. **Output Guardrail (`evaluateOutputGuardrail`):** Validates JSON schema and verifies all referenced evidence IDs exist in `validEvidenceIds`.
+  4. **Policy & Budget Guardrails:** Enforces role permissions (`config/platform.config.json`), autonomy bounds (`L0`–`L3`), and kill-switch locks.
 
 ---
 
-## 5. Multi-Instance Serving & Reliability (`R17`, Section 14A)
+## 5. HTTP API & Streaming Endpoints (`apps/core/src/infrastructure/http/server.ts`)
 
-- **API Instances (`R17`, required by Part II):** At least **two** independently startable platform API instances behind a free local load balancer (nginx, HAProxy, Traefik, or Envoy) with health and readiness endpoints reflecting dependency state (not only process liveness).
-- **Separate Worker (`14A` / `R17`):** Analysis and remediation execution run in a separate worker (not inline in request handlers). If the worker stops, the API stays up, incident list stays readable, and queued work resumes when the worker returns.
-- **Shared Store:** Idempotency keys and the transactional outbox live in the shared store, so any API instance can serve any request and an interrupted queued action is retried without applying its side effect twice.
-- **Rolling Release & Rollback (`14A`):** Demonstrated on the platform itself; the rollback path is the same code path used for `R5`.
+| Group | Endpoints |
+| :--- | :--- |
+| **Health & Self-Telemetry** | `GET /healthz`, `GET /readyz`, `GET /metrics`, `GET /calibration` |
+| **Platform & SLO Config** | `GET /config/platform`, `GET /services`, `GET /slo`, `PATCH /slo/config`, `GET /slo/counters`, `GET /slo/export`, `GET /observations` |
+| **Incidents & Lifecycle** | `GET /incidents`, `GET /incidents/:id`, `PATCH /incidents/:id`, `POST /incidents/:id/attribution`, `POST /incidents/:id/plans`, `PATCH /incidents/:id/plans/:planId`, `POST /incidents/:id/clarification`, `POST /incidents/:id/approvals`, `POST /incidents/:id/actions`, `POST /incidents/:id/self-rollback`, `POST /incidents/:id/verification`, `POST /incidents/:id/closure`, `POST /incidents/:id/reopen`, `GET/POST /incidents/:id/pir` |
+| **Scenarios & Agent** | `GET /scenarios`, `POST /scenarios/:id/replay`, `POST /incidents/:id/agent/run`, `GET /incidents/:id/agent/trajectory`, `POST /incidents/:id/agent/autonomy`, `POST /incidents/:id/agent/takeover`, `GET/POST /agent/kill-switch` |
+| **Workers & Unified Logs** | `GET /workers/status`, `POST /workers/tick`, `POST /workers/outbox/:id/retry`, `GET /workers/logs`, `GET /workers/logs/stream` (SSE), `GET /logs`, `GET /logs/stream` (SSE) |
+| **Alerts & Notifications** | `GET /alerts`, `GET /notifications`, `POST /notifications/:id/read`, `POST /notifications/read-all` |
+| **Adapters & Integrations** | `GET/POST /adapter-switch`, `GET/POST /config/llm`, `POST /config/llm/test`, `GET/POST /config/git`, `GET/POST /config/github`, `POST /config/git/test`, `POST /config/github/test`, `POST /auth/git`, `GET /revisions`, `GET /history/:entity_id`, `POST /admin/reset` |
 
 ---
 
-## 6. Production-Shaped Scope (`14B–14D`), Extensions & Non-Requirements (Section 14)
+## 6. Frontend Architecture (`apps/web`)
 
-- **14B Live Observability (`R13` requires the three alerts):** Live dashboard + 3 defined alerts (condition, observation window, recovery condition, firing & clearing evidence):
-  1. Indicator crosses the page burn threshold.
-  2. Worker stalls or action queue age exceeds a threshold.
-  3. Self-healing controller reverts a platform action.
-- **14C Network Resilience:**
-  - **Independent paths:** Telemetry queried through at least two independent paths with automatic failover; if both fail, analysis stops and operator sees read-only mode (Figure 7).
-  - **Fail-closed:** Remediation execution refused unless the platform can reach its own state store and audit trail.
-  - **Bounded amplification:** Polling of telemetry is bounded and does not become load on the monitored system.
-- **14D Engineering Quality & Evidence:** Clear module boundaries, boundary input validation, externalized config with placeholders, reproducible dependency versions, lint/format check, automated tests, and honest evidence labelling (`implemented`, `simulated`, `measured`, `proposed`).
-- **Minimum Complete Build (Part I baseline):** Configurable SLI + exclusions + multi-window burn rate; attribution with evidence + ruled-out alternative; blast radius + severity; recovery ladder + safety classification + approval gate; idempotent execution + audit + replay suppression; verified closure; operator UI + history.
-- **Optional Extensions:** Live service-mesh/GitOps integration, real Grafana/Prometheus stack, distributed tracing across platform components, OTel collector receiving fixtures, second approval tier for SEV-1, post-incident review generator, scheduled re-evaluation of open incidents.
-- **No Mandatory Infrastructure:** No organizer-hosted service, simulator, paid API, container orchestration, cloud deployment, message broker/event bus, blockchain/tamper-proof ledger, vector database, or real cluster/mesh/GitOps controller is required.
+### 6.1 State Management, Sync & RBAC
+- **Central Store (`src/context/OpsContext.tsx`):** Manages authentication state, active incident scenario, live telemetry polling, worker/log streams, notifications, and optimistic UI updates synchronized with `apps/core` via `src/lib/api.ts` and `src/lib/backend-sync.ts`.
+- **Role Mapping (`src/lib/routes.ts` & `src/lib/backend-sync.ts`):**
+  - Frontend roles (`sre`, `platform`, `owner`, `manager`) govern both sidebar visibility (`ROLE_NAV`) and UI action permissions (`ROLE_PERMISSIONS_MAP` / `hasPermission`).
+  - `toBackendRole` translates frontend role IDs to backend `platform.config.json` role IDs (`sre-on-call`, `platform-engineer`, `service-owner`, `engineering-manager`) in both `X-Actor-Role` headers and action request bodies.
+
+### 6.2 Application Views & Components
+- **Shell & Navigation (`src/components/OpsShell.tsx`):** Collapsible sidebar, role-filtered navigation, optional breadcrumb, backend/safety status indicators, role guide tour (`RoleGuideTour.tsx`), notification drawer (`NotificationBellDrawer.tsx` with `Mark all read`, `Clear all`, and `Notifications`/`Alerts` tabs), and bottom profile menu (`SidebarUserMenu.tsx` with language toggle and tabbed `SidebarSettingsDialog.tsx`).
+- **Operator Pages (`src/pages/`):**
+  - `OverviewPage`, `SliBudgetPage`, `AttributionPage`, `RecoveryPage`, `AgentControlPage`, `WorkersPage`, `LogsPage`, `ObservabilityPage`, `PirLearningPage`, `AlertsHistoryPage`, `ProfilePage`, plus public `LandingPage` and `LoginPage`.
+- **Theming & i18n:**
+  - Dynamic CSS token theming (`src/config/theme-presets.ts` + `src/index.css`) supporting theme presets, primary color overrides (`--primary`, `--sidebar-primary`, `--ring`), light/dark/system modes, font family, and font size.
+  - 100% bilingual `en` + `bn` UI coverage via `src/i18n/translations.ts` and `packages/i18n`.
+
+---
+
+## 7. Verification & Related Diagrams
+
+- **Core Tests (`apps/core/tests/`):** `architecture.test.ts`, `contracts.test.ts`, `safety-and-guardrails.test.ts`, `replay-and-scenarios.test.ts`, `chaos.test.ts`, `postgres-store.test.ts`, `workers-and-logs.test.ts`, `full-stack-workstreams.test.ts`, `workstreams-verification.test.ts`.
+- **Web & i18n Tests:** `apps/web/tests/web-ui.test.ts` (enforces `en`/`bn` parity, flat `shadcn/ui` styling rules, and RBAC route coverage) and `packages/i18n/tests/i18n-parity.test.ts`.
+- **Draw.io Visual Diagrams (`docs/architecture/`):**
+  - [01-system-overview.drawio](./architecture/01-system-overview.drawio)
+  - [02-hexagonal-ports.drawio](./architecture/02-hexagonal-ports.drawio)
+  - [03-incident-lifecycle.drawio](./architecture/03-incident-lifecycle.drawio)
+  - [04-agent-safety-guardrails.drawio](./architecture/04-agent-safety-guardrails.drawio)
