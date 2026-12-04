@@ -636,6 +636,34 @@ export const UI_TEXT = {
     bn: "এসআরই কন্ট্রোল প্যানেল",
     en: "SRE On-Call Panel",
   },
+  themePresetLabel: {
+    bn: "থিম প্রিসেট",
+    en: "Theme Preset",
+  },
+  themePresetDesc: {
+    bn: "তাৎক্ষণিকভাবে পুরো সিস্টেমের থিম, রঙ ও ফন্ট পরিবর্তন করুন",
+    en: "Switch theme colors, radius, and typography dynamically",
+  },
+  activePresetBadge: {
+    bn: "সক্রিয়",
+    en: "Active",
+  },
+  fontInter: {
+    bn: "Inter (প্রিসেট ফন্ট)",
+    en: "Inter (Preset Font)",
+  },
+  errorBoundaryTitle: {
+    bn: "কিছু একটা সমস্যা হয়েছে",
+    en: "Something went wrong",
+  },
+  errorBoundaryReload: {
+    bn: "পুনরায় লোড করুন",
+    en: "Reload App",
+  },
+  errorBoundaryFallback: {
+    bn: "অপ্রত্যাশিত ত্রুটি ঘটেছে",
+    en: "Unexpected error",
+  },
   platformPanelTitle: {
     bn: "প্ল্যাটফর্ম ও গিট-অপস প্যানেল",
     en: "Platform & GitOps Panel",
