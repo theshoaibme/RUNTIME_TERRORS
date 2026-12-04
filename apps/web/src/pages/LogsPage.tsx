@@ -227,8 +227,102 @@ export function LogsPage() {
   }, [allLogs, category, level, query, scenario, source])
 
   const scenarioCodes = Object.keys(SCENARIO_LABELS)
-  const errorOrWarnCount = allLogs.filter((l) => l.level === "ERROR" || l.level === "BLOCKED" || l.level === "WARN").length
-  const errorPct = allLogs.length > 0 ? Number(((errorOrWarnCount / allLogs.length) * 100).toFixed(1)) : 0
+  const errorOrWarnCount = filteredLogs.filter((l) => l.level === "ERROR" || l.level === "BLOCKED" || l.level === "WARN").length
+  const errorPct = filteredLogs.length > 0 ? Number(((errorOrWarnCount / filteredLogs.length) * 100).toFixed(1)) : 0
+
+  const categoryLabels: Record<CategoryTab, string> = {
+    all: t(UI_TEXT.logsTabAll),
+    service: t(UI_TEXT.logsTabService),
+    worker: t(UI_TEXT.logsTabWorker),
+    audit: t(UI_TEXT.logsTabAudit),
+    agent: t(UI_TEXT.logsTabAgent),
+    platform: t(UI_TEXT.logsTabPlatform),
+  }
+
+  const radialSegments = useMemo(() => {
+    if (category === "all") {
+      const counts = { service: 0, worker: 0, audit: 0, agent: 0, platform: 0 }
+      for (const item of filteredLogs) {
+        if (item.category in counts) {
+          counts[item.category as keyof typeof counts] += 1
+        }
+      }
+      return [
+        {
+          id: "service",
+          label: t(UI_TEXT.logsTabService),
+          count: counts.service,
+          color: "oklch(0.62 0.19 255)",
+          colorClass: "bg-blue-500",
+        },
+        {
+          id: "worker",
+          label: t(UI_TEXT.logsTabWorker),
+          count: counts.worker,
+          color: "oklch(0.646 0.222 142.495)",
+          colorClass: "bg-emerald-500",
+        },
+        {
+          id: "audit",
+          label: t(UI_TEXT.logsTabAudit),
+          count: counts.audit,
+          color: "oklch(0.62 0.21 275)",
+          colorClass: "bg-indigo-500",
+        },
+        {
+          id: "agent",
+          label: t(UI_TEXT.logsTabAgent),
+          count: counts.agent,
+          color: "oklch(0.62 0.22 300)",
+          colorClass: "bg-purple-500",
+        },
+        {
+          id: "platform",
+          label: t(UI_TEXT.logsTabPlatform),
+          count: counts.platform,
+          color: "oklch(0.75 0.16 70)",
+          colorClass: "bg-amber-500",
+        },
+      ]
+    }
+
+    const levelCounts = { INFO: 0, WARN: 0, ERROR: 0, BLOCKED: 0 }
+    for (const item of filteredLogs) {
+      if (item.level in levelCounts) {
+        levelCounts[item.level as keyof typeof levelCounts] += 1
+      }
+    }
+    return [
+      {
+        id: "INFO",
+        label: "INFO",
+        count: levelCounts.INFO,
+        color: "oklch(0.62 0.19 255)",
+        colorClass: "bg-blue-500",
+      },
+      {
+        id: "WARN",
+        label: "WARN",
+        count: levelCounts.WARN,
+        color: "oklch(0.75 0.16 70)",
+        colorClass: "bg-amber-500",
+      },
+      {
+        id: "ERROR",
+        label: "ERROR",
+        count: levelCounts.ERROR,
+        color: "oklch(0.62 0.22 25)",
+        colorClass: "bg-red-500",
+      },
+      {
+        id: "BLOCKED",
+        label: "BLOCKED",
+        count: levelCounts.BLOCKED,
+        color: "oklch(0.62 0.22 300)",
+        colorClass: "bg-purple-500",
+      },
+    ]
+  }, [category, filteredLogs, t])
 
   return (
     <div className="animate-in fade-in duration-200 flex flex-col gap-6">
@@ -311,48 +405,12 @@ export function LogsPage() {
 
       {/* Radial Log Category Distribution */}
       <RadialTrafficClockCard
-        title={t(UI_TEXT.logsTitle)}
-        centerLabel={t(UI_TEXT.logsTabAll)}
+        title={category === "all" ? t(UI_TEXT.logsTitle) : `${t(UI_TEXT.logsTitle)} · ${categoryLabels[category]}`}
+        centerLabel={categoryLabels[category]}
         badgeLabel={`${t(UI_TEXT.statWarnLabel)} / ERROR: ${errorPct}%`}
-        totalRequests={allLogs.length}
+        totalRequests={filteredLogs.length}
         userVisibleErrorPct={errorPct}
-        segments={[
-          {
-            id: "service",
-            label: t(UI_TEXT.logsTabService),
-            count: countsByCategory.service,
-            color: "oklch(0.62 0.19 255)",
-            colorClass: "bg-blue-500",
-          },
-          {
-            id: "worker",
-            label: t(UI_TEXT.logsTabWorker),
-            count: countsByCategory.worker,
-            color: "oklch(0.646 0.222 142.495)",
-            colorClass: "bg-emerald-500",
-          },
-          {
-            id: "audit",
-            label: t(UI_TEXT.logsTabAudit),
-            count: countsByCategory.audit,
-            color: "oklch(0.62 0.21 275)",
-            colorClass: "bg-indigo-500",
-          },
-          {
-            id: "agent",
-            label: t(UI_TEXT.logsTabAgent),
-            count: countsByCategory.agent,
-            color: "oklch(0.62 0.22 300)",
-            colorClass: "bg-purple-500",
-          },
-          {
-            id: "platform",
-            label: t(UI_TEXT.logsTabPlatform),
-            count: countsByCategory.platform,
-            color: "oklch(0.75 0.16 70)",
-            colorClass: "bg-amber-500",
-          },
-        ]}
+        segments={radialSegments}
       />
 
       {/* Filterable Log Table */}
