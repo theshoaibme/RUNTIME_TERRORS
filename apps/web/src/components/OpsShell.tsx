@@ -21,10 +21,11 @@ import {
 } from "lucide-react"
 import { useTheme } from "@/components/theme-provider"
 import { useLanguage } from "@/i18n/context"
-import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
+import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
 import type { NavSection, RoleId } from "@/types/ops"
 import { BrandLogo } from "@/components/ops/BrandLogo"
+import { ProfileSheetDrawer } from "@/components/ops/ProfileSheetDrawer"
 import { SidebarSettingsDialog } from "@/components/ops/SidebarSettingsDialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -36,15 +37,6 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Separator } from "@/components/ui/separator"
 import {
   Tooltip,
@@ -349,42 +341,8 @@ export function OpsShell() {
               {t(UI_TEXT.langToggleLabel)}
             </Button>
 
-            {/* Icon-only User Menu */}
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    aria-label={t(UI_TEXT.navProfile)}
-                  />
-                }
-              >
-                <UserIcon />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel className="flex flex-col gap-1">
-                    <span className="font-medium text-foreground">{t(currentUser.name)}</span>
-                    <Badge variant="secondary" className="w-fit">
-                      {t(ROLE_LABELS[role].label)}
-                    </Badge>
-                  </DropdownMenuLabel>
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuItem onClick={() => setActiveNav("profile")}>
-                    <span>{t(UI_TEXT.navProfile)}</span>
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuItem onClick={logout}>
-                    <span>{t(UI_TEXT.logoutBtn)}</span>
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {/* Redesigned shadcn Sheet Profile Drawer */}
+            <ProfileSheetDrawer />
           </div>
         </header>
 
