@@ -15,13 +15,6 @@
   },
   "roles": [
     {
-      "id": "super-admin",
-      "labelKey": "role.superAdmin",
-      "permissions": [
-        "*"
-      ]
-    },
-    {
       "id": "sre-on-call",
       "labelKey": "role.sre",
       "permissions": [

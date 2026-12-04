@@ -2,15 +2,6 @@ import type { UserAccount } from "@/types/ops"
 
 export const INITIAL_USERS: UserAccount[] = [
   {
-    id: "usr-super-admin-01",
-    name: { bn: "সিস্টেম অ্যাডমিন", en: "System Super Admin" },
-    email: "admin@chabagan.ops",
-    password: "demo",
-    role: "super_admin",
-    team: "Platform Security & Governance",
-    phone: "+880 1711-000100",
-  },
-  {
     id: "usr-sre-01",
     name: { bn: "আরিফ রহমান", en: "Arif Rahman" },
     email: "sre@chabagan.ops",

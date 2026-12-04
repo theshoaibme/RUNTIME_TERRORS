@@ -15,7 +15,6 @@
   "nav.observability": "লাইভ অবজারভেবিলিটি",
 
   "role.label": "সক্রিয় ভূমিকা",
-  "role.superAdmin": "সুপার অ্যাডমিন",
   "role.sre": "অন-কল এসআরই",
   "role.platform": "প্ল্যাটফর্ম ইঞ্জিনিয়ার (মেশ ও গিটঅপস)",
   "role.serviceOwner": "সার্ভিস ওনার",

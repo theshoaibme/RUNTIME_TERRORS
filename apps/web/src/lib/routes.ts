@@ -32,19 +32,6 @@ const PATH_TO_NAV: Record<string, NavSection> = {
 }
 
 export const ROLE_NAV: Record<RoleId, NavSection[]> = {
-  super_admin: [
-    "overview",
-    "sli",
-    "attribution",
-    "recovery",
-    "agent",
-    "workers",
-    "logs",
-    "observability",
-    "pir",
-    "alerts",
-    "profile",
-  ],
   sre: [
     "overview",
     "sli",

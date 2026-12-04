@@ -260,13 +260,6 @@ function translateI18nOrFallback(
 
 function localizeRole(role: string): { bn: string; en: string } {
   const normalized = role.trim().toLowerCase()
-  if (
-    normalized === "super_admin" ||
-    normalized === "super-admin" ||
-    normalized.includes("super admin")
-  ) {
-    return { bn: "সুপার অ্যাডমিন", en: "Super Admin" }
-  }
   if (normalized === "sre" || normalized.includes("sre")) {
     return { bn: "এসআরই অন-কল", en: role }
   }
@@ -766,8 +759,6 @@ export function setActiveBackendRole(role: RoleId) {
 
 export function toBackendRole(role: RoleId): string {
   switch (role) {
-    case "super_admin":
-      return "super-admin"
     case "platform":
       return "platform-engineer"
     case "owner":

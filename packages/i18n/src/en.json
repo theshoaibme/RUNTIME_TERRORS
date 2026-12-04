@@ -15,7 +15,6 @@
   "nav.observability": "Live Observability",
 
   "role.label": "Active Role",
-  "role.superAdmin": "Super Admin",
   "role.sre": "SRE on Call",
   "role.platform": "Platform Engineer (Mesh & GitOps)",
   "role.serviceOwner": "Service Owner",

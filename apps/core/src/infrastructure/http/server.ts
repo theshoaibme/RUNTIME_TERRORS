@@ -822,7 +822,7 @@ export function createHttpApp(container: AppContainer): Hono {
     const resolvedRole = role ?? container.platformConfig.defaultRole;
     const roleCfg = container.platformConfig.roles.find((r) => r.id === resolvedRole);
     const perms = roleCfg?.permissions ?? [];
-    if (!perms.includes('*') && !perms.includes('agent:run') && !perms.includes('slo:configure')) {
+    if (!perms.includes('agent:run') && !perms.includes('slo:configure')) {
       throw new AppError(
         403,
         'FORBIDDEN',

@@ -88,10 +88,7 @@ export class IncidentService implements IncidentCommand {
   ): OperatorRole {
     const effectiveRole = role ?? fallbackRole ?? this.deps.platformConfig.defaultRole;
     const roleCfg = this.deps.platformConfig.roles.find((r) => r.id === effectiveRole);
-    const hasAccess =
-      roleCfg !== undefined &&
-      (roleCfg.permissions.includes('*') || roleCfg.permissions.includes(permission));
-    if (!hasAccess) {
+    if (!roleCfg || !roleCfg.permissions.includes(permission)) {
       const requiredRole =
         this.deps.platformConfig.roles.find((r) => r.permissions.includes(permission))?.id ??
         this.deps.platformConfig.approvalRole;
