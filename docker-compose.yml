@@ -1,18 +1,35 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-chabagan}
+      - POSTGRES_USER=${POSTGRES_USER:-chabagan}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-chabagan}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-chabagan} -d ${POSTGRES_DB:-chabagan}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
   core-api-1:
     build:
       context: .
       dockerfile: Dockerfile.core
     environment:
+      - NODE_ENV=production
       - CORE_PORT=4001
       - CORE_INSTANCE_ID=core-api-1
       - DATABASE_PATH=/app/data/cha-bagan.db
-      - DATABASE_URL=${DATABASE_URL:-}
+      - DATABASE_URL=${DATABASE_URL:-postgres://chabagan:chabagan@postgres:5432/chabagan}
       - SLO_CONFIG_PATH=/app/config/slo.config.json
       - PLATFORM_CONFIG_PATH=/app/config/platform.config.json
       - REMEDIATION_EXECUTION_MODE=${REMEDIATION_EXECUTION_MODE:-async}
       - REMEDIATION_ADAPTER=${REMEDIATION_ADAPTER:-simulated}
       - REASONING_ADAPTER=${REASONING_ADAPTER:-rules}
+      - METRICS_ADAPTER=${METRICS_ADAPTER:-live-otel}
+      - STRICT_LIVE_MODE=${STRICT_LIVE_MODE:-true}
       - LLM_ENABLED=${LLM_ENABLED:-false}
       - LLM_BASE_URL=${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
       - LLM_API_KEY=${LLM_API_KEY:-placeholder-key}
@@ -23,6 +40,9 @@ services:
       - OTEL_TEMPO_ENDPOINT=http://tempo:3200
     volumes:
       - shared-data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:4001/readyz"]
       interval: 5s
@@ -34,15 +54,18 @@ services:
       context: .
       dockerfile: Dockerfile.core
     environment:
+      - NODE_ENV=production
       - CORE_PORT=4001
       - CORE_INSTANCE_ID=core-api-2
       - DATABASE_PATH=/app/data/cha-bagan.db
-      - DATABASE_URL=${DATABASE_URL:-}
+      - DATABASE_URL=${DATABASE_URL:-postgres://chabagan:chabagan@postgres:5432/chabagan}
       - SLO_CONFIG_PATH=/app/config/slo.config.json
       - PLATFORM_CONFIG_PATH=/app/config/platform.config.json
       - REMEDIATION_EXECUTION_MODE=${REMEDIATION_EXECUTION_MODE:-async}
       - REMEDIATION_ADAPTER=${REMEDIATION_ADAPTER:-simulated}
       - REASONING_ADAPTER=${REASONING_ADAPTER:-rules}
+      - METRICS_ADAPTER=${METRICS_ADAPTER:-live-otel}
+      - STRICT_LIVE_MODE=${STRICT_LIVE_MODE:-true}
       - LLM_ENABLED=${LLM_ENABLED:-false}
       - LLM_BASE_URL=${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
       - LLM_API_KEY=${LLM_API_KEY:-placeholder-key}
@@ -53,6 +76,9 @@ services:
       - OTEL_TEMPO_ENDPOINT=http://tempo:3200
     volumes:
       - shared-data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:4001/readyz"]
       interval: 5s
@@ -65,19 +91,32 @@ services:
       dockerfile: Dockerfile.core
     command: ["bun", "run", "--cwd", "apps/core", "worker"]
     environment:
+      - NODE_ENV=production
       - CORE_INSTANCE_ID=core-worker-1
       - DATABASE_PATH=/app/data/cha-bagan.db
-      - DATABASE_URL=${DATABASE_URL:-}
+      - DATABASE_URL=${DATABASE_URL:-postgres://chabagan:chabagan@postgres:5432/chabagan}
       - SLO_CONFIG_PATH=/app/config/slo.config.json
       - PLATFORM_CONFIG_PATH=/app/config/platform.config.json
       - REMEDIATION_EXECUTION_MODE=${REMEDIATION_EXECUTION_MODE:-async}
       - REMEDIATION_ADAPTER=${REMEDIATION_ADAPTER:-simulated}
+      - METRICS_ADAPTER=${METRICS_ADAPTER:-live-otel}
+      - STRICT_LIVE_MODE=${STRICT_LIVE_MODE:-true}
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - OTEL_PROMETHEUS_ENDPOINT=http://prometheus:9090
+      - OTEL_LOKI_ENDPOINT=http://loki:3100
+      - OTEL_TEMPO_ENDPOINT=http://tempo:3200
     volumes:
       - shared-data:/app/data
     depends_on:
+      postgres:
+        condition: service_healthy
       core-api-1:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f worker >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
 
   prometheus:
     image: prom/prometheus:v2.55.1
@@ -129,3 +168,4 @@ services:
 
 volumes:
   shared-data:
+  pg-data:

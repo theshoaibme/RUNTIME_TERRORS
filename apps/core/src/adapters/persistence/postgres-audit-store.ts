@@ -559,6 +559,52 @@ export class PostgresAuditStore implements AuditStore {
     await this.setSystemFlag('github_config_v1', payload);
   }
 
+  async getPersistedAdapters(): Promise<{
+    metrics?: 'fixture' | 'live-otel';
+    remediation?: 'simulated' | 'git-pr';
+    reasoning?: 'rules' | 'llm' | 'fault';
+  } | null> {
+    const value = await this.getSystemFlag('active_adapters_v1');
+    if (!value) return null;
+    try {
+      return JSON.parse(value) as {
+        metrics?: 'fixture' | 'live-otel';
+        remediation?: 'simulated' | 'git-pr';
+        reasoning?: 'rules' | 'llm' | 'fault';
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async savePersistedAdapters(adapters: {
+    metrics: 'fixture' | 'live-otel';
+    remediation: 'simulated' | 'git-pr';
+    reasoning: 'rules' | 'llm' | 'fault';
+  }): Promise<void> {
+    await this.setSystemFlag('active_adapters_v1', JSON.stringify(adapters));
+  }
+
+  async publishNotification(channel: string, payload: string): Promise<void> {
+    try {
+      await this.sql.notify(channel, payload);
+    } catch {
+      // Non-fatal if PG is temporarily unavailable
+    }
+  }
+
+  async subscribeNotifications(
+    channel: string,
+    onMessage: (payload: string) => void
+  ): Promise<() => void> {
+    const sub = await this.sql.listen(channel, (payload) => {
+      onMessage(payload);
+    });
+    return () => {
+      void sub.unlisten();
+    };
+  }
+
   async getVerification(incidentId: string): Promise<VerificationRecord | null> {
     const inc = await this.getIncident(incidentId);
     return inc?.verification ?? null;

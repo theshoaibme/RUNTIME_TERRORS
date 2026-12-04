@@ -15,7 +15,8 @@
     "test:arch": "bun test apps/core/tests/architecture.test.ts",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "seed": "bun run --cwd apps/core src/scripts/seed.ts"
+    "seed": "bun run --cwd apps/core src/scripts/seed.ts",
+    "simulate:telemetry": "bun run scripts/simulate-telemetry.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.2.0",

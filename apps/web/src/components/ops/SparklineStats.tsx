@@ -96,16 +96,21 @@ export function SparklineMiniLineCard({
           <ChartContainer config={baseConfig} className="h-10 w-24 shrink-0">
             <LineChart data={data} margin={{ top: 4, right: 2, bottom: 4, left: 2 }}>
               <YAxis domain={["dataMin", "dataMax"]} hide />
-              <ChartTooltip content={<ChartTooltipContent hideLabel />} />
+              <ChartTooltip
+                allowEscapeViewBox={{ x: true, y: true }}
+                wrapperStyle={{ zIndex: 50 }}
+                content={<ChartTooltipContent hideLabel />}
+              />
               <Line
-                type="linear"
+                type="monotone"
                 dataKey="val"
                 stroke={strokeColor}
                 strokeWidth={1.75}
                 dot={false}
                 activeDot={{ r: 3 }}
                 isAnimationActive
-                animationDuration={450}
+                animationDuration={280}
+                animationEasing="linear"
               />
             </LineChart>
           </ChartContainer>
@@ -164,6 +169,8 @@ export function SparklineSmoothAreaCard({
             </defs>
             <YAxis domain={["dataMin", "dataMax"]} hide />
             <ChartTooltip
+              allowEscapeViewBox={{ x: true, y: true }}
+              wrapperStyle={{ zIndex: 50 }}
               cursor={{ stroke: "var(--muted-foreground)", strokeDasharray: "3 3" }}
               content={<ChartTooltipContent hideLabel />}
             />
@@ -175,7 +182,8 @@ export function SparklineSmoothAreaCard({
               fill={`url(#${gradId})`}
               activeDot={{ r: 4, fill: "var(--background)", stroke: color, strokeWidth: 2 }}
               isAnimationActive
-              animationDuration={500}
+              animationDuration={280}
+              animationEasing="linear"
             />
           </AreaChart>
         </ChartContainer>
@@ -248,8 +256,8 @@ export function SparklineDottedAreaCard({
               <circle cx="1.5" cy="1.5" r="1" fill={color} fillOpacity="0.35" />
             </pattern>
           </defs>
-          <path d={areaPath} fill={`url(#${patternId})`} />
-          <path d={linePath} fill="none" stroke={color} strokeWidth="1.75" />
+          <path d={areaPath} fill={`url(#${patternId})`} className="transition-all duration-300 ease-linear" />
+          <path d={linePath} fill="none" stroke={color} strokeWidth="1.75" className="transition-all duration-300 ease-linear" />
           <circle
             cx={peak.x.toFixed(1)}
             cy={peak.y.toFixed(1)}
@@ -257,6 +265,7 @@ export function SparklineDottedAreaCard({
             fill="var(--background)"
             stroke={color}
             strokeWidth="2"
+            className="transition-all duration-300 ease-linear"
           />
         </svg>
       </CardContent>
@@ -303,14 +312,20 @@ export function SparklineCapsuleBarsCard({
         <ChartContainer config={baseConfig} className="h-12 w-full">
           <BarChart data={data} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
             <YAxis domain={[0, "dataMax"]} hide />
-            <ChartTooltip content={<ChartTooltipContent hideLabel />} />
+            <ChartTooltip
+              allowEscapeViewBox={{ x: true, y: true }}
+              wrapperStyle={{ zIndex: 50 }}
+              content={<ChartTooltipContent hideLabel />}
+            />
             <Bar
               dataKey="val"
               fill={color}
+              minPointSize={4}
               radius={[4, 4, 4, 4]}
               background={{ fill: "var(--muted)", radius: 4 }}
               isAnimationActive
-              animationDuration={450}
+              animationDuration={280}
+              animationEasing="linear"
             />
           </BarChart>
         </ChartContainer>
@@ -370,7 +385,11 @@ export function SparklineThresholdCard({
               strokeDasharray="3 3"
               strokeWidth={1.2}
             />
-            <ChartTooltip content={<ChartTooltipContent hideLabel />} />
+            <ChartTooltip
+              allowEscapeViewBox={{ x: true, y: true }}
+              wrapperStyle={{ zIndex: 50 }}
+              content={<ChartTooltipContent hideLabel />}
+            />
             <Area
               type="monotone"
               dataKey="val"
@@ -378,7 +397,8 @@ export function SparklineThresholdCard({
               strokeWidth={1.75}
               fill={`url(#${gradId})`}
               isAnimationActive
-              animationDuration={450}
+              animationDuration={280}
+              animationEasing="linear"
             />
           </AreaChart>
         </ChartContainer>
@@ -454,8 +474,15 @@ export function SparklineLollipopCard({
                   stroke={color}
                   strokeOpacity={isLast ? 1 : 0.6}
                   strokeWidth="1.75"
+                  className="transition-all duration-300 ease-linear"
                 />
-                <circle cx={x} cy={y} r={isLast ? 3.5 : 2.5} fill={color} />
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={isLast ? 3.5 : 2.5}
+                  fill={color}
+                  className="transition-all duration-300 ease-linear"
+                />
               </g>
             )
           })}

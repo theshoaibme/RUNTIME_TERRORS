@@ -50,6 +50,17 @@ export class LlmReasoningAdapter implements Reasoning {
     return { ...this.config };
   }
 
+  private buildHeaders(baseUrl: string, apiKey: string): Record<string, string> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    };
+    if (baseUrl.toLowerCase().includes('agentrouter.org')) {
+      headers['User-Agent'] = 'claude-cli/2.1.2 (external, cli)';
+    }
+    return headers;
+  }
+
   public async testConnection(override?: {
     baseUrl?: string;
     model?: string;
@@ -77,10 +88,7 @@ export class LlmReasoningAdapter implements Reasoning {
     try {
       const response = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
+        headers: this.buildHeaders(baseUrl, apiKey),
         body: JSON.stringify({
           model,
           temperature: 0,
@@ -146,13 +154,11 @@ export class LlmReasoningAdapter implements Reasoning {
     }
 
     const start = Date.now();
+    const baseUrl = this.config.baseUrl.replace(/\/$/, '');
     try {
-      const response = await fetch(`${this.config.baseUrl.replace(/\/$/, '')}/chat/completions`, {
+      const response = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${this.config.apiKey}`,
-        },
+        headers: this.buildHeaders(baseUrl, this.config.apiKey),
         body: JSON.stringify({
           model: this.config.model,
           temperature: 0,

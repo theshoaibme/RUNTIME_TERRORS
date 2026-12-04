@@ -41,6 +41,14 @@ import type {
   RemediationPlan,
 } from '../domain/types/incident';
 import type { AutonomyLevel, OperatorRole, PlatformPolicyConfig, Severity, SloSystemConfig } from '../domain/types/services';
+import type {
+  ChangeEventRecord,
+  LogLine,
+  MetricSeries,
+  RequestObservation,
+  TelemetryBundle,
+  TraceSpan,
+} from '../domain/types/telemetry';
 import type { SelfTelemetryService } from './self-telemetry';
 
 export class AppError extends Error {
@@ -285,6 +293,212 @@ export class IncidentService implements IncidentCommand {
     const defaultSvcId = effectiveConfig.defaultServiceId ?? this.deps.platformConfig.defaultServiceId;
     const targetService =
       effectiveConfig.services.find((s) => s.id === defaultSvcId) ?? effectiveConfig.services[0];
+
+    return this.runDetectionPipeline({
+      scenarioId: id,
+      incidentId,
+      nowIso,
+      targetService,
+      effectiveConfig,
+      requests,
+      metrics,
+      logs,
+      spans,
+      changes,
+      sourcesSearched,
+      existingIncident,
+      isRecurrence,
+    });
+  }
+
+  async emulateCustomScenario(input: {
+    serviceId: string;
+    errorRatePct: number;
+    latencyP99Ms: number;
+    totalRequests?: number;
+    canaryRequests?: number;
+    rateLimitedRequests?: number;
+    retryRequests?: number;
+    changeObject?: string;
+    changeField?: string;
+    previousValue?: string;
+    currentValue?: string;
+    author?: string;
+    summary?: string;
+  }): Promise<Incident[]> {
+    const targetService =
+      this.deps.sloConfig.services.find((s) => s.id === input.serviceId) ??
+      this.deps.sloConfig.services[0];
+    if (!targetService) {
+      throw new AppError(400, 'INVALID_INPUT', 'Unknown serviceId', 'Provide a configured serviceId');
+    }
+    const errPct = Math.min(100, Math.max(0, Number(input.errorRatePct)));
+    const p99Ms = Math.max(1, Number(input.latencyP99Ms));
+    const totalReq = Math.min(2000, Math.max(20, Math.round(input.totalRequests ?? 200)));
+    const canaryCount = Math.min(totalReq, Math.max(0, Math.round(input.canaryRequests ?? 0)));
+    const rateLimitCount = Math.min(totalReq - canaryCount, Math.max(0, Math.round(input.rateLimitedRequests ?? 0)));
+    const retryCount = Math.min(totalReq - canaryCount - rateLimitCount, Math.max(0, Math.round(input.retryRequests ?? 0)));
+    const userFailCount = Math.max(1, Math.round((totalReq * errPct) / 100));
+
+    const nowMs = Date.now();
+    const nowIso = this.deps.clock.nowIso();
+    const scenarioId = `CUSTOM-${nowMs.toString(36).toUpperCase()}`;
+    const incidentId = `INC-${scenarioId}`;
+    const traceId = `trc-${scenarioId.toLowerCase()}`;
+    const changeId = `chg-${scenarioId.toLowerCase()}`;
+
+    const requests: RequestObservation[] = [];
+    for (let i = 0; i < totalReq; i++) {
+      const ts = new Date(nowMs - (totalReq - i) * 500).toISOString();
+      const isCanary = i < canaryCount;
+      const isRl = !isCanary && i < canaryCount + rateLimitCount;
+      const isRetry = !isCanary && !isRl && i < canaryCount + rateLimitCount + retryCount;
+      const isFail = isRl || i >= totalReq - userFailCount;
+      requests.push({
+        id: `req-${scenarioId}-${i}`,
+        timestamp: ts,
+        route: `/api/v1/${targetService.id}/process`,
+        service: targetService.id,
+        outcome: isRl ? '429' : isFail ? '503' : '200',
+        attempt_number: isRetry ? 2 : 1,
+        is_canary: isCanary,
+        mesh_rejected: isRl,
+        latency_ms: isFail ? p99Ms : Math.max(12, Math.round(p99Ms * 0.2)),
+        response_flag: isRl ? 'RL' : isFail ? 'UO' : 'NONE',
+        reporter: 'destination',
+        trace_id: traceId,
+        request_id: `REQ-${i}`,
+      });
+    }
+
+    const metrics: MetricSeries[] = [
+      {
+        id: `met-${scenarioId}-err`,
+        name: 'http_requests_error_rate',
+        labels: { service: targetService.id, scenario: scenarioId },
+        window_start: new Date(nowMs - 300_000).toISOString(),
+        window_end: nowIso,
+        value: Number((errPct / 100).toFixed(4)),
+      },
+      {
+        id: `met-${scenarioId}-p99`,
+        name: 'http_request_duration_p99_ms',
+        labels: { service: targetService.id, scenario: scenarioId },
+        window_start: new Date(nowMs - 300_000).toISOString(),
+        window_end: nowIso,
+        value: p99Ms,
+      },
+    ];
+
+    const logs: LogLine[] = [
+      {
+        id: `log-${scenarioId}-1`,
+        timestamp: nowIso,
+        service: targetService.id,
+        level: 'ERROR',
+        message:
+          input.summary ??
+          `Custom emulation fault on ${targetService.id}: errorRate=${errPct}%, p99=${p99Ms}ms`,
+        trace_id: traceId,
+        request_id: `REQ-${totalReq - 1}`,
+        response_flags: 'UO',
+        reporter: 'destination',
+      },
+    ];
+
+    const spans: TraceSpan[] = [
+      {
+        id: `spn-${scenarioId}-1`,
+        trace_id: traceId,
+        span_id: `sp-${scenarioId}`,
+        parent_span_id: null,
+        service: targetService.id,
+        span_kind: 'SERVER',
+        status_code: 503,
+        duration_ms: p99Ms,
+        attributes: { emulated: true, service: targetService.id },
+      },
+    ];
+
+    const changes: ChangeEventRecord[] = [
+      {
+        id: changeId,
+        source: 'gitops',
+        repository: 'cha-bagan/platform-gitops',
+        path: `services/${targetService.id}/config.yaml`,
+        object_kind: 'Deployment',
+        object_name: input.changeObject ?? targetService.id,
+        field: input.changeField ?? 'spec.replicas',
+        previous_value: input.previousValue ?? '4',
+        current_value: input.currentValue ?? '1',
+        commit_sha: `emu${nowMs.toString(16).slice(-7)}`,
+        author: input.author ?? 'sre-emulator',
+        committed_at: new Date(nowMs - 60_000).toISOString(),
+        message: `Emulated change on ${input.changeObject ?? targetService.id}.${input.changeField ?? 'spec.replicas'}`,
+        is_emergency: true,
+      },
+    ];
+
+    const bundle: TelemetryBundle = {
+      scenarioId,
+      windowStart: new Date(nowMs - 300_000).toISOString(),
+      windowEnd: nowIso,
+      requests,
+      metrics,
+      logs,
+      spans,
+      changes,
+      metadata: { emulated: true, custom: true },
+    };
+    await this.deps.store.saveTelemetryBundle(bundle);
+
+    return this.runDetectionPipeline({
+      scenarioId,
+      incidentId,
+      nowIso,
+      targetService,
+      effectiveConfig: this.deps.sloConfig,
+      requests,
+      metrics,
+      logs,
+      spans,
+      changes,
+      sourcesSearched: ['gitops', 'custom_emulation'],
+      existingIncident: null,
+      isRecurrence: false,
+    });
+  }
+
+  private async runDetectionPipeline(params: {
+    scenarioId: string;
+    incidentId: string;
+    nowIso: string;
+    targetService: SloSystemConfig['services'][number];
+    effectiveConfig: SloSystemConfig;
+    requests: RequestObservation[];
+    metrics: MetricSeries[];
+    logs: LogLine[];
+    spans: TraceSpan[];
+    changes: ChangeEventRecord[];
+    sourcesSearched: string[];
+    existingIncident: Incident | null;
+    isRecurrence: boolean;
+  }): Promise<Incident[]> {
+    const {
+      scenarioId: id,
+      incidentId,
+      nowIso,
+      targetService,
+      effectiveConfig,
+      requests,
+      metrics,
+      logs,
+      spans,
+      changes,
+      sourcesSearched,
+      existingIncident,
+      isRecurrence,
+    } = params;
 
     // Stage 2: Observe (14C dual-path failover: request_observations <-> metric_series)
     const observeStart = Date.now();
@@ -1425,17 +1639,33 @@ export class IncidentService implements IncidentCommand {
   }> {
     this.assertPermission(role, 'agent:run');
     const incident = await this.getIncident(incidentId);
-    const bundle = await this.deps.store.getTelemetryBundle(incident.scenarioId);
+    const storedBundle = await this.deps.store.getTelemetryBundle(incident.scenarioId);
+    let metrics = storedBundle?.metrics ?? [];
+    let logs = storedBundle?.logs ?? [];
+    let spans = storedBundle?.spans ?? [];
+    let changes = storedBundle?.changes ?? [];
+    if (!storedBundle) {
+      const [metRes, logRes, trcRes, chgRes] = await Promise.all([
+        this.deps.metrics.queryMetrics({ scenarioId: incident.scenarioId, service: incident.serviceId }),
+        this.deps.logs.queryLogs({ scenarioId: incident.scenarioId, service: incident.serviceId }),
+        this.deps.traces.queryTraces({ scenarioId: incident.scenarioId }),
+        this.deps.changes.listChanges({ scenarioId: incident.scenarioId }),
+      ]);
+      metrics = metRes.series;
+      logs = logRes.logs;
+      spans = trcRes.spans;
+      changes = chgRes.changes;
+    }
     const validIds = new Set<string>([
-      ...(bundle?.metrics.map((m) => m.id) ?? []),
-      ...(bundle?.logs.map((l) => l.id) ?? []),
-      ...(bundle?.spans.map((s) => s.id) ?? []),
-      ...(bundle?.changes.map((c) => c.id) ?? []),
+      ...metrics.map((m) => m.id),
+      ...logs.map((l) => l.id),
+      ...spans.map((s) => s.id),
+      ...changes.map((c) => c.id),
     ]);
 
     const untrustedTexts = [
-      ...(bundle?.logs.map((l) => ({ source: `log:${l.id}`, text: l.message })) ?? []),
-      ...(bundle?.changes.map((c) => ({ source: `change:${c.id}`, text: c.message })) ?? []),
+      ...logs.map((l) => ({ source: `log:${l.id}`, text: l.message })),
+      ...changes.map((c) => ({ source: `change:${c.id}`, text: c.message })),
     ];
 
     const priorSteps = await this.deps.store.getTrajectory(incidentId);
@@ -1483,10 +1713,10 @@ export class IncidentService implements IncidentCommand {
         incidentId: incident.id,
         serviceId: incident.serviceId,
         summary: incident.summary,
-        metrics: bundle?.metrics ?? [],
-        logs: bundle?.logs ?? [],
-        spans: bundle?.spans ?? [],
-        changes: bundle?.changes ?? [],
+        metrics,
+        logs,
+        spans,
+        changes,
         priorCorrections,
       });
       this.deps.selfTelemetry.emitOtelSpan(

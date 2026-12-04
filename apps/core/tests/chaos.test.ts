@@ -23,6 +23,34 @@ describe('Chaos & Fault Resilience Tests (R7, R13, R17, 14B/14C)', () => {
     expect(r2.series.length).toBe(r1.series.length); // No double-counting
   });
 
+  it('STRICT_LIVE_MODE returns empty telemetry instead of dummy fixture data on outage', async () => {
+    const store = new SqliteAuditStore(':memory:');
+    const fallback = new FixtureTelemetryAdapter(store);
+    const strictLive = new LiveOtelTelemetryAdapter(
+      'http://127.0.0.1:59999',
+      fallback,
+      150,
+      'http://127.0.0.1:59999',
+      'http://127.0.0.1:59999',
+      true
+    );
+
+    const metrics = await strictLive.queryMetrics({ scenarioId: 'A' });
+    expect(metrics.degraded).toBe(true);
+    expect(metrics.series).toEqual([]);
+
+    const logs = await strictLive.queryLogs({ scenarioId: 'A' });
+    expect(logs.degraded).toBe(true);
+    expect(logs.logs).toEqual([]);
+
+    const spans = await strictLive.queryTraces({ scenarioId: 'A' });
+    expect(spans.degraded).toBe(true);
+    expect(spans.spans).toEqual([]);
+
+    const reqs = await strictLive.queryRequests({ scenarioId: 'A' });
+    expect(reqs.requests).toEqual([]);
+  });
+
   it('LLM adapter outage opens circuit breaker and falls back to deterministic rules', async () => {
     const rules = new RulesReasoningAdapter();
     const llm = new LlmReasoningAdapter(

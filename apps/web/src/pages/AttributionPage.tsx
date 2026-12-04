@@ -125,7 +125,7 @@ export function AttributionPage() {
     : 25
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.attrTitle)}</h1>
         <div className="flex flex-wrap items-center gap-2">

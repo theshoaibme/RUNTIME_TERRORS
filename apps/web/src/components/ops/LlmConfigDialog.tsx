@@ -57,7 +57,6 @@ export function LlmConfigDialog({ disabled, onSaved }: LlmConfigDialogProps) {
   const [testResult, setTestResult] = useState<LlmTestResult | null>(null)
 
   useEffect(() => {
-    if (!open) return
     void apiFetch<{ llm: LlmPublicConfig }>("/config/llm")
       .then((res) => {
         if (res?.llm) {
@@ -123,11 +122,22 @@ export function LlmConfigDialog({ disabled, onSaved }: LlmConfigDialogProps) {
     }
   }
 
+  const isConfigured = hasApiKey && enabled
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button variant="outline" size="sm" disabled={disabled} />}>
+      <DialogTrigger
+        render={
+          <Button
+            variant={isConfigured ? "secondary" : "outline"}
+            size="sm"
+            disabled={disabled}
+            className={isConfigured ? STAT_TONE.healthy : undefined}
+          />
+        }
+      >
         <PlugZapIcon data-icon="inline-start" />
-        {t(UI_TEXT.aiConfigBtn)}
+        {isConfigured ? t(UI_TEXT.llmConfiguredBtn) : t(UI_TEXT.llmConfigureBtn)}
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>

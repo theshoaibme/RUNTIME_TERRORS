@@ -75,7 +75,7 @@ export function AlertsHistoryPage() {
   }, [activeScenario.history, actorFilter, query, t])
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.navAlerts)}</h1>
 
       {/* Alerts & Audit KPI Row */}

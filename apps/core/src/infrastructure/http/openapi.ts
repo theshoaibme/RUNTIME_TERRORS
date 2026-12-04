@@ -63,6 +63,8 @@ export function buildOpenApiSpec(serverUrl = '/api') {
           summary: 'Get active SLO objective, burn-rate thresholds, and exclusion rules',
           responses: { '200': { description: 'Current SLO configuration' } },
         },
+      },
+      '/slo/config': {
         patch: {
           tags: ['SLO & Telemetry'],
           summary: 'Update SLO objective or exclusion rules',
@@ -83,11 +85,27 @@ export function buildOpenApiSpec(serverUrl = '/api') {
           responses: { '200': { description: 'Updated SLO config' } },
         },
       },
-      '/slo/config': {
-        patch: {
-          tags: ['SLO & Telemetry'],
-          summary: 'Patch SLO configuration (alias for PATCH /slo)',
-          responses: { '200': { description: 'Updated SLO config' } },
+      '/emulate': {
+        post: {
+          tags: ['Scenarios & Replay'],
+          summary: 'Emulate a custom production incident without static fixtures',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['serviceId', 'errorRatePct', 'latencyP99Ms'],
+                  properties: {
+                    serviceId: { type: 'string', example: 'edge-gateway' },
+                    errorRatePct: { type: 'number', example: 12 },
+                    latencyP99Ms: { type: 'number', example: 850 },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '201': { description: 'Emulated incident created and analyzed' } },
         },
       },
       '/slo/counters': {

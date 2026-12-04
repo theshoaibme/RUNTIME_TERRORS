@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react"
-import { DownloadIcon, ShieldAlertIcon } from "lucide-react"
+import { DownloadIcon } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
 import { API_BASE_URL, apiFetch } from "@/lib/api"
 import { STAT_TONE } from "@/lib/status-styles"
-import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -55,7 +54,8 @@ import {
 import { ExclusionsBreakdown } from "@/components/ops/ExclusionsBreakdown"
 import {
   SparklineCapsuleBarsCard,
-  SparklineSmoothAreaCard,
+  SparklineDottedAreaCard,
+  SparklineLollipopCard,
   SparklineThresholdCard,
 } from "@/components/ops/SparklineStats"
 import { TourTarget } from "@/components/ui/tour"
@@ -136,18 +136,13 @@ export function SliBudgetPage() {
           { label: "T-2", val: Number(Math.max(0.1, computedSli.burnRate * 0.85).toFixed(1)) },
           { label: "T-1", val: computedSli.burnRate },
         ]
-  const sliSeries =
-    liveSamples.length >= 2
-      ? liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: Number((100 - s.sli).toFixed(2)) }))
-      : [
-          { label: "T-4", val: Number((computedSli.userVisibleErrorRatePct * 0.4).toFixed(2)) },
-          { label: "T-3", val: Number((computedSli.userVisibleErrorRatePct * 0.7).toFixed(2)) },
-          { label: "T-2", val: Number((computedSli.userVisibleErrorRatePct * 0.9).toFixed(2)) },
-          { label: "T-1", val: computedSli.userVisibleErrorRatePct },
-        ]
-  const budgetSeries =
-    liveSamples.length >= 2
-      ? liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: s.budget }))
+  const serviceErrPoints =
+    services.length >= 2
+      ? services.map((s) => Number((100 - s.currentSli).toFixed(2)))
+      : [computedSli.rawErrorRatePct, computedSli.userVisibleErrorRatePct]
+  const serviceBudgetSeries =
+    services.length >= 2
+      ? services.map((s) => ({ label: s.id, val: s.budgetRemainingPct }))
       : [
           { label: "T-4", val: 100 },
           { label: "T-3", val: Number(Math.min(100, activeScenario.budgetRemainingPct + 6).toFixed(1)) },
@@ -209,7 +204,7 @@ export function SliBudgetPage() {
   } satisfies ChartConfig
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.sliHeader)}</h1>
         <Dialog
@@ -253,21 +248,15 @@ export function SliBudgetPage() {
         </Dialog>
       </div>
 
-      {!canConfigureSlo && (
-        <Alert>
-          <ShieldAlertIcon />
-          <AlertTitle>{t(UI_TEXT.sloPlatformOnlyNotice)}</AlertTitle>
-        </Alert>
-      )}
-
       {/* ReUI Sparkline Stats Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SparklineSmoothAreaCard
-          id="sli-err"
+        <SparklineLollipopCard
           label={t(UI_TEXT.userVisibleErrorRate)}
           value={`${computedSli.userVisibleErrorRatePct}%`}
+          calloutLeft={`${t(UI_TEXT.dashboardErrorRate)}: ${computedSli.rawErrorRatePct}%`}
+          calloutRight={`${services.length} svc`}
           color={computedSli.userVisibleErrorRatePct > 1 ? "oklch(0.62 0.22 25)" : "oklch(0.646 0.222 142.495)"}
-          data={sliSeries}
+          points={serviceErrPoints}
           badge={{
             label: `${computedSli.sliSuccessPct}%`,
             tone: computedSli.userVisibleErrorRatePct > 1 ? "critical" : "healthy",
@@ -285,12 +274,13 @@ export function SliBudgetPage() {
             tone: computedSli.isBurningAboveTarget ? "critical" : "healthy",
           }}
         />
-        <SparklineSmoothAreaCard
+        <SparklineDottedAreaCard
           id="sli-budget"
           label={t(UI_TEXT.kpiBudgetLeft)}
           value={`${activeScenario.budgetRemainingPct}%`}
+          footnote={`${t(UI_TEXT.statConsumedLabel)}: ${activeScenario.budgetConsumedPct}%`}
           color={activeScenario.budgetRemainingPct >= 50 ? "oklch(0.62 0.19 255)" : "oklch(0.75 0.16 70)"}
-          data={budgetSeries}
+          data={serviceBudgetSeries}
           badge={{
             label: `-${activeScenario.budgetConsumedPct}%`,
             tone: activeScenario.budgetRemainingPct >= 50 ? "healthy" : "warning",
@@ -306,7 +296,7 @@ export function SliBudgetPage() {
         />
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2">
         {/* Controls */}
         <TourTarget tourId="slo-config">
         <Card>

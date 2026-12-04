@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { PauseIcon, PlayIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
@@ -82,6 +83,7 @@ export function WorkersPage() {
   const { backendConnected, degradedMode, activeScenario } = useOps()
 
   const [snapshot, setSnapshot] = useState<WorkerStatusSnapshot | null>(null)
+  const [heartbeatSamples, setHeartbeatSamples] = useState<Array<{ label: string; val: number }>>([])
   const [liveLogs, setLiveLogs] = useState<WorkerLogItem[]>([])
   const [liveEnabled, setLiveEnabled] = useState(true)
   const [paused, setPaused] = useState(false)
@@ -100,6 +102,8 @@ export function WorkersPage() {
     try {
       const next = await fetchWorkerStatus()
       setSnapshot(next)
+      const ageSec = Number((next.heartbeatAgeMs / 1000).toFixed(1))
+      setHeartbeatSamples((prev) => [...prev.slice(-11), { label: `T-${prev.length + 1}`, val: ageSec }])
       if (!paused) {
         setLiveLogs(next.recentLogs)
       }
@@ -230,21 +234,21 @@ export function WorkersPage() {
   const heartbeatAgeSec = snapshot ? (snapshot.heartbeatAgeMs / 1000).toFixed(1) : "0.0"
 
   return (
-    <div className="animate-in fade-in duration-200 flex flex-col gap-6">
+    <div className="animate-in fade-in duration-200 flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-0.5">
           <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.workersTitle)}</h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 pr-1">
             <Switch
               id="worker-live-stream"
               checked={liveEnabled}
               onCheckedChange={setLiveEnabled}
             />
             <Label htmlFor="worker-live-stream" className="text-xs font-medium">
-              {t(UI_TEXT.workerLiveStream)}
+              {t(UI_TEXT.workerLiveShort)}
             </Label>
           </div>
           <Button
@@ -253,6 +257,7 @@ export function WorkersPage() {
             variant="outline"
             onClick={() => setPaused((p) => !p)}
           >
+            {paused ? <PlayIcon data-icon="inline-start" /> : <PauseIcon data-icon="inline-start" />}
             {paused ? t(UI_TEXT.workerResumeStream) : t(UI_TEXT.workerPauseStream)}
           </Button>
           <Button
@@ -261,7 +266,8 @@ export function WorkersPage() {
             variant="outline"
             onClick={() => setLiveLogs([])}
           >
-            {t(UI_TEXT.workerClearView)}
+            <Trash2Icon data-icon="inline-start" />
+            {t(UI_TEXT.workerClearShort)}
           </Button>
           <Button
             type="button"
@@ -269,7 +275,8 @@ export function WorkersPage() {
             disabled={!backendConnected || degradedMode || tickBusy}
             onClick={() => void handleRunTick()}
           >
-            {t(UI_TEXT.workerRunPoll)}
+            <RefreshCwIcon data-icon="inline-start" className={tickBusy ? "animate-spin" : undefined} />
+            {t(UI_TEXT.workerPollShort)}
           </Button>
         </div>
       </div>
@@ -282,12 +289,14 @@ export function WorkersPage() {
           value={`${heartbeatAgeSec}s`}
           threshold={(snapshot?.stallThresholdMs ?? 15000) / 1000}
           color={isHealthy ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 25)"}
-          data={[
-            { label: "T-4", val: Number(((snapshot?.heartbeatAgeMs ?? 0) / 1000).toFixed(1)) },
-            { label: "T-3", val: Number((((snapshot?.heartbeatAgeMs ?? 0) * 0.7) / 1000).toFixed(1)) },
-            { label: "T-2", val: Number((((snapshot?.heartbeatAgeMs ?? 0) * 0.9) / 1000).toFixed(1)) },
-            { label: "T-1", val: Number(heartbeatAgeSec) },
-          ]}
+          data={
+            heartbeatSamples.length >= 2
+              ? heartbeatSamples
+              : [
+                  { label: "T-1", val: Number(heartbeatAgeSec) },
+                  { label: "Now", val: Number(heartbeatAgeSec) },
+                ]
+          }
           badge={{
             label: isHealthy ? t(UI_TEXT.workerHealthyBadge) : t(UI_TEXT.workerStalledBadge),
             tone: isHealthy ? "healthy" : "critical",
@@ -338,9 +347,10 @@ export function WorkersPage() {
           footnote={`${snapshot?.pollIntervalMs ?? 1000}ms`}
           color={(snapshot?.selfHealReverts ?? 0) > 0 ? "oklch(0.62 0.22 25)" : "oklch(0.62 0.19 255)"}
           data={[
-            { label: "T-3", val: 0 },
-            { label: "T-2", val: snapshot?.selfHealReverts ?? 0 },
-            { label: "T-1", val: snapshot?.selfHealReverts ?? 0 },
+            { label: t(UI_TEXT.workerTabLogs), val: filteredLogs.length },
+            { label: t(UI_TEXT.statCompletedLabel), val: counts.completed },
+            { label: t(UI_TEXT.statQueuedLabel), val: counts.queued },
+            { label: t(UI_TEXT.statRevertsLabel), val: snapshot?.selfHealReverts ?? 0 },
           ]}
           badge={{
             label: (snapshot?.selfHealReverts ?? 0) > 0 ? t(UI_TEXT.statusActive) : t(UI_TEXT.statusClear),

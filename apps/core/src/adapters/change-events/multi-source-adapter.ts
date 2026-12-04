@@ -7,7 +7,8 @@ export class MultiSourceChangeEventAdapter implements ChangeEvent {
 
   constructor(
     private readonly store: AuditStore,
-    private readonly fixturesDir?: string
+    private readonly fixturesDir?: string,
+    private readonly strictLiveMode = false
   ) {}
 
   async listChanges(params: {
@@ -19,6 +20,12 @@ export class MultiSourceChangeEventAdapter implements ChangeEvent {
     const scenarioId = params.scenarioId ?? 'A';
     let bundle = await this.store.getTelemetryBundle(scenarioId);
     if (!bundle) {
+      if (this.strictLiveMode) {
+        return {
+          changes: [],
+          sourcesSearched: ['git', 'gitops', 'k8s_audit', 'feature_flag'],
+        };
+      }
       bundle = loadOrGenerateScenario(scenarioId, this.fixturesDir);
       await this.store.saveTelemetryBundle(bundle);
     }

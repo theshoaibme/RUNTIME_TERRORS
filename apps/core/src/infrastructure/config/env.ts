@@ -5,6 +5,7 @@ import type { AutonomyLevel, PlatformPolicyConfig, SloSystemConfig } from '../..
 export interface AppConfig {
   port: number;
   instanceId: string;
+  corsOrigins?: string[];
   databasePath: string;
   databaseUrl?: string;
   sloConfigPath: string;
@@ -32,6 +33,7 @@ export interface AppConfig {
   otelPrometheusEndpoint: string;
   otelLokiEndpoint: string;
   otelTempoEndpoint: string;
+  strictLiveMode: boolean;
   defaultAutonomy: AutonomyLevel;
   agentLimits: {
     maxSteps: number;
@@ -80,6 +82,9 @@ export function loadAppConfig(): {
   const env: AppConfig = {
     port: Number(process.env.CORE_PORT ?? process.env.PORT ?? 4001),
     instanceId: process.env.CORE_INSTANCE_ID ?? 'core-api-1',
+    corsOrigins: process.env.CORS_ORIGIN
+      ? process.env.CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean)
+      : undefined,
     databasePath: resolve(root, process.env.DATABASE_PATH ?? 'data/cha-bagan.db'),
     databaseUrl: process.env.DATABASE_URL?.trim() || undefined,
     sloConfigPath,
@@ -107,6 +112,7 @@ export function loadAppConfig(): {
     otelPrometheusEndpoint: process.env.OTEL_PROMETHEUS_ENDPOINT ?? 'http://localhost:9090',
     otelLokiEndpoint: process.env.OTEL_LOKI_ENDPOINT ?? 'http://localhost:3100',
     otelTempoEndpoint: process.env.OTEL_TEMPO_ENDPOINT ?? 'http://localhost:3200',
+    strictLiveMode: process.env.STRICT_LIVE_MODE === 'true',
     defaultAutonomy: (process.env.AGENT_DEFAULT_AUTONOMY as AutonomyLevel) ?? 'L2',
     agentLimits: {
       maxSteps: Number(process.env.AGENT_MAX_STEPS ?? budgetDefaults.maxSteps),
