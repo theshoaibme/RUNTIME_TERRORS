@@ -62,6 +62,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar"
+import { LandingPage } from "@/pages/LandingPage"
 import { LoginPage } from "@/pages/LoginPage"
 import { OverviewPage } from "@/pages/OverviewPage"
 import { SliBudgetPage } from "@/pages/SliBudgetPage"
@@ -92,6 +93,7 @@ const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof ty
 export function OpsShell() {
   const { lang, setLang, t } = useLanguage()
   const { theme, setTheme } = useTheme()
+  const [authView, setAuthView] = useState<"landing" | "login">("landing")
   const {
     currentUser,
     role,
@@ -162,7 +164,10 @@ export function OpsShell() {
   }
 
   if (!currentUser) {
-    return <LoginPage />
+    if (authView === "login") {
+      return <LoginPage onBack={() => setAuthView("landing")} />
+    }
+    return <LandingPage onLogin={() => setAuthView("login")} />
   }
 
   const visibleNavItems = NAV_ITEMS.filter((item) => ROLE_NAV[role].includes(item.id))
