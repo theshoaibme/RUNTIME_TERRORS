@@ -55,7 +55,7 @@ export function AlertsHistoryPage() {
             {al.firing ? <BellRingIcon /> : <CheckCircle2Icon />}
             <AlertTitle className="flex items-center justify-between gap-2">
               <span>{t(al.title)}</span>
-              <Badge variant={al.firing ? "destructive" : "success"}>
+              <Badge variant={al.firing ? "destructive" : "secondary"}>
                 {al.firing ? t(UI_TEXT.statusActive) : t(UI_TEXT.statusClear)}
               </Badge>
             </AlertTitle>

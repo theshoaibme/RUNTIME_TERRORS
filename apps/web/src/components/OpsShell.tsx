@@ -225,7 +225,7 @@ export function OpsShell() {
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Backend Connection Badge */}
-            <Badge variant={backendConnected ? "success" : "outline"}>
+            <Badge variant={backendConnected ? "default" : "outline"}>
               {backendConnected ? t(UI_TEXT.backendLiveBadge) : t(UI_TEXT.backendOfflineBadge)}
             </Badge>
 
@@ -235,7 +235,7 @@ export function OpsShell() {
             ) : autonomy === "L0" ? (
               <Badge variant="destructive">{t(UI_TEXT.killSwitchActiveBadge)}</Badge>
             ) : (
-              <Badge variant="success">
+              <Badge variant="default">
                 {autonomy} • {t(UI_TEXT.liveHealthyBadge)}
               </Badge>
             )}

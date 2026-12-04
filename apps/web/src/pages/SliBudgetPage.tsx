@@ -209,22 +209,13 @@ export function SliBudgetPage() {
                   <TableCell className="font-medium">{svc.name}</TableCell>
                   <TableCell className="tabular-nums">{svc.currentSli}%</TableCell>
                   <TableCell>
-                    <Badge variant={svc.burnRate >= 14 ? "destructive" : "success"}>
+                    <Badge variant={svc.burnRate >= 14 ? "destructive" : "default"}>
                       {svc.burnRate}×
                     </Badge>
                   </TableCell>
                   <TableCell className="w-44">
                     <div className="flex items-center gap-2">
-                      <Progress
-                        value={svc.budgetRemainingPct}
-                        variant={
-                          svc.budgetRemainingPct >= 75
-                            ? "success"
-                            : svc.budgetRemainingPct >= 45
-                              ? "warning"
-                              : "destructive"
-                        }
-                      />
+                      <Progress value={svc.budgetRemainingPct} />
                       <span className="text-xs tabular-nums">{svc.budgetRemainingPct}%</span>
                     </div>
                   </TableCell>

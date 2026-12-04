@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: cha-bagan-core
+    runtime: docker
+    dockerfilePath: ./Dockerfile.core
+    dockerContext: .
+    plan: free
+    healthCheckPath: /readyz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_PATH
+        value: /tmp/cha-bagan.db
+      - key: SLO_CONFIG_PATH
+        value: /app/config/slo.config.json
+      - key: PLATFORM_CONFIG_PATH
+        value: /app/config/platform.config.json
+      - key: REMEDIATION_EXECUTION_MODE
+        value: sync
+      - key: REMEDIATION_ADAPTER
+        value: simulated
+      - key: REASONING_ADAPTER
+        value: rules
+      - key: METRICS_ADAPTER
+        value: fixture
+      - key: LLM_ENABLED
+        value: "false"
+      - key: AGENT_DEFAULT_AUTONOMY
+        value: L2
+
+  - type: web
+    name: cha-bagan-web
+    runtime: static
+    buildCommand: bun install && bun run --cwd apps/web build
+    staticPublishPath: apps/web/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_USE_FIXTURES
+        value: "false"
+      - key: VITE_API_BASE_URL
+        fromService:
+          type: web
+          name: cha-bagan-core
+          property: url

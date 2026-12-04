@@ -84,7 +84,7 @@ export function ExclusionsBreakdown() {
               <TableRow key={r.id}>
                 <TableCell className="font-medium">{r.name}</TableCell>
                 <TableCell>
-                  <Badge variant={r.active ? "success" : "outline"}>
+                  <Badge variant={r.active ? "default" : "outline"}>
                     {r.active ? t(UI_TEXT.ruleActive) : t(UI_TEXT.ruleOff)}
                   </Badge>
                 </TableCell>
