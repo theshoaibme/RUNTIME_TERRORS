@@ -160,9 +160,12 @@ export function OpsShell() {
     <SidebarProvider className="w-full">
       <Sidebar>
         <SidebarHeader className="p-4">
-          <div className="flex flex-col gap-1">
-            <span className="text-base font-bold tracking-tight">{t(UI_TEXT.appTitle)}</span>
-            <span className="text-xs text-muted-foreground">{t(UI_TEXT.appSubtitle)}</span>
+          <div className="flex items-center gap-3">
+            <img
+              src="/logo.png"
+              alt={t(UI_TEXT.appTitle)}
+              className="size-10 shrink-0 rounded-md object-cover"
+            />
           </div>
         </SidebarHeader>
         <Separator />
