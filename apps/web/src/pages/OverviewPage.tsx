@@ -1,5 +1,6 @@
+import { useState } from "react"
 import { useLanguage } from "@/i18n/context"
-import { STATUS_LABELS, UI_TEXT } from "@/i18n/translations"
+import { SCENARIO_LABELS, STATUS_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -12,6 +13,14 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   Table,
   TableBody,
@@ -31,10 +40,15 @@ export function OverviewPage() {
     activeScenario,
     services,
     role,
+    degradedMode,
     setActiveNav,
+    replayScenario,
     approveAction,
     verifyRecovery,
   } = useOps()
+
+  const [selectedCode, setSelectedCode] = useState(activeScenario.code || "A")
+  const scenarioCodes = Object.keys(SCENARIO_LABELS)
 
   const pendingApprovalAction = activeScenario.plan.find(
     (a) => a.requiresApproval && a.status === "pending"
@@ -43,16 +57,44 @@ export function OverviewPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Active Scenario Header */}
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-2">
-          <Badge variant={activeScenario.severity === "SEV-1" ? "destructive" : "secondary"}>
-            {activeScenario.severity}
-          </Badge>
-          <Badge variant="outline">{t(STATUS_LABELS[activeScenario.status])}</Badge>
+      {/* Active Scenario Header + 18-Scenario Replay Control */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <Badge variant={activeScenario.severity === "SEV-1" ? "destructive" : "secondary"}>
+              {activeScenario.severity}
+            </Badge>
+            <Badge variant="outline">{t(STATUS_LABELS[activeScenario.status])}</Badge>
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight">{t(activeScenario.title)}</h1>
+          {t(activeScenario.plainSummary) !== t(activeScenario.title) && (
+            <p className="text-sm text-muted-foreground">{t(activeScenario.plainSummary)}</p>
+          )}
         </div>
-        <h1 className="text-2xl font-semibold tracking-tight">{t(activeScenario.title)}</h1>
-        <p className="text-sm text-muted-foreground">{t(activeScenario.plainSummary)}</p>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={selectedCode} onValueChange={(v) => v && setSelectedCode(v)}>
+            <SelectTrigger className="w-64" aria-label={t(UI_TEXT.replayScenarioLabel)}>
+              <SelectValue>{t(SCENARIO_LABELS[selectedCode] ?? SCENARIO_LABELS.A)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {scenarioCodes.map((code) => (
+                  <SelectItem key={code} value={code}>
+                    {t(SCENARIO_LABELS[code])}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            disabled={degradedMode}
+            onClick={() => void replayScenario(selectedCode)}
+          >
+            {t(UI_TEXT.replayButton)}
+          </Button>
+        </div>
       </div>
 
       {/* Role 1: SRE On-Call — War-room KPIs + Quick Actions + Incident Grid */}
@@ -65,14 +107,18 @@ export function OverviewPage() {
             </CardHeader>
             <CardFooter className="flex flex-wrap gap-2">
               {pendingApprovalAction && (
-                <Button size="sm" onClick={() => approveAction(pendingApprovalAction.id)}>
+                <Button
+                  size="sm"
+                  disabled={degradedMode}
+                  onClick={() => approveAction(pendingApprovalAction.id)}
+                >
                   {t(UI_TEXT.approveBtn)}
                 </Button>
               )}
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={activeScenario.verifiedRecovered}
+                disabled={degradedMode || activeScenario.verifiedRecovered}
                 onClick={verifyRecovery}
               >
                 {t(UI_TEXT.verifyBtn)}
@@ -149,6 +195,7 @@ export function OverviewPage() {
                 <Button
                   size="sm"
                   variant="outline"
+                  disabled={degradedMode}
                   onClick={() => approveAction(pendingApprovalAction.id)}
                 >
                   {t(UI_TEXT.approveBtn)}
@@ -187,13 +234,22 @@ export function OverviewPage() {
                       <TableCell className="font-medium">{svc.name}</TableCell>
                       <TableCell className="tabular-nums">{svc.currentSli}%</TableCell>
                       <TableCell>
-                        <Badge variant={svc.burnRate >= 14 ? "destructive" : "secondary"}>
+                        <Badge variant={svc.burnRate >= 14 ? "destructive" : "success"}>
                           {svc.burnRate}×
                         </Badge>
                       </TableCell>
                       <TableCell className="w-44">
                         <div className="flex items-center gap-2">
-                          <Progress value={svc.budgetRemainingPct} />
+                          <Progress
+                            value={svc.budgetRemainingPct}
+                            variant={
+                              svc.budgetRemainingPct >= 75
+                                ? "success"
+                                : svc.budgetRemainingPct >= 45
+                                  ? "warning"
+                                  : "destructive"
+                            }
+                          />
                           <span className="text-xs tabular-nums">{svc.budgetRemainingPct}%</span>
                         </div>
                       </TableCell>

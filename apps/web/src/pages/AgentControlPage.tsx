@@ -38,9 +38,11 @@ export function AgentControlPage() {
   const {
     activeScenario,
     autonomy,
+    degradedMode,
     setAutonomy,
     triggerKillSwitch,
     takeOverAgent,
+    runAgentOnActive,
     reasoningAdapter,
     telemetryAdapter,
     setAdapters,
@@ -53,11 +55,19 @@ export function AgentControlPage() {
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.agentTitle)}</h1>
 
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={takeOverAgent}>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={degradedMode}
+            onClick={() => void runAgentOnActive()}
+          >
+            {t(UI_TEXT.runAgentLabel)}
+          </Button>
+          <Button variant="outline" size="sm" disabled={degradedMode} onClick={takeOverAgent}>
             {t(UI_TEXT.takeOverLabel)}
           </Button>
           <AlertDialog open={killOpen} onOpenChange={setKillOpen}>
-            <AlertDialogTrigger render={<Button variant="destructive" size="sm" />}>
+            <AlertDialogTrigger render={<Button variant="destructive" size="sm" disabled={degradedMode} />}>
               {t(UI_TEXT.killSwitch)}
             </AlertDialogTrigger>
             <AlertDialogContent>
@@ -90,6 +100,7 @@ export function AgentControlPage() {
           <CardContent>
             <ToggleGroup
               value={[autonomy]}
+              disabled={degradedMode}
               onValueChange={(vals) => {
                 const next = vals[0] as AutonomyLevel | undefined
                 if (next) setAutonomy(next)
@@ -115,6 +126,7 @@ export function AgentControlPage() {
                 <FieldLabel htmlFor="adp-reason">{t(UI_TEXT.reasoningLabel)}</FieldLabel>
                 <Select
                   value={reasoningAdapter}
+                  disabled={degradedMode}
                   onValueChange={(v) => setAdapters({ reasoningAdapter: v as ReasoningAdapter })}
                 >
                   <SelectTrigger id="adp-reason">
@@ -133,6 +145,7 @@ export function AgentControlPage() {
                 <FieldLabel htmlFor="adp-tel">{t(UI_TEXT.telemetryLabel)}</FieldLabel>
                 <Select
                   value={telemetryAdapter}
+                  disabled={degradedMode}
                   onValueChange={(v) => setAdapters({ telemetryAdapter: v as TelemetryAdapter })}
                 >
                   <SelectTrigger id="adp-tel">
@@ -161,6 +174,7 @@ export function AgentControlPage() {
               <Button
                 key={idx}
                 size="sm"
+                disabled={degradedMode}
                 variant={idx === 0 ? "default" : "outline"}
                 onClick={() => answerClarification(idx)}
               >

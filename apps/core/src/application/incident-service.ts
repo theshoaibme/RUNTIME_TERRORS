@@ -77,8 +77,41 @@ export class IncidentService implements IncidentCommand {
   }
 
   public updateSloConfig(partial: Partial<SloSystemConfig>): SloSystemConfig {
-    Object.assign(this.deps.sloConfig, partial);
+    if (partial.exclusions) {
+      for (const incoming of partial.exclusions) {
+        const existing = this.deps.sloConfig.exclusions.find(
+          (e) => e.id === incoming.id || e.name === incoming.name
+        );
+        if (existing) {
+          existing.enabled = incoming.enabled;
+        }
+      }
+    }
+    if (partial.services) {
+      for (const incomingSvc of partial.services) {
+        const existingSvc = this.deps.sloConfig.services.find((s) => s.id === incomingSvc.id);
+        if (existingSvc && typeof incomingSvc.objective === 'number') {
+          existingSvc.objective = incomingSvc.objective;
+        }
+      }
+    }
     return this.deps.sloConfig;
+  }
+
+  public async recomputeOpenIncidentsSli(): Promise<void> {
+    const incidents = await this.deps.store.listIncidents();
+    for (const inc of incidents) {
+      if (inc.status === 'RESOLVED') continue;
+      const bundle = await this.deps.store.getTelemetryBundle(inc.scenarioId);
+      if (!bundle) continue;
+      const svc =
+        this.deps.sloConfig.services.find((s) => s.id === inc.serviceId) ??
+        this.deps.sloConfig.services[0];
+      if (!svc) continue;
+      inc.sliReport = computeSliFromRequests(bundle.requests, svc, this.deps.sloConfig);
+      inc.updatedAt = this.deps.clock.nowIso();
+      await this.deps.store.saveIncident(inc);
+    }
   }
 
   private nextEventId(prefix: string): string {
@@ -973,9 +1006,18 @@ export class IncidentService implements IncidentCommand {
       let args: Record<string, unknown> = { idempotency_key: `agent-${incident.id}-${startStep + i}` };
       if (reasoning.rawText) {
         try {
-          const parsed = JSON.parse(reasoning.rawText) as { tool?: string; planSignature?: string };
+          const parsed = JSON.parse(reasoning.rawText) as {
+            tool?: string;
+            planSignature?: string;
+            repeatCount?: number;
+          };
           if (parsed.tool) tool = parsed.tool;
-          if (parsed.planSignature) recentSignatures.push(parsed.planSignature);
+          if (parsed.planSignature) {
+            const count = Math.max(1, parsed.repeatCount ?? 1);
+            for (let c = 0; c < count; c++) {
+              recentSignatures.push(parsed.planSignature);
+            }
+          }
         } catch {
           // Malformed JSON caught by OutputGuardrail
         }

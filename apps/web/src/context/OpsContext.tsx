@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react"
 import { INITIAL_ALERTS, INITIAL_SCENARIOS, INITIAL_SERVICES } from "@/data/scenarios"
 import { INITIAL_USERS } from "@/data/users"
 import { useLanguage } from "@/i18n/context"
+import { UI_TEXT } from "@/i18n/translations"
 import { ApiError, USE_FIXTURES } from "@/lib/api"
 import { checkBackendReady, fetchBackendState, postBackendAction } from "@/lib/backend-sync"
 import { toast } from "@/components/ui/toast"
@@ -69,11 +70,19 @@ interface OpsContextValue extends OpsState {
   loginWithCredentials: (email: string, password: string) => boolean
   loginAsDemoUser: (userId: string) => void
   logout: () => void
-  updateProfile: (patch: { nameBn: string; nameEn: string; email: string; team: string; phone: string }) => void
+  updateProfile: (patch: {
+    nameBn: string
+    nameEn: string
+    email: string
+    team: string
+    phone: string
+  }) => void
   setAutonomy: (level: AutonomyLevel) => void
   triggerKillSwitch: () => void
   setDegradedMode: (enabled: boolean) => void
   setActiveScenarioId: (id: string) => void
+  replayScenario: (code: string) => Promise<void>
+  runAgentOnActive: () => Promise<void>
   updateExclusions: (patch: Partial<ExclusionConfig>) => void
   approveAction: (actionId: string) => void
   executeAction: (actionId: string) => void
@@ -85,13 +94,17 @@ interface OpsContextValue extends OpsState {
   reopenIncident: (reason: string) => void
   editPlanAction: (actionId: string, newTitle: string, newTarget: string) => void
   takeOverAgent: () => void
-  setAdapters: (patch: { reasoningAdapter?: ReasoningAdapter; telemetryAdapter?: TelemetryAdapter }) => void
+  setAdapters: (patch: {
+    reasoningAdapter?: ReasoningAdapter
+    telemetryAdapter?: TelemetryAdapter
+  }) => void
   correctAttribution: (newObjectName: string, newField: string, note: string) => void
   answerClarification: (optionIndex: number) => void
   resetDemo: () => void
 }
 
 const STORAGE_KEY = "chabagan-ops-state-v2"
+const USER_STORAGE_KEY = "chabagan-ops-user-id"
 
 const DEFAULT_EXCLUSIONS: ExclusionConfig = {
   excludeCanary: true,
@@ -111,12 +124,16 @@ function nowUtc6(): string {
 }
 
 function loadInitialState(): OpsState {
+  const savedUserId = localStorage.getItem(USER_STORAGE_KEY)
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as OpsState
       if (parsed && Array.isArray(parsed.scenarios) && parsed.scenarios.length > 0) {
-        return parsed
+        return {
+          ...parsed,
+          currentUserId: savedUserId ?? parsed.currentUserId ?? null,
+        }
       }
     }
   } catch {
@@ -124,7 +141,7 @@ function loadInitialState(): OpsState {
   }
   return {
     activeNav: "overview",
-    currentUserId: null,
+    currentUserId: savedUserId ?? null,
     users: INITIAL_USERS,
     autonomy: "L2",
     reasoningAdapter: "llm",
@@ -139,13 +156,18 @@ function loadInitialState(): OpsState {
 }
 
 export function OpsProvider({ children }: { children: React.ReactNode }) {
-  const { lang } = useLanguage()
+  const { t } = useLanguage()
   const [state, setState] = useState<OpsState>(loadInitialState)
   const [isLoading, setIsLoading] = useState(false)
   const [backendConnected, setBackendConnected] = useState(false)
   const [liveSamples, setLiveSamples] = useState<LiveSample[]>([])
 
-  const syncFromBackend = async () => {
+  const triggerBriefLoad = () => {
+    setIsLoading(true)
+    setTimeout(() => setIsLoading(false), 160)
+  }
+
+  const syncFromBackend = async (preferScenarioCode?: string) => {
     try {
       let data = await fetchBackendState()
       if (data.incidents.length === 0) {
@@ -154,8 +176,12 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       }
       setState((p) => {
         const nextScenarios = data.incidents.length > 0 ? data.incidents : p.scenarios
-        const nextId =
-          data.incidents.length > 0 && !data.incidents.some((i) => i.id === p.activeScenarioId)
+        const preferred = preferScenarioCode
+          ? nextScenarios.find((i) => i.code.toUpperCase() === preferScenarioCode.toUpperCase())
+          : undefined
+        const nextId = preferred
+          ? preferred.id
+          : data.incidents.length > 0 && !data.incidents.some((i) => i.id === p.activeScenarioId)
             ? data.incidents[0].id
             : p.activeScenarioId
         const active = nextScenarios.find((s) => s.id === nextId) ?? nextScenarios[0]
@@ -220,11 +246,6 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       })
   }
 
-  const triggerBriefLoad = () => {
-    setIsLoading(true)
-    setTimeout(() => setIsLoading(false), 160)
-  }
-
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
   }, [state])
@@ -262,11 +283,22 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
 
     const userVisibleErrorRatePct = activeScenario.verifiedRecovered
       ? 0.04
-      : (effectiveFailures / effectiveRequests) * 100
+      : activeScenario.backendSli
+        ? activeScenario.backendSli.userVisibleErrorRatePct
+        : (effectiveFailures / effectiveRequests) * 100
 
-    const sliSuccessPct = Math.max(0, 100 - userVisibleErrorRatePct)
+    const sliSuccessPct = activeScenario.verifiedRecovered
+      ? 99.96
+      : activeScenario.backendSli
+        ? activeScenario.backendSli.sliSuccessPct
+        : Math.max(0, 100 - userVisibleErrorRatePct)
+
     const errorBudgetAllowedPct = Math.max(0.01, 100 - state.exclusions.sloObjective)
-    const burnRate = Number((userVisibleErrorRatePct / errorBudgetAllowedPct).toFixed(1))
+    const burnRate = activeScenario.verifiedRecovered
+      ? 0.4
+      : activeScenario.backendSli
+        ? activeScenario.backendSli.burnRate
+        : Number((userVisibleErrorRatePct / errorBudgetAllowedPct).toFixed(1))
 
     const calcSliWithout = (addReq: number, addFail: number) => {
       const reqs = Math.max(1, effectiveRequests + addReq)
@@ -275,7 +307,9 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     }
 
     return {
-      rawErrorRatePct: Number(rawErrorRatePct.toFixed(2)),
+      rawErrorRatePct: activeScenario.backendSli
+        ? activeScenario.backendSli.rawErrorRatePct
+        : Number(rawErrorRatePct.toFixed(2)),
       userVisibleErrorRatePct: Number(userVisibleErrorRatePct.toFixed(2)),
       effectiveRequests,
       effectiveFailures,
@@ -327,11 +361,17 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     }))
   }
 
-  const notify = (bn: string, en: string, type: "success" | "error" | "info" = "info") => {
-    toast.add({
-      title: lang === "bn" ? bn : en,
-      type,
-    })
+  const notifyKey = (
+    key: keyof typeof UI_TEXT,
+    type: "success" | "error" | "info" = "info"
+  ) => {
+    toast.add({ title: t(UI_TEXT[key]), type })
+  }
+
+  const blockIfReadOnly = (): boolean => {
+    if (!state.degradedMode) return false
+    notifyKey("toastDegradedBlocked", "error")
+    return true
   }
 
   const setActiveNav = (activeNav: NavSection) => {
@@ -344,21 +384,34 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       (u) => u.email.toLowerCase() === email.trim().toLowerCase() && u.password === password
     )
     if (!found) return false
-    setState((p) => ({ ...p, currentUserId: found.id, activeNav: "overview" }))
-    notify(`স্বাগতম, ${found.name.bn}!`, `Welcome back, ${found.name.en}!`, "success")
+    localStorage.setItem(USER_STORAGE_KEY, found.id)
+    setState((p) => {
+      const next = { ...p, currentUserId: found.id, activeNav: "overview" as const }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      return next
+    })
     return true
   }
 
   const loginAsDemoUser = (userId: string) => {
     const found = state.users.find((u) => u.id === userId)
     if (!found) return
-    setState((p) => ({ ...p, currentUserId: found.id, activeNav: "overview" }))
-    notify(`স্বাগতম, ${found.name.bn}!`, `Signed in as ${found.name.en}`, "success")
+    localStorage.setItem(USER_STORAGE_KEY, found.id)
+    setState((p) => {
+      const next = { ...p, currentUserId: found.id, activeNav: "overview" as const }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      return next
+    })
   }
 
   const logout = () => {
-    setState((p) => ({ ...p, currentUserId: null, activeNav: "overview" }))
-    notify("লগআউট সম্পন্ন হয়েছে", "Signed out", "info")
+    localStorage.removeItem(USER_STORAGE_KEY)
+    setState((p) => {
+      const next = { ...p, currentUserId: null, activeNav: "overview" as const }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      return next
+    })
+    notifyKey("toastSignedOut", "info")
   }
 
   const updateProfile = (patch: {
@@ -368,7 +421,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     team: string
     phone: string
   }) => {
-    if (!currentUser) return
+    if (blockIfReadOnly() || !currentUser) return
     setState((p) => ({
       ...p,
       users: p.users.map((u) =>
@@ -386,9 +439,11 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
           : u
       ),
     }))
-    notify("প্রোফাইল তথ্য সংরক্ষণ করা হয়েছে", "Profile updated", "success")
+    notifyKey("toastProfileSaved", "success")
   }
+
   const setAutonomy = (autonomy: AutonomyLevel) => {
+    if (blockIfReadOnly()) return
     setState((p) => ({ ...p, autonomy }))
     runBackendSync(() =>
       postBackendAction(`/incidents/${activeScenario.id}/agent/autonomy`, "POST", {
@@ -396,14 +451,11 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         actor: currentUser?.email ?? role,
       })
     )
-    notify(
-      `স্বাধীনতার স্তর ${autonomy} এ পরিবর্তন করা হয়েছে`,
-      `Autonomy level changed to ${autonomy}`,
-      "info"
-    )
+    notifyKey("toastAutonomyChanged", "info")
   }
 
   const triggerKillSwitch = () => {
+    if (blockIfReadOnly()) return
     setState((p) => ({
       ...p,
       autonomy: "L0",
@@ -425,11 +477,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
           : s
       ),
     }))
-    notify(
-      "জরুরি থামানো হয়েছে! সব এআই কাজ L0 মোডে বন্ধ।",
-      "Kill Switch activated! Agent dropped to L0.",
-      "error"
-    )
+    notifyKey("toastKillSwitch", "error")
     runBackendSync(() =>
       postBackendAction("/agent/kill-switch", "POST", {
         active: true,
@@ -440,16 +488,51 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
 
   const setDegradedMode = (degradedMode: boolean) => {
     setState((p) => ({ ...p, degradedMode }))
-    notify(
-      degradedMode ? "সীমিত মোড (শুধু দেখা যাবে) চালু হয়েছে" : "স্বাভাবিক মোড চালু হয়েছে",
-      degradedMode ? "Read-only degraded mode enabled" : "Normal mode restored",
-      degradedMode ? "error" : "success"
-    )
+    notifyKey(degradedMode ? "toastDegradedOn" : "toastDegradedOff", degradedMode ? "error" : "success")
   }
 
   const setActiveScenarioId = (activeScenarioId: string) => {
     triggerBriefLoad()
     setState((p) => ({ ...p, activeScenarioId }))
+  }
+
+  const replayScenario = async (code: string) => {
+    if (blockIfReadOnly()) return
+    triggerBriefLoad()
+    if (backendConnected) {
+      try {
+        await postBackendAction(`/scenarios/${code}/replay`, "POST", {})
+        await syncFromBackend(code)
+        notifyKey("toastScenarioReplayed", "success")
+      } catch (err) {
+        if (err instanceof ApiError) {
+          toast.add({ title: `${err.status}: ${err.message}`, type: "error" })
+        }
+      }
+      return
+    }
+    const localMatch = state.scenarios.find((s) => s.code.toUpperCase() === code.toUpperCase())
+    if (localMatch) {
+      setState((p) => ({ ...p, activeScenarioId: localMatch.id }))
+    }
+    notifyKey("toastScenarioReplayed", "info")
+  }
+
+  const runAgentOnActive = async () => {
+    if (blockIfReadOnly()) return
+    if (!backendConnected) {
+      notifyKey("toastAgentRan", "info")
+      return
+    }
+    try {
+      await postBackendAction(`/incidents/${activeScenario.id}/agent/run`, "POST", {})
+      await syncFromBackend()
+      notifyKey("toastAgentRan", "success")
+    } catch (err) {
+      if (err instanceof ApiError) {
+        toast.add({ title: `${err.status}: ${err.message}`, type: "error" })
+      }
+    }
   }
 
   const updateExclusions = (patch: Partial<ExclusionConfig>) => {
@@ -458,10 +541,18 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       runBackendSync(() =>
         postBackendAction("/slo/config", "PATCH", {
           exclusions: [
-            { id: "canary", name: "canary", enabled: nextExclusions.excludeCanary },
-            { id: "rate_limit", name: "rate_limit", enabled: nextExclusions.excludeRateLimited },
-            { id: "retries", name: "retries", enabled: nextExclusions.excludeRetries },
+            { id: "EXC-CANARY", name: "canary_route", enabled: nextExclusions.excludeCanary },
+            {
+              id: "EXC-RL",
+              name: "mesh_local_ratelimit",
+              enabled: nextExclusions.excludeRateLimited,
+            },
+            { id: "EXC-RETRY", name: "retry_deduplication", enabled: nextExclusions.excludeRetries },
           ],
+          services: p.services.map((s) => ({
+            id: s.id,
+            objective: nextExclusions.sloObjective / 100,
+          })),
         })
       )
       return { ...p, exclusions: nextExclusions }
@@ -469,13 +560,11 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   }
 
   const approveAction = (actionId: string) => {
-    if (state.degradedMode) {
-      notify("সীমিত মোডে অনুমোদন দেওয়া যাবে না", "Cannot approve in Degraded Mode", "error")
-      return
-    }
+    if (blockIfReadOnly()) return
+    const planId = activeScenario.planId ?? `PLAN-${activeScenario.code}`
     updateActiveScenario((s) => ({
       ...s,
-      status: "AWAITING_APPROVAL",
+      status: "EXECUTING",
       plan: s.plan.map((a) => (a.id === actionId ? { ...a, status: "approved" } : a)),
       history: appendHistory(
         s,
@@ -487,31 +576,23 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         `Action ${actionId} approved by human operator.`
       ),
     }))
-    notify("অ্যাকশনটি অনুমোদিত হয়েছে", "Action approved", "success")
+    notifyKey("toastApproved", "success")
     runBackendSync(() =>
       postBackendAction(`/incidents/${activeScenario.id}/approvals`, "POST", {
-        actionId,
+        plan_id: planId,
+        action_id: actionId,
         decision: "approve",
         actor: currentUser?.email ?? role,
+        role,
       })
     )
   }
 
   const executeAction = (actionId: string) => {
-    if (state.degradedMode) {
-      notify("সীমিত মোডে কোনো অ্যাকশন চালানো যাবে না", "Cannot execute in Degraded Mode", "error")
-      return
-    }
+    if (blockIfReadOnly()) return
     const action = activeScenario.plan.find((a) => a.id === actionId)
     if (!action) return
-    if (action.requiresApproval && action.status !== "approved" && state.autonomy !== "L3") {
-      notify(
-        "আগে মানুষের অনুমোদন দিন (নিরাপত্তা গেট)",
-        "Human approval required first (Safety Gate)",
-        "error"
-      )
-      return
-    }
+    const planId = activeScenario.planId ?? `PLAN-${activeScenario.code}`
     updateActiveScenario((s) => ({
       ...s,
       status: "VERIFYING",
@@ -526,21 +607,25 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         `Executed ${actionId} — moved to VERIFYING.`
       ),
     }))
-    notify(
-      "সমাধান কার্যকর হয়েছে! এখন সুস্থতা যাচাই করুন।",
-      "Action executed! Verify recovery next.",
-      "success"
-    )
+    notifyKey("toastExecuted", "success")
     runBackendSync(() =>
       postBackendAction(`/incidents/${activeScenario.id}/actions`, "POST", {
-        actionId,
+        plan_id: planId,
+        action_id: actionId,
+        action: action.actionKey ?? "roll_back",
+        target: action.target,
         actor: currentUser?.email ?? role,
-        idempotencyKey: `${activeScenario.id}-${actionId}`,
+        role,
+        idempotency_key: `${activeScenario.id}-${actionId}`,
       })
     )
   }
 
   const replayAction = (actionId: string) => {
+    if (blockIfReadOnly()) return
+    const action = activeScenario.plan.find((a) => a.id === actionId)
+    if (!action) return
+    const planId = activeScenario.planId ?? `PLAN-${activeScenario.code}`
     updateActiveScenario((s) => ({
       ...s,
       history: appendHistory(
@@ -553,21 +638,23 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         `Duplicate submission of ${actionId} suppressed — no side effect repeated (200 OK).`
       ),
     }))
-    notify(
-      "ডাবল রিকোয়েস্ট আটকানো হয়েছে! কোনো কাজ দুবার হয়নি।",
-      "Duplicate replay suppressed! Side effect applied only once.",
-      "info"
-    )
+    notifyKey("toastReplayed", "info")
     runBackendSync(() =>
       postBackendAction(`/incidents/${activeScenario.id}/actions`, "POST", {
-        actionId,
+        plan_id: planId,
+        action_id: actionId,
+        action: action.actionKey ?? "roll_back",
+        target: action.target,
         actor: currentUser?.email ?? role,
-        idempotencyKey: `${activeScenario.id}-${actionId}`,
+        role,
+        idempotency_key: `${activeScenario.id}-${actionId}`,
       })
     )
   }
 
   const rejectToReview = () => {
+    if (blockIfReadOnly()) return
+    const planId = activeScenario.planId ?? `PLAN-${activeScenario.code}`
     updateActiveScenario((s) => ({
       ...s,
       status: "NEEDS_REVIEW",
@@ -581,16 +668,20 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         "Plan rejected and returned to NEEDS_REVIEW."
       ),
     }))
-    notify("পর্যালোচনায় পাঠানো হয়েছে", "Returned to review", "info")
+    notifyKey("toastRejected", "info")
     runBackendSync(() =>
       postBackendAction(`/incidents/${activeScenario.id}/approvals`, "POST", {
+        plan_id: planId,
         decision: "reject",
         actor: currentUser?.email ?? role,
+        role,
       })
     )
   }
 
   const escalateIncident = () => {
+    if (blockIfReadOnly()) return
+    const planId = activeScenario.planId ?? `PLAN-${activeScenario.code}`
     updateActiveScenario((s) => ({
       ...s,
       status: "ESCALATED",
@@ -604,16 +695,19 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         "Escalated to human ownership."
       ),
     }))
-    notify("মানুষের হাতে হস্তান্তর করা হয়েছে", "Escalated to human", "info")
+    notifyKey("toastEscalated", "info")
     runBackendSync(() =>
       postBackendAction(`/incidents/${activeScenario.id}/approvals`, "POST", {
+        plan_id: planId,
         decision: "escalate",
         actor: currentUser?.email ?? role,
+        role,
       })
     )
   }
 
   const verifyRecovery = () => {
+    if (blockIfReadOnly()) return
     updateActiveScenario((s) => ({
       ...s,
       status: "VERIFYING",
@@ -629,17 +723,19 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         "User-visible error rate dropped to 0.04% — recovery verified."
       ),
     }))
-    notify("সার্ভিস সুস্থ হয়েছে! এখন ঘটনা বন্ধ করতে পারবেন।", "Recovery verified! Ready to close.", "success")
+    notifyKey("toastVerified", "success")
     runBackendSync(() =>
       postBackendAction(`/incidents/${activeScenario.id}/verification`, "POST", {
-        causeRemoved: true,
-        symptomResolved: true,
+        cause_removed: true,
+        symptom_resolved: true,
         actor: currentUser?.email ?? role,
+        note: "Verified recovery in operator UI",
       })
     )
   }
 
   const closeIncident = () => {
+    if (blockIfReadOnly()) return
     if (!activeScenario.verifiedRecovered) {
       updateActiveScenario((s) => ({
         ...s,
@@ -653,11 +749,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
           "Closure refused (409): recovery must be verified before closing."
         ),
       }))
-      notify(
-        "এখনো বন্ধ করা যাবে না! আগে সুস্থতা যাচাই করুন।",
-        "Closure refused! Verify recovery before closing.",
-        "error"
-      )
+      notifyKey("toastClosureRefused", "error")
       return
     }
     updateActiveScenario((s) => ({
@@ -673,16 +765,17 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         "Incident resolved and closed with verified recovery."
       ),
     }))
-    notify("ঘটনাটি সফলভাবে বন্ধ করা হয়েছে", "Incident closed successfully", "success")
+    notifyKey("toastClosed", "success")
     runBackendSync(() =>
       postBackendAction(`/incidents/${activeScenario.id}/closure`, "POST", {
         actor: currentUser?.email ?? role,
-        recoverySummary: "Verified in UI",
+        recovery_summary: "Verified recovery in UI",
       })
     )
   }
 
   const reopenIncident = (reason: string) => {
+    if (blockIfReadOnly()) return
     updateActiveScenario((s) => ({
       ...s,
       status: "ATTRIBUTING",
@@ -697,7 +790,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         `Incident reopened: ${reason}`
       ),
     }))
-    notify("ঘটনাটি পুনরায় খোলা হয়েছে", "Incident reopened", "info")
+    notifyKey("toastReopened", "info")
     runBackendSync(() =>
       postBackendAction(`/incidents/${activeScenario.id}/reopen`, "POST", {
         actor: currentUser?.email ?? role,
@@ -707,6 +800,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   }
 
   const editPlanAction = (actionId: string, newTitle: string, newTarget: string) => {
+    if (blockIfReadOnly()) return
     updateActiveScenario((s) => ({
       ...s,
       plan: s.plan.map((a) =>
@@ -728,10 +822,11 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         `Edited plan step ${actionId}: ${newTitle}`
       ),
     }))
-    notify("সমাধানের ধাপ সংশোধিত হয়েছে", "Plan step updated", "success")
+    notifyKey("toastPlanEdited", "success")
   }
 
   const takeOverAgent = () => {
+    if (blockIfReadOnly()) return
     updateActiveScenario((s) => ({
       ...s,
       status: "ESCALATED",
@@ -745,7 +840,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         "Human operator took over control from AI agent."
       ),
     }))
-    notify("দায়িত্ব আপনার হাতে নেওয়া হয়েছে", "You took over control", "info")
+    notifyKey("toastTakeOver", "info")
     runBackendSync(() =>
       postBackendAction(`/incidents/${activeScenario.id}/agent/autonomy`, "POST", {
         level: "L0",
@@ -758,12 +853,13 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     reasoningAdapter?: ReasoningAdapter
     telemetryAdapter?: TelemetryAdapter
   }) => {
+    if (blockIfReadOnly()) return
     setState((p) => ({
       ...p,
       reasoningAdapter: patch.reasoningAdapter ?? p.reasoningAdapter,
       telemetryAdapter: patch.telemetryAdapter ?? p.telemetryAdapter,
     }))
-    notify("অ্যাডাপ্টার পরিবর্তন করা হয়েছে", "Adapter switched", "info")
+    notifyKey("toastAdapterSwitched", "info")
     runBackendSync(() =>
       postBackendAction("/adapter-switch", "POST", {
         reasoning: patch.reasoningAdapter,
@@ -775,6 +871,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   }
 
   const correctAttribution = (newObjectName: string, newField: string, note: string) => {
+    if (blockIfReadOnly()) return
     updateActiveScenario((s) => ({
       ...s,
       attribution: {
@@ -796,22 +893,24 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         `Corrected AI attribution to ${newObjectName} (${newField}).`
       ),
     }))
-    notify("সংশোধন সংরক্ষণ করা হয়েছে", "Attribution correction saved", "success")
+    notifyKey("toastCauseSaved", "success")
     runBackendSync(() =>
       postBackendAction(`/incidents/${activeScenario.id}/attribution`, "POST", {
-        objectKind: activeScenario.attribution.objectKind,
-        objectName: newObjectName,
+        object_kind: activeScenario.attribution.objectKind,
+        object_name: newObjectName,
         field: newField,
-        previousValue: activeScenario.attribution.previousValue,
-        currentValue: activeScenario.attribution.currentValue,
-        changeEvent: activeScenario.attribution.commitSha,
+        previous_value: activeScenario.attribution.previousValue,
+        current_value: activeScenario.attribution.currentValue,
+        change_event: activeScenario.attribution.commitSha,
         actor: currentUser?.email ?? role,
-        note,
+        role,
+        ruled_out: activeScenario.attribution.ruledOut.map((r) => t(r)),
       })
     )
   }
 
   const answerClarification = (optionIndex: number) => {
+    if (blockIfReadOnly()) return
     const option = activeScenario.clarificationOptions?.[optionIndex]
     if (!option) return
     updateActiveScenario((s) => ({
@@ -827,10 +926,11 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         `Answered clarification: "${option.en}"`
       ),
     }))
-    notify("আপনার সিদ্ধান্ত গ্রহণ করা হয়েছে", "Clarification submitted", "success")
+    notifyKey("toastClarificationSaved", "success")
   }
 
   const resetDemo = () => {
+    if (blockIfReadOnly()) return
     localStorage.removeItem(STORAGE_KEY)
     setState((p) => ({
       activeNav: "overview",
@@ -846,7 +946,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       services: INITIAL_SERVICES,
       alerts: INITIAL_ALERTS,
     }))
-    notify("ডেমো প্রথম অবস্থায় রিসেট হয়েছে", "Demo data reset", "info")
+    notifyKey("toastDemoReset", "info")
     runBackendSync(() => postBackendAction("/admin/reset", "POST"))
   }
 
@@ -870,6 +970,8 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         triggerKillSwitch,
         setDegradedMode,
         setActiveScenarioId,
+        replayScenario,
+        runAgentOnActive,
         updateExclusions,
         approveAction,
         executeAction,

@@ -99,6 +99,7 @@ export function createHttpApp(container: AppContainer): Hono {
   app.patch('/slo/config', async (c) => {
     const body = (await c.req.json()) as Partial<SloSystemConfig>;
     const updated = container.incidentService.updateSloConfig(body);
+    await container.incidentService.recomputeOpenIncidentsSli();
     return c.json(updated);
   });
 

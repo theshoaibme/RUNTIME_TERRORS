@@ -7,8 +7,20 @@ function Progress({
   className,
   children,
   value,
+  variant = "default",
   ...props
-}: ProgressPrimitive.Root.Props) {
+}: ProgressPrimitive.Root.Props & {
+  variant?: "default" | "success" | "warning" | "destructive"
+}) {
+  const indicatorTone =
+    variant === "success"
+      ? "bg-emerald-600 dark:bg-emerald-500"
+      : variant === "warning"
+        ? "bg-amber-500 dark:bg-amber-400"
+        : variant === "destructive"
+          ? "bg-destructive"
+          : undefined
+
   return (
     <ProgressPrimitive.Root
       value={value}
@@ -18,7 +30,7 @@ function Progress({
     >
       {children}
       <ProgressTrack>
-        <ProgressIndicator />
+        <ProgressIndicator className={indicatorTone} />
       </ProgressTrack>
     </ProgressPrimitive.Root>
   )

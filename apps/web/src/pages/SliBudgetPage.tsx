@@ -68,10 +68,17 @@ export function SliBudgetPage() {
     },
   ]
 
-  const chartConfig = {
+  const errChartConfig = {
     rate: {
       label: "%",
-      color: "var(--chart-1)",
+      color: "var(--chart-4)",
+    },
+  } satisfies ChartConfig
+
+  const burnChartConfig = {
+    rate: {
+      label: "×",
+      color: "var(--chart-3)",
     },
   } satisfies ChartConfig
 
@@ -156,7 +163,7 @@ export function SliBudgetPage() {
             <CardDescription>{t(UI_TEXT.burnRateLabel)}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
-            <ChartContainer config={chartConfig} className="h-44 w-full">
+            <ChartContainer config={errChartConfig} className="h-44 w-full">
               <BarChart data={chartData}>
                 <CartesianGrid vertical={false} />
                 <XAxis dataKey="name" tickLine={false} axisLine={false} />
@@ -165,7 +172,7 @@ export function SliBudgetPage() {
                 <Bar isAnimationActive={false} dataKey="rate" fill="var(--color-rate)" radius={6} />
               </BarChart>
             </ChartContainer>
-            <ChartContainer config={chartConfig} className="h-44 w-full">
+            <ChartContainer config={burnChartConfig} className="h-44 w-full">
               <BarChart data={windowData}>
                 <CartesianGrid vertical={false} />
                 <XAxis dataKey="name" tickLine={false} axisLine={false} />
@@ -186,7 +193,7 @@ export function SliBudgetPage() {
         <CardHeader>
           <CardTitle className="text-base">{t(UI_TEXT.serviceBudgetsTitle)}</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -202,13 +209,22 @@ export function SliBudgetPage() {
                   <TableCell className="font-medium">{svc.name}</TableCell>
                   <TableCell className="tabular-nums">{svc.currentSli}%</TableCell>
                   <TableCell>
-                    <Badge variant={svc.burnRate >= 14 ? "destructive" : "secondary"}>
+                    <Badge variant={svc.burnRate >= 14 ? "destructive" : "success"}>
                       {svc.burnRate}×
                     </Badge>
                   </TableCell>
                   <TableCell className="w-44">
                     <div className="flex items-center gap-2">
-                      <Progress value={svc.budgetRemainingPct} />
+                      <Progress
+                        value={svc.budgetRemainingPct}
+                        variant={
+                          svc.budgetRemainingPct >= 75
+                            ? "success"
+                            : svc.budgetRemainingPct >= 45
+                              ? "warning"
+                              : "destructive"
+                        }
+                      />
                       <span className="text-xs tabular-nums">{svc.budgetRemainingPct}%</span>
                     </div>
                   </TableCell>

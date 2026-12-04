@@ -50,7 +50,7 @@ const ROLE_PERMISSIONS: Record<
 
 export function ProfilePage() {
   const { t, lang } = useLanguage()
-  const { currentUser, services, updateProfile, logout } = useOps()
+  const { currentUser, services, degradedMode, updateProfile, logout } = useOps()
 
   const [nameBn, setNameBn] = useState(currentUser?.name.bn ?? "")
   const [nameEn, setNameEn] = useState(currentUser?.name.en ?? "")
@@ -127,7 +127,7 @@ export function ProfilePage() {
             {permissions.map((perm) => (
               <div key={perm.key} className="flex items-center gap-2 text-sm">
                 {perm.allowed ? (
-                  <CheckCircle2Icon className="text-primary" />
+                  <CheckCircle2Icon className="text-emerald-600 dark:text-emerald-400" />
                 ) : (
                   <ShieldAlertIcon className="text-muted-foreground" />
                 )}
@@ -213,7 +213,7 @@ export function ProfilePage() {
             </FieldGroup>
           </CardContent>
           <CardFooter>
-            <Button type="submit">
+            <Button type="submit" disabled={degradedMode}>
               <SaveIcon data-icon="inline-start" />
               {t(UI_TEXT.saveLabel)}
             </Button>
