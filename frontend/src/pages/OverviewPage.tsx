@@ -71,9 +71,7 @@ export function OverviewPage() {
               </span>
             </CardTitle>
             <CardDescription>
-              {lang === "bn"
-                ? "দ্রুত অনুমোদন দিন, সমাধান চালান বা সুস্থতা যাচাই করুন।"
-                : "Approve pending fixes, run recovery, or verify health."}
+              {lang === "bn" ? "সমাধান অনুমোদন ও যাচাই করুন।" : "Approve and verify fixes."}
             </CardDescription>
           </CardHeader>
           <CardFooter className="flex flex-wrap gap-2">
@@ -155,8 +153,8 @@ export function OverviewPage() {
             </CardTitle>
             <CardDescription>
               {lang === "bn"
-                ? `দায়ী সার্ভিস: ${activeScenario.service} — প্রমাণ দেখে গ্রহণ বা সংশোধন করুন।`
-                : `Affected service: ${activeScenario.service} — review evidence or correct the cause.`}
+                ? `${activeScenario.service} — প্রমাণ দেখে যাচাই করুন।`
+                : `${activeScenario.service} — review or edit cause.`}
             </CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
@@ -223,7 +221,7 @@ export function OverviewPage() {
       )}
 
       {/* 3 Simple Questions */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Card>
           <CardHeader>
             <CardDescription>{t(UI_TEXT.q1Title)}</CardDescription>

@@ -99,6 +99,7 @@ export function OpsShell() {
   const {
     currentUser,
     role,
+    isLoading,
     activeNav,
     setActiveNav,
     degradedMode,
@@ -272,7 +273,7 @@ export function OpsShell() {
                 <Avatar className="size-5">
                   <AvatarFallback className="text-[10px]">{initials}</AvatarFallback>
                 </Avatar>
-                <span>{t(currentUser.name)}</span>
+                <span className="hidden sm:inline">{t(currentUser.name)}</span>
                 <Badge variant="secondary">{t(ROLE_LABELS[role].label)}</Badge>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -294,14 +295,7 @@ export function OpsShell() {
           </div>
         </header>
 
-        <main className="flex flex-col gap-6 p-4 md:p-6">
-          <Alert>
-            <ShieldCheckIcon />
-            <AlertTitle>
-              {t(currentUser.name)} — {t(ROLE_LABELS[role].label)}
-            </AlertTitle>
-            <AlertDescription>{t(ROLE_LABELS[role].desc)}</AlertDescription>
-          </Alert>
+        <main className="flex flex-col gap-5 p-3 sm:p-4 md:p-6">
           {degradedMode && (
             <Alert variant="destructive">
               <AlertTriangleIcon />
@@ -313,7 +307,7 @@ export function OpsShell() {
             fallback={
               <div className="flex flex-col gap-4">
                 <Skeleton className="h-24 w-full" />
-                <div className="grid gap-4 md:grid-cols-3">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <Skeleton className="h-36 w-full" />
                   <Skeleton className="h-36 w-full" />
                   <Skeleton className="h-36 w-full" />
@@ -321,7 +315,18 @@ export function OpsShell() {
               </div>
             }
           >
-            {renderPage()}
+            {isLoading ? (
+              <div className="flex flex-col gap-4">
+                <Skeleton className="h-24 w-full" />
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <Skeleton className="h-36 w-full" />
+                  <Skeleton className="h-36 w-full" />
+                  <Skeleton className="h-36 w-full" />
+                </div>
+              </div>
+            ) : (
+              renderPage()
+            )}
           </Suspense>
         </main>
       </SidebarInset>

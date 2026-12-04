@@ -44,6 +44,7 @@ interface OpsState {
 interface OpsContextValue extends OpsState {
   currentUser: UserAccount | null
   role: RoleId
+  isLoading: boolean
   activeScenario: ScenarioIncident
   computedSli: ComputedSli
   setActiveNav: (nav: NavSection) => void
@@ -116,6 +117,12 @@ function loadInitialState(): OpsState {
 export function OpsProvider({ children }: { children: React.ReactNode }) {
   const { lang } = useLanguage()
   const [state, setState] = useState<OpsState>(loadInitialState)
+  const [isLoading, setIsLoading] = useState(false)
+
+  const triggerBriefLoad = () => {
+    setIsLoading(true)
+    setTimeout(() => setIsLoading(false), 160)
+  }
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
@@ -208,7 +215,10 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     })
   }
 
-  const setActiveNav = (activeNav: NavSection) => setState((p) => ({ ...p, activeNav }))
+  const setActiveNav = (activeNav: NavSection) => {
+    triggerBriefLoad()
+    setState((p) => ({ ...p, activeNav }))
+  }
 
   const loginWithCredentials = (email: string, password: string): boolean => {
     const found = state.users.find(
@@ -306,8 +316,10 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     )
   }
 
-  const setActiveScenarioId = (activeScenarioId: string) =>
+  const setActiveScenarioId = (activeScenarioId: string) => {
+    triggerBriefLoad()
     setState((p) => ({ ...p, activeScenarioId }))
+  }
 
   const updateExclusions = (patch: Partial<ExclusionConfig>) =>
     setState((p) => ({ ...p, exclusions: { ...p.exclusions, ...patch } }))
@@ -547,6 +559,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         ...state,
         currentUser,
         role,
+        isLoading,
         activeScenario,
         computedSli,
         setActiveNav,
