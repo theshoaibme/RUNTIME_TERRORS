@@ -32,5 +32,6 @@ process.on('SIGTERM', () => void shutdown());
 
 export default {
   port: env.port,
+  hostname: '0.0.0.0',
   fetch: app.fetch,
 };
