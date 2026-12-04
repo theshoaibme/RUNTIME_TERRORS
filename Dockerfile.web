@@ -1,0 +1,21 @@
+FROM oven/bun:1.4.0-alpine AS builder
+WORKDIR /app
+
+COPY package.json turbo.json ./
+COPY packages/i18n/package.json ./packages/i18n/
+COPY apps/core/package.json ./apps/core/
+COPY apps/web/package.json ./apps/web/
+
+RUN bun install --frozen-lockfile || bun install
+
+COPY packages/i18n ./packages/i18n
+COPY apps/web ./apps/web
+
+ARG VITE_API_BASE_URL=/api
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+RUN bun run --cwd apps/web build
+
+FROM nginx:1.27-alpine
+COPY --from=builder /app/apps/web/dist /usr/share/nginx/html
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
