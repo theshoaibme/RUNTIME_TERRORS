@@ -5,12 +5,16 @@ import {
   AlertTriangleIcon,
   BellRingIcon,
   BotIcon,
+  ClipboardCheckIcon,
+  CpuIcon,
   FileSearchIcon,
+  HeartPulseIcon,
   LanguagesIcon,
   LayoutDashboardIcon,
   LogOutIcon,
   MoonIcon,
   RotateCcwIcon,
+  ScrollTextIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
   SunIcon,
@@ -22,7 +26,8 @@ import { useTheme } from "@/components/theme-provider"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
-import type { NavSection, RoleId } from "@/types/ops"
+import { canRoleAccessNav, ROLE_NAV } from "@/lib/routes"
+import type { NavSection } from "@/types/ops"
 import { BrandLogo } from "@/components/ops/BrandLogo"
 import { NotificationBellDrawer } from "@/components/ops/NotificationBellDrawer"
 import { ProfileDropdownMenu } from "@/components/ops/ProfileDropdownMenu"
@@ -63,21 +68,23 @@ import { SliBudgetPage } from "@/pages/SliBudgetPage"
 import { AttributionPage } from "@/pages/AttributionPage"
 import { RecoveryPage } from "@/pages/RecoveryPage"
 import { AgentControlPage } from "@/pages/AgentControlPage"
+import { WorkersPage } from "@/pages/WorkersPage"
+import { LogsPage } from "@/pages/LogsPage"
+import { ObservabilityPage } from "@/pages/ObservabilityPage"
+import { PirLearningPage } from "@/pages/PirLearningPage"
 import { AlertsHistoryPage } from "@/pages/AlertsHistoryPage"
 import { ProfilePage } from "@/pages/ProfilePage"
 
-const ROLE_NAV: Record<RoleId, NavSection[]> = {
-  sre: ["overview", "sli", "attribution", "recovery", "agent", "alerts", "profile"],
-  platform: ["overview", "attribution", "recovery", "sli", "agent", "profile"],
-  owner: ["overview", "attribution", "recovery", "alerts", "profile"],
-  manager: ["overview", "sli", "alerts", "profile"],
-}
 const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof typeof UI_TEXT }[] = [
   { id: "overview", icon: LayoutDashboardIcon, labelKey: "navOverview" },
   { id: "sli", icon: ActivityIcon, labelKey: "navSli" },
   { id: "attribution", icon: FileSearchIcon, labelKey: "navAttribution" },
   { id: "recovery", icon: ShieldCheckIcon, labelKey: "navRecovery" },
   { id: "agent", icon: BotIcon, labelKey: "navAgent" },
+  { id: "workers", icon: CpuIcon, labelKey: "navWorkers" },
+  { id: "logs", icon: ScrollTextIcon, labelKey: "navLogs" },
+  { id: "observability", icon: HeartPulseIcon, labelKey: "navObservability" },
+  { id: "pir", icon: ClipboardCheckIcon, labelKey: "navPir" },
   { id: "alerts", icon: BellRingIcon, labelKey: "navAlerts" },
   { id: "profile", icon: UserIcon, labelKey: "navProfile" },
 ]
@@ -104,13 +111,7 @@ export function OpsShell() {
     navigate("/", { replace: true })
   }
 
-  const [guideOpen, setGuideOpen] = useState(() => {
-    try {
-      return localStorage.getItem(`chabagan_guide_skipped_${role}`) !== "1"
-    } catch {
-      return false
-    }
-  })
+  const [guideOpen, setGuideOpen] = useState(false)
   const [guideStep, setGuideStep] = useState(0)
   const [completedByRole, setCompletedByRole] = useState<Record<string, string[]>>(() => {
     try {
@@ -179,7 +180,8 @@ export function OpsShell() {
       window.matchMedia("(prefers-color-scheme: dark)").matches)
 
   const renderPage = () => {
-    switch (activeNav) {
+    const safeNav = canRoleAccessNav(role, activeNav) ? activeNav : "overview"
+    switch (safeNav) {
       case "overview":
         return <OverviewPage />
       case "sli":
@@ -190,6 +192,14 @@ export function OpsShell() {
         return <RecoveryPage />
       case "agent":
         return <AgentControlPage />
+      case "workers":
+        return <WorkersPage />
+      case "logs":
+        return <LogsPage />
+      case "observability":
+        return <ObservabilityPage />
+      case "pir":
+        return <PirLearningPage />
       case "alerts":
         return <AlertsHistoryPage />
       case "profile":
@@ -379,7 +389,7 @@ export function OpsShell() {
         onStepChange={setGuideStep}
         onMarkStepDone={handleMarkStepDone}
         onSkipAll={handleSkipFullGuide}
-        onClose={() => setGuideOpen(false)}
+        onClose={handleSkipFullGuide}
         onNavigate={setActiveNav}
       />
     </SidebarProvider>

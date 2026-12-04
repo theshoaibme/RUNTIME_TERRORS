@@ -1,4 +1,5 @@
 import { Database } from 'bun:sqlite';
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { AuditStore } from '../../domain/ports';
@@ -10,6 +11,7 @@ import type {
   OperatorCorrection,
   OutboxEntry,
   VerificationRecord,
+  WorkerLogEntry,
 } from '../../domain/types/incident';
 import type { Severity } from '../../domain/types/services';
 import type { TelemetryBundle } from '../../domain/types/telemetry';
@@ -69,6 +71,17 @@ export class SqliteAuditStore implements AuditStore {
         updated_at TEXT NOT NULL,
         data_json TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS worker_logs (
+        id TEXT PRIMARY KEY,
+        worker_id TEXT NOT NULL,
+        timestamp TEXT NOT NULL,
+        level TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        incident_id TEXT,
+        data_json TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_worker_logs_ts ON worker_logs(timestamp DESC);
+      CREATE INDEX IF NOT EXISTS idx_worker_logs_event ON worker_logs(event_type);
       CREATE TABLE IF NOT EXISTS trajectories (
         id TEXT PRIMARY KEY,
         incident_id TEXT NOT NULL,
@@ -260,6 +273,94 @@ export class SqliteAuditStore implements AuditStore {
     return rows.map((r) => JSON.parse(r.data_json) as OutboxEntry);
   }
 
+  async retryOutbox(id: string): Promise<OutboxEntry | null> {
+    const row = this.db
+      .query('SELECT data_json FROM outbox WHERE id = ?')
+      .get(id) as { data_json: string } | null;
+    if (!row) return null;
+    const entry = JSON.parse(row.data_json) as OutboxEntry;
+    entry.status = 'queued';
+    entry.updatedAt = new Date().toISOString();
+    this.db
+      .query('UPDATE outbox SET status = ?, updated_at = ?, data_json = ? WHERE id = ?')
+      .run(entry.status, entry.updatedAt, JSON.stringify(entry), id);
+    return entry;
+  }
+
+  async appendWorkerLog(entry: WorkerLogEntry): Promise<void> {
+    this.db
+      .query(
+        `INSERT OR IGNORE INTO worker_logs (id, worker_id, timestamp, level, event_type, incident_id, data_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        entry.id,
+        entry.workerId,
+        entry.timestamp,
+        entry.level,
+        entry.eventType,
+        entry.incidentId ?? null,
+        JSON.stringify(entry)
+      );
+  }
+
+  async listWorkerLogs(filters?: {
+    level?: string;
+    eventType?: string;
+    incidentId?: string;
+    q?: string;
+    limit?: number;
+  }): Promise<WorkerLogEntry[]> {
+    const clauses: string[] = [];
+    const args: Array<string | number> = [];
+    if (filters?.level && filters.level !== 'ALL') {
+      clauses.push('level = ?');
+      args.push(filters.level);
+    }
+    if (filters?.eventType && filters.eventType !== 'ALL') {
+      clauses.push('event_type = ?');
+      args.push(filters.eventType);
+    }
+    if (filters?.incidentId) {
+      clauses.push('incident_id = ?');
+      args.push(filters.incidentId);
+    }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const limit = Math.min(Math.max(filters?.limit ?? 200, 1), 500);
+    const rows = this.db
+      .query(`SELECT data_json FROM worker_logs ${where} ORDER BY timestamp DESC LIMIT ?`)
+      .all(...args, limit) as Array<{ data_json: string }>;
+    let items = rows.map((r) => JSON.parse(r.data_json) as WorkerLogEntry);
+    if (filters?.q) {
+      const needle = filters.q.trim().toLowerCase();
+      if (needle) {
+        items = items.filter(
+          (item) =>
+            item.message.toLowerCase().includes(needle) ||
+            item.eventType.toLowerCase().includes(needle) ||
+            (item.incidentId?.toLowerCase().includes(needle) ?? false) ||
+            (item.actionId?.toLowerCase().includes(needle) ?? false) ||
+            item.workerId.toLowerCase().includes(needle)
+        );
+      }
+    }
+    return items;
+  }
+
+  async listAllHistory(limit = 200): Promise<HistoryEvent[]> {
+    const rows = this.db
+      .query('SELECT data_json FROM history_events ORDER BY timestamp DESC LIMIT ?')
+      .all(Math.min(Math.max(limit, 1), 500)) as Array<{ data_json: string }>;
+    return rows.map((r) => JSON.parse(r.data_json) as HistoryEvent);
+  }
+
+  async listAllTrajectories(limit = 200): Promise<AgentTrajectoryStep[]> {
+    const rows = this.db
+      .query('SELECT data_json FROM trajectories ORDER BY rowid DESC LIMIT ?')
+      .all(Math.min(Math.max(limit, 1), 500)) as Array<{ data_json: string }>;
+    return rows.map((r) => JSON.parse(r.data_json) as AgentTrajectoryStep);
+  }
+
   async appendTrajectoryStep(step: AgentTrajectoryStep): Promise<void> {
     this.db
       .query(
@@ -334,6 +435,147 @@ export class SqliteAuditStore implements AuditStore {
     await this.setSystemFlag('kill_switch', active ? 'true' : 'false');
   }
 
+  private getEncryptionKey(): Buffer {
+    const seed = process.env.LLM_VAULT_KEY || 'cha-bagan-ops-local-vault-v1';
+    return createHash('sha256').update(seed).digest();
+  }
+
+  private encryptSecret(plainText: string): string {
+    if (!plainText) return '';
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', this.getEncryptionKey(), iv);
+    const encrypted = Buffer.concat([cipher.update(plainText, 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return `${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`;
+  }
+
+  private decryptSecret(payload: string): string {
+    if (!payload) return '';
+    const parts = payload.split(':');
+    if (parts.length !== 3) return '';
+    try {
+      const iv = Buffer.from(parts[0], 'base64');
+      const tag = Buffer.from(parts[1], 'base64');
+      const encrypted = Buffer.from(parts[2], 'base64');
+      const decipher = createDecipheriv('aes-256-gcm', this.getEncryptionKey(), iv);
+      decipher.setAuthTag(tag);
+      return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
+    } catch {
+      return '';
+    }
+  }
+
+  getPersistedLlmConfigSync(): {
+    enabled?: boolean;
+    baseUrl?: string;
+    model?: string;
+    apiKey?: string;
+  } | null {
+    const row = this.db
+      .query('SELECT value FROM system_flags WHERE key = ?')
+      .get('llm_config_v1') as { value: string } | null;
+    if (!row?.value) return null;
+    try {
+      const parsed = JSON.parse(row.value) as {
+        enabled?: boolean;
+        baseUrl?: string;
+        model?: string;
+        encryptedApiKey?: string;
+      };
+      return {
+        enabled: parsed.enabled,
+        baseUrl: parsed.baseUrl,
+        model: parsed.model,
+        apiKey: parsed.encryptedApiKey ? this.decryptSecret(parsed.encryptedApiKey) : undefined,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  savePersistedLlmConfig(cfg: {
+    enabled: boolean;
+    baseUrl: string;
+    model: string;
+    apiKey: string;
+  }): void {
+    const payload = JSON.stringify({
+      enabled: cfg.enabled,
+      baseUrl: cfg.baseUrl,
+      model: cfg.model,
+      encryptedApiKey: cfg.apiKey ? this.encryptSecret(cfg.apiKey) : '',
+    });
+    this.db
+      .query(
+        `INSERT INTO system_flags (key, value) VALUES (?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+      )
+      .run('llm_config_v1', payload);
+  }
+
+  getPersistedGitHubConfigSync(): {
+    provider?: 'github' | 'gitlab' | 'gitea' | 'bitbucket' | 'custom';
+    baseUrl?: string;
+    enabled?: boolean;
+    owner?: string;
+    repo?: string;
+    baseBranch?: string;
+    token?: string;
+  } | null {
+    const row = this.db
+      .query('SELECT value FROM system_flags WHERE key = ?')
+      .get('github_config_v1') as { value: string } | null;
+    if (!row?.value) return null;
+    try {
+      const parsed = JSON.parse(row.value) as {
+        provider?: 'github' | 'gitlab' | 'gitea' | 'bitbucket' | 'custom';
+        baseUrl?: string;
+        enabled?: boolean;
+        owner?: string;
+        repo?: string;
+        baseBranch?: string;
+        encryptedToken?: string;
+      };
+      return {
+        provider: parsed.provider ?? 'github',
+        baseUrl: parsed.baseUrl,
+        enabled: parsed.enabled,
+        owner: parsed.owner,
+        repo: parsed.repo,
+        baseBranch: parsed.baseBranch,
+        token: parsed.encryptedToken ? this.decryptSecret(parsed.encryptedToken) : undefined,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  savePersistedGitHubConfig(cfg: {
+    provider?: 'github' | 'gitlab' | 'gitea' | 'bitbucket' | 'custom';
+    baseUrl?: string;
+    enabled: boolean;
+    owner: string;
+    repo: string;
+    baseBranch: string;
+    token: string;
+  }): void {
+    const payload = JSON.stringify({
+      provider: cfg.provider ?? 'github',
+      baseUrl: cfg.baseUrl ?? '',
+      enabled: cfg.enabled,
+      owner: cfg.owner,
+      repo: cfg.repo,
+      baseBranch: cfg.baseBranch,
+      encryptedToken: cfg.token ? this.encryptSecret(cfg.token) : '',
+    });
+    this.db
+      .query(
+        `INSERT INTO system_flags (key, value) VALUES (?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+      )
+      .run('github_config_v1', payload);
+  }
+
   async getVerification(incidentId: string): Promise<VerificationRecord | null> {
     const inc = await this.getIncident(incidentId);
     return inc?.verification ?? null;
@@ -346,10 +588,11 @@ export class SqliteAuditStore implements AuditStore {
       DELETE FROM history_events;
       DELETE FROM idempotency_keys;
       DELETE FROM outbox;
+      DELETE FROM worker_logs;
       DELETE FROM trajectories;
       DELETE FROM calibrations;
       DELETE FROM corrections;
-      DELETE FROM system_flags;
+      DELETE FROM system_flags WHERE key NOT IN ('llm_config_v1', 'github_config_v1');
     `);
   }
 }

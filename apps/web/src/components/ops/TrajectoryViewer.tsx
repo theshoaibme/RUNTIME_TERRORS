@@ -20,6 +20,9 @@ export function TrajectoryViewer({ steps }: { steps: AgentTrajectoryStep[] }) {
         <CardTitle className="text-base">{t(UI_TEXT.trajectoryTitle)}</CardTitle>
       </CardHeader>
       <CardContent>
+        {steps.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t(UI_TEXT.trajectoryEmptyHint)}</p>
+        ) : (
         <Accordion multiple defaultValue={["step-1"]}>
           {steps.map((step) => (
             <AccordionItem key={step.step} value={`step-${step.step}`}>
@@ -71,6 +74,7 @@ export function TrajectoryViewer({ steps }: { steps: AgentTrajectoryStep[] }) {
             </AccordionItem>
           ))}
         </Accordion>
+        )}
       </CardContent>
     </Card>
   )

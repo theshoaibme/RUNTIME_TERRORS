@@ -122,7 +122,7 @@ export function ProfilePage() {
                   </Badge>
                 ))
               ) : (
-                <Badge variant="outline">All Services</Badge>
+                <Badge variant="outline">{t(UI_TEXT.profileAllServices)}</Badge>
               )}
             </div>
           </CardContent>
@@ -153,9 +153,7 @@ export function ProfilePage() {
       {/* Edit Profile Form */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">
-            {lang === "bn" ? "তথ্য পরিবর্তন করুন" : "Edit Profile"}
-          </CardTitle>
+          <CardTitle className="text-base">{t(UI_TEXT.profileEditTitle)}</CardTitle>
         </CardHeader>
         <form onSubmit={handleSave}>
           <CardContent className="pb-6">

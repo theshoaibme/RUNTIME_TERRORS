@@ -1,4 +1,4 @@
-import type { AutonomyLevel, IncidentStatus, LocalizedText, RoleId } from "@/types/ops"
+import type { AutonomyLevel, IncidentStatus, LocalizedText, NavSection, RoleId } from "@/types/ops"
 
 export const UI_TEXT = {
   appTitle: {
@@ -336,6 +336,14 @@ export const UI_TEXT = {
   navAgent: {
     bn: "এআই নিয়ন্ত্রণ",
     en: "AI Control",
+  },
+  navWorkers: {
+    bn: "ওয়ার্কার্স",
+    en: "Workers",
+  },
+  navLogs: {
+    bn: "সিস্টেম লগস",
+    en: "Logs",
   },
   navAlerts: {
     bn: "সতর্কতা ও ইতিহাস",
@@ -920,6 +928,10 @@ export const UI_TEXT = {
     bn: "সার্ভিস মালিক: শুধু অনুমোদন",
     en: "Owner: Approve only",
   },
+  sloPlatformOnlyNotice: {
+    bn: "SLO লক্ষ্যমাত্রা ও এক্সক্লুশন পরিবর্তনের জন্য Platform Engineer রোল প্রয়োজন।",
+    en: "SLO target and exclusion settings require the Platform Engineer role.",
+  },
   editCauseDialogDesc: {
     bn: "এআই ভুল করলে সঠিক তথ্য লিখুন।",
     en: "Update the cause if AI guessed wrong.",
@@ -1180,6 +1192,266 @@ export const UI_TEXT = {
     bn: "লগআউট সম্পন্ন হয়েছে",
     en: "Signed out",
   },
+  toastRouteDenied: {
+    bn: "এই পেজে আপনার রোলের অনুমতি নেই — ড্যাশবোর্ডে নেওয়া হয়েছে।",
+    en: "Your role does not have access to that route — redirected to Dashboard.",
+  },
+  aiConfigBtn: {
+    bn: "AI কনফিগার ও টেস্ট",
+    en: "Configure & Test AI",
+  },
+  aiConfigDialogTitle: {
+    bn: "AI মডেল ও এন্ডপয়েন্ট কনফিগারেশন",
+    en: "AI Model & Endpoint Configuration",
+  },
+  aiConfigDialogDesc: {
+    bn: "আপনার AgentRouter / OpenAI-compatible Base URL, Model ও API Token সেট করে লাইভ টেস্ট করুন।",
+    en: "Configure your AgentRouter / OpenAI-compatible Base URL, Model, and API Token, then test live.",
+  },
+  aiTestBtn: {
+    bn: "কানেকশন টেস্ট",
+    en: "Test Connection",
+  },
+  aiTestingLabel: {
+    bn: "টেস্ট চলছে...",
+    en: "Testing...",
+  },
+  aiTestOk: {
+    bn: "সংযোগ সফল",
+    en: "Connected",
+  },
+  aiTestFail: {
+    bn: "সংযোগ ব্যর্থ",
+    en: "Connection Failed",
+  },
+  aiSecurityHint: {
+    bn: "টোকেনটি শুধু ব্যাকএন্ড SQLite ডাটাবেজে AES-256-GCM এনক্রিপ্টেড অবস্থায় সেভ হয়—ব্রাউজারে সংরক্ষণ করা হয় না।",
+    en: "Token is AES-256-GCM encrypted in the backend database only — never stored in browser storage.",
+  },
+  aiConfiguredBadge: {
+    bn: "AI সক্রিয়",
+    en: "AI Configured",
+  },
+  aiFallbackBadge: {
+    bn: "রুলস ফলব্যাক",
+    en: "Rules Fallback",
+  },
+  guardrailsTitle: {
+    bn: "৫টি এক্সটার্নাল গার্ডরেল লেয়ার (R16)",
+    en: "5 External Guardrail Layers (R16)",
+  },
+  guardrailInputLabel: {
+    bn: "Input: প্রম্পট ইনজেকশন ফিল্টার",
+    en: "Input: Prompt Injection Filter",
+  },
+  guardrailToolLabel: {
+    bn: "Tool: অনুমোদিত টুল ও স্কিমা",
+    en: "Tool: Allowlist & Schema",
+  },
+  guardrailOutputLabel: {
+    bn: "Output: JSON ও প্রমাণ যাচাই",
+    en: "Output: JSON & Evidence Check",
+  },
+  guardrailPolicyLabel: {
+    bn: "Policy: ৮-ধাপের সেফটি চেইন",
+    en: "Policy: 8-Step Safety Chain",
+  },
+  guardrailBudgetLabel: {
+    bn: "Budget: স্টেপ, টোকেন ও সময় সীমা",
+    en: "Budget: Step, Token & Time Caps",
+  },
+  trajectoryEmptyHint: {
+    bn: "এখনো কোনো AI ধাপ রেকর্ড হয়নি। বাউন্ডেড টুল ও গার্ডরেল দেখতে উপরে Run Agent চাপুন।",
+    en: "No AI steps recorded yet. Click Run Agent above to execute bounded tools and guardrail checks.",
+  },
+  navObservability: {
+    bn: "প্ল্যাটফর্ম হেলথ",
+    en: "Observability",
+  },
+  navPir: {
+    bn: "PIR ও লার্নিং",
+    en: "PIR & Learning",
+  },
+  obsPageTitle: {
+    bn: "লাইভ অবজারভেবিলিটি ও প্ল্যাটফর্ম হেলথ (14B / R13)",
+    en: "Live Observability & Platform Health (14B / R13)",
+  },
+  obsWorkerHealth: {
+    bn: "ওয়ার্কার ও আউটবক্স হেলথ",
+    en: "Worker & Outbox Health",
+  },
+  obsQueueDepthLabel: {
+    bn: "কিউ ডেপথ / বয়স",
+    en: "Queue Depth / Age",
+  },
+  obsActionCountsLabel: {
+    bn: "অ্যাকশন সফল / ব্যর্থ",
+    en: "Actions Passed / Failed",
+  },
+  obsPlatformTrafficLabel: {
+    bn: "প্ল্যাটফর্ম রিকোয়েস্ট ও p99",
+    en: "Platform Req & p99 Latency",
+  },
+  obsOtlpLabel: {
+    bn: "OTLP এক্সপোর্ট (S / M / L)",
+    en: "OTLP Exported (S / M / L)",
+  },
+  obsAlertRulesTitle: {
+    bn: "৩টি বাধ্যতামূলক অ্যালার্ট ও শর্তাবলি (14B)",
+    en: "3 Mandatory Alerts & Recovery Conditions (14B)",
+  },
+  obsConditionLabel: {
+    bn: "শর্ত",
+    en: "Condition",
+  },
+  obsWindowLabel: {
+    bn: "উইন্ডো",
+    en: "Window",
+  },
+  obsRecoveryLabel: {
+    bn: "রিকভারি",
+    en: "Recovery",
+  },
+  obsPerServiceTitle: {
+    bn: "সার্ভিসভিত্তিক লাইভ মেট্রিক্স",
+    en: "Per-Service Live Metrics",
+  },
+  pirPageTitle: {
+    bn: "পোস্ট-ইনসিডেন্ট রিভিউ (PIR) ও AI ক্যালিব্রেশন (R14)",
+    en: "Post-Incident Review (PIR) & AI Calibration (R14)",
+  },
+  pirGenerateBtn: {
+    bn: "PIR রিপোর্ট তৈরি করুন",
+    en: "Generate PIR",
+  },
+  pirRootCauseLabel: {
+    bn: "মূল কারণ",
+    en: "Root Cause",
+  },
+  pirImpactLabel: {
+    bn: "ইমপ্যাক্ট সারসংক্ষেপ",
+    en: "Impact Summary",
+  },
+  pirActionItemsLabel: {
+    bn: "পরবর্তী করণীয়",
+    en: "Action Items",
+  },
+  pirCalibrationTitle: {
+    bn: "AI ক্যালিব্রেশন প্রিসিশন",
+    en: "AI Calibration Precision",
+  },
+  pirTotalPredictions: {
+    bn: "মোট অনুমান",
+    en: "Total Predictions",
+  },
+  pirPrecisionLabel: {
+    bn: "সঠিকতার হার",
+    en: "Precision",
+  },
+  pirCorrectionsTitle: {
+    bn: "অপারেটর সংশোধন ইতিহাস",
+    en: "Operator Corrections History",
+  },
+  sloExportBtn: {
+    bn: "OpenSLO / Prometheus এক্সপোর্ট",
+    en: "Export OpenSLO / Prometheus",
+  },
+  sloDownloadYamlBtn: {
+    bn: "YAML ডাউনলোড",
+    en: "Download YAML",
+  },
+  sloLatencyLabel: {
+    bn: "ল্যাটেন্সি SLI (p99)",
+    en: "Latency SLI (p99)",
+  },
+  sloMerchantLabel: {
+    bn: "মার্চেন্ট SLI হেলথ",
+    en: "Per-Merchant SLI Health",
+  },
+  githubConfigBtn: {
+    bn: "GitHub PR কনফিগার ও টেস্ট",
+    en: "Configure & Test GitHub",
+  },
+  githubDialogTitle: {
+    bn: "GitHub রিপোজিটরি ও PR কনফিগারেশন (R11)",
+    en: "GitHub Repository & PR Configuration (R11)",
+  },
+  githubDialogDesc: {
+    bn: "রিয়েল রিকভারি PR খুলতে আপনার GitHub Owner, Repo, Branch ও Token সেট করে টেস্ট করুন।",
+    en: "Configure GitHub Owner, Repo, Base Branch, and Token to open real recovery Pull Requests.",
+  },
+  githubOwnerLabel: {
+    bn: "GitHub Owner / Org",
+    en: "GitHub Owner / Org",
+  },
+  githubRepoLabel: {
+    bn: "Repository Name",
+    en: "Repository Name",
+  },
+  githubBranchLabel: {
+    bn: "Base Branch",
+    en: "Base Branch",
+  },
+  githubTokenLabel: {
+    bn: "GitHub Personal Access Token",
+    en: "GitHub Personal Access Token",
+  },
+  githubSavedToast: {
+    bn: "GitHub কনফিগারেশন ডাটাবেজে সেভ হয়েছে",
+    en: "GitHub configuration saved to database",
+  },
+  gitProviderLabel: {
+    bn: "ভার্শন কন্ট্রোল প্রোভাইডার",
+    en: "Version Control Provider",
+  },
+  gitBaseUrlLabel: {
+    bn: "API Base URL (ঐচ্ছিক / Self-hosted)",
+    en: "API Base URL (Optional / Self-hosted)",
+  },
+  gitSignInTab: {
+    bn: "Git দিয়ে লগইন",
+    en: "Sign in with Git",
+  },
+  gitEmailTab: {
+    bn: "ইমেইল ও পাসওয়ার্ড",
+    en: "Email & Password",
+  },
+  gitSignInBtn: {
+    bn: "Git টোকেন দিয়ে প্রবেশ",
+    en: "Continue with Git Token",
+  },
+  loginErrorTitle: {
+    bn: "লগইন ব্যর্থ হয়েছে",
+    en: "Sign-in failed",
+  },
+  loginInvalidCreds: {
+    bn: "ইমেইল বা পাসওয়ার্ড সঠিক নয় (পাসওয়ার্ড: demo1234)।",
+    en: "Invalid email or password (demo password: demo1234).",
+  },
+  loginEmailLabel: {
+    bn: "ইমেইল",
+    en: "Email",
+  },
+  loginPasswordLabel: {
+    bn: "পাসওয়ার্ড",
+    en: "Password",
+  },
+  loginSignInBtn: {
+    bn: "প্রবেশ করুন",
+    en: "Sign In",
+  },
+  loginQuickTitle: {
+    bn: "অথবা ১ ক্লিকে ডেমো অ্যাকাউন্ট বেছে নিন:",
+    en: "Or quick sign-in with an assigned user:",
+  },
+  profileEditTitle: {
+    bn: "তথ্য পরিবর্তন করুন",
+    en: "Edit Profile",
+  },
+  profileAllServices: {
+    bn: "সব সার্ভিস",
+    en: "All Services",
+  },
   guideMenuLabel: {
     bn: "গাইড",
     en: "Guide",
@@ -1243,6 +1515,366 @@ export const UI_TEXT = {
   guardrailBlockedSummary: {
     bn: "নিরাপত্তা গার্ডরেল দ্বারা ব্লক ও কোয়ারেন্টাইন করা হয়েছে",
     en: "Blocked and quarantined by safety guardrail",
+  },
+  workersTitle: {
+    bn: "ওয়ার্কার্স ও আউটবক্স কিউ",
+    en: "Workers & Outbox Queue",
+  },
+  workersSubtitle: {
+    bn: "ব্যাকগ্রাউন্ড ওয়ার্কার স্বাস্থ্য, হার্টবিট, আউটবক্স কিউ এবং রিয়েল-টাইম এক্সিকিউশন লগ",
+    en: "Background worker health, heartbeats, outbox queue, and real-time execution logs",
+  },
+  workerLiveStream: {
+    bn: "লাইভ স্ট্রিম",
+    en: "Live Stream",
+  },
+  workerPauseStream: {
+    bn: "বিরতি",
+    en: "Pause",
+  },
+  workerResumeStream: {
+    bn: "চালু করুন",
+    en: "Resume",
+  },
+  workerRunPoll: {
+    bn: "পোল সাইকেল চালান",
+    en: "Run Poll Cycle",
+  },
+  workerClearView: {
+    bn: "ভিউ পরিষ্কার করুন",
+    en: "Clear View",
+  },
+  workerHealthLabel: {
+    bn: "ওয়ার্কার স্বাস্থ্য",
+    en: "Worker Health",
+  },
+  workerHealthyBadge: {
+    bn: "সুস্থ",
+    en: "Healthy",
+  },
+  workerStalledBadge: {
+    bn: "স্থবির",
+    en: "Stalled",
+  },
+  workerHeartbeatAge: {
+    bn: "শেষ হার্টবিট",
+    en: "Last Heartbeat",
+  },
+  workerQueueDepth: {
+    bn: "আউটবক্স কিউ",
+    en: "Outbox Queue",
+  },
+  workerExecutionsLabel: {
+    bn: "সম্পন্ন / ব্যর্থ",
+    en: "Completed / Failed",
+  },
+  workerThresholdsLabel: {
+    bn: "পোল ও স্থবিরতা সীমা",
+    en: "Poll & Stall Limits",
+  },
+  workerTabLogs: {
+    bn: "রিয়েল-টাইম ওয়ার্কার লগস",
+    en: "Real-Time Worker Logs",
+  },
+  workerTabOutbox: {
+    bn: "আউটবক্স কিউ",
+    en: "Outbox Queue",
+  },
+  workerEventAll: {
+    bn: "সব ইভেন্ট",
+    en: "All Events",
+  },
+  workerRetryBtn: {
+    bn: "পুনরায় চেষ্টা করুন",
+    en: "Retry",
+  },
+  workerOutboxEmptyTitle: {
+    bn: "কোনো আউটবক্স এন্ট্রি নেই",
+    en: "No outbox entries",
+  },
+  workerOutboxEmptyDesc: {
+    bn: "ফিল্টারের সাথে মিলে এমন কোনো আউটবক্স জব পাওয়া যায়নি।",
+    en: "No outbox jobs match the current filters.",
+  },
+  workerLogsEmptyTitle: {
+    bn: "কোনো ওয়ার্কার লগ নেই",
+    en: "No worker logs yet",
+  },
+  workerLogsEmptyDesc: {
+    bn: "নতুন ওয়ার্কার লগ দেখতে পোল সাইকেল চালান বা ফিল্টার পরিবর্তন করুন।",
+    en: "Run a poll cycle or adjust filters to inspect worker logs.",
+  },
+  workerColOutboxId: {
+    bn: "আউটবক্স আইডি",
+    en: "Outbox ID",
+  },
+  workerColIncident: {
+    bn: "ঘটনা / অ্যাকশন",
+    en: "Incident / Action",
+  },
+  workerColAttempts: {
+    bn: "চেষ্টা",
+    en: "Attempts",
+  },
+  workerColStatus: {
+    bn: "অবস্থা",
+    en: "Status",
+  },
+  workerColUpdated: {
+    bn: "আপডেট",
+    en: "Updated",
+  },
+  logsTitle: {
+    bn: "সিস্টেম লগ এক্সপ্লোরার",
+    en: "System Logs Explorer",
+  },
+  logsSubtitle: {
+    bn: "সার্ভিস টেলিমেট্রি, ওয়ার্কার, অডিট, এআই এজেন্ট এবং প্ল্যাটফর্ম অ্যালার্ট লগ এক জায়গায়",
+    en: "Service telemetry, worker, audit, AI agent, and platform alert logs in one clean view",
+  },
+  logsRefreshBtn: {
+    bn: "রিফ্রেশ",
+    en: "Refresh",
+  },
+  logsTabAll: {
+    bn: "সব লগ",
+    en: "All Logs",
+  },
+  logsTabService: {
+    bn: "সার্ভিস ও OTel",
+    en: "Service & OTel",
+  },
+  logsTabWorker: {
+    bn: "ওয়ার্কার",
+    en: "Worker",
+  },
+  logsTabAudit: {
+    bn: "অডিট ও ইতিহাস",
+    en: "Audit & History",
+  },
+  logsTabAgent: {
+    bn: "এআই এজেন্ট",
+    en: "Agent Trajectory",
+  },
+  logsTabPlatform: {
+    bn: "প্ল্যাটফর্ম ও অ্যালার্ট",
+    en: "Platform & Alerts",
+  },
+  logsLevelAll: {
+    bn: "সব লেভেল",
+    en: "All Levels",
+  },
+  logsSourceAll: {
+    bn: "সব উৎস",
+    en: "All Sources",
+  },
+  logsScenarioAll: {
+    bn: "সব সিনারিও",
+    en: "All Scenarios",
+  },
+  logsColCategory: {
+    bn: "ধরন",
+    en: "Category",
+  },
+  logsColLevel: {
+    bn: "লেভেল",
+    en: "Level",
+  },
+  logsColSource: {
+    bn: "উৎস",
+    en: "Source",
+  },
+  logsColMessage: {
+    bn: "বার্তা ও মেটাডাটা",
+    en: "Message & Metadata",
+  },
+  logsDetailTitle: {
+    bn: "লগ বিস্তারিত",
+    en: "Log Entry Details",
+  },
+  logsDetailDesc: {
+    bn: "ট্রেস, অডিট এবং র মেটাডাটা পরিদর্শন করুন",
+    en: "Inspect trace identifiers, event context, and raw payload",
+  },
+  logsFieldTimestamp: {
+    bn: "সময়",
+    en: "Timestamp",
+  },
+  logsFieldCategory: {
+    bn: "ক্যাটাগরি",
+    en: "Category",
+  },
+  logsFieldEventType: {
+    bn: "ইভেন্ট টাইপ",
+    en: "Event Type",
+  },
+  logsFieldSource: {
+    bn: "উৎস / অভিনেতা",
+    en: "Source / Actor",
+  },
+  logsFieldTraceId: {
+    bn: "ট্রেস আইডি",
+    en: "Trace ID",
+  },
+  logsFieldRequestId: {
+    bn: "রিকোয়েস্ট আইডি",
+    en: "Request ID",
+  },
+  logsFieldFlags: {
+    bn: "রেসপন্স ফ্ল্যাগ",
+    en: "Response Flags",
+  },
+  logsFieldReporter: {
+    bn: "রিপোর্টার",
+    en: "Reporter",
+  },
+  logsFieldRawJson: {
+    bn: "র পেলোড (JSON)",
+    en: "Raw Payload (JSON)",
+  },
+  logsEmptyTitle: {
+    bn: "কোনো লগ পাওয়া যায়নি",
+    en: "No matching logs",
+  },
+  logsEmptyDesc: {
+    bn: "সার্চ বা ফিল্টার পরিবর্তন করে আবার চেষ্টা করুন।",
+    en: "Try adjusting your category tab, level, or search filter.",
+  },
+  statConsumedLabel: {
+    bn: "ব্যবহৃত",
+    en: "Consumed",
+  },
+  statRemainingLabel: {
+    bn: "অবশিষ্ট",
+    en: "Remaining",
+  },
+  statTargetLabel: {
+    bn: "লক্ষ্য",
+    en: "Target",
+  },
+  statOpenLabel: {
+    bn: "সক্রিয়",
+    en: "Open",
+  },
+  statResolvedLabel: {
+    bn: "সমাধান",
+    en: "Resolved",
+  },
+  statValidLabel: {
+    bn: "বৈধ",
+    en: "Valid",
+  },
+  statCanaryLabel: {
+    bn: "ক্যানারি",
+    en: "Canary",
+  },
+  statRateLimitLabel: {
+    bn: "রেট-লিমিট",
+    en: "Rate-Limited",
+  },
+  statRetryLabel: {
+    bn: "রিট্রাই",
+    en: "Retries",
+  },
+  statEvidenceLabel: {
+    bn: "প্রমাণ লিংক",
+    en: "Evidence Links",
+  },
+  statRuledOutLabel: {
+    bn: "বাতিল কারণ",
+    en: "Ruled Out",
+  },
+  statRoutesLabel: {
+    bn: "প্রভাবিত রুট",
+    en: "Affected Routes",
+  },
+  statConfidenceLabel: {
+    bn: "কারণ নির্ণয় আত্মবিশ্বাস",
+    en: "Attribution Confidence",
+  },
+  statChangeWindowLabel: {
+    bn: "পরিবর্তনের উৎস",
+    en: "Change Source",
+  },
+  statGatesSummaryLabel: {
+    bn: "নিরাপত্তা গেট",
+    en: "Safety Gates",
+  },
+  statPassedLabel: {
+    bn: "পাস",
+    en: "Passed",
+  },
+  statBlockedLabel: {
+    bn: "ব্লক",
+    en: "Blocked",
+  },
+  statLadderCompletionLabel: {
+    bn: "রিকভারি অগ্রগতি",
+    en: "Recovery Progress",
+  },
+  statActionsBreakdownLabel: {
+    bn: "অ্যাকশন সারসংক্ষেপ",
+    en: "Action Summary",
+  },
+  statExecutedLabel: {
+    bn: "সম্পন্ন",
+    en: "Executed",
+  },
+  statPendingLabel: {
+    bn: "অপেক্ষমাণ",
+    en: "Pending",
+  },
+  statRefusedLabel: {
+    bn: "প্রত্যাখ্যাত",
+    en: "Refused",
+  },
+  statGuardrailPassRateLabel: {
+    bn: "গার্ডরেল পাস হার",
+    en: "Guardrail Pass Rate",
+  },
+  statTrajectoryTokensLabel: {
+    bn: "ধাপ ও টোকেন",
+    en: "Steps & Tokens",
+  },
+  statMeanLatencyLabel: {
+    bn: "গড় ধাপ সময়",
+    en: "Mean Step Latency",
+  },
+  statWarnLabel: {
+    bn: "সতর্কতা",
+    en: "Warn",
+  },
+  statQueuedLabel: {
+    bn: "কিউড",
+    en: "Queued",
+  },
+  statProcessingLabel: {
+    bn: "চলমান",
+    en: "Processing",
+  },
+  statCompletedLabel: {
+    bn: "সম্পন্ন",
+    en: "Completed",
+  },
+  statFailedLabel: {
+    bn: "ব্যর্থ",
+    en: "Failed",
+  },
+  statRevertsLabel: {
+    bn: "সেলফ-হিল রিভার্ট",
+    en: "Self-Heal Reverts",
+  },
+  statAlertsRatioLabel: {
+    bn: "অ্যালার্ট অবস্থা",
+    en: "Alert Status",
+  },
+  statAuditEventsLabel: {
+    bn: "অডিট ইভেন্ট",
+    en: "Audit Events",
+  },
+  statAlertClearRatioLabel: {
+    bn: "সুস্থ অ্যালার্ট অনুপাত",
+    en: "Clear Alert Ratio",
   },
 }
 
@@ -1347,7 +1979,7 @@ export const STATUS_LABELS: Record<IncidentStatus, LocalizedText> = {
 
 export interface RoleGuideStep {
   id: string
-  nav: "overview" | "sli" | "attribution" | "recovery" | "agent" | "alerts" | "profile"
+  nav: NavSection
   target: string
   title: LocalizedText
   description: LocalizedText
@@ -1493,6 +2125,46 @@ export const ROLE_GUIDE_STEPS: Record<RoleId, RoleGuideStep[]> = {
       description: {
         bn: "সিস্টেম ও মানুষের প্রতিটি সিদ্ধান্তের টাইমলাইন সার্চ ও অডিট করুন।",
         en: "Search and audit every lifecycle transition and actor decision in UTC+6.",
+      },
+    },
+    {
+      id: "sre-obs",
+      nav: "observability",
+      target: "obs-platform-health",
+      title: { bn: "প্ল্যাটফর্ম হেলথ ও ওয়ার্কার", en: "Platform Health & Worker" },
+      description: {
+        bn: "ওয়ার্কার হার্টবিট, কিউ ডেপথ, OTLP এক্সপোর্ট ও ৩টি অ্যালার্টের শর্ত দেখুন।",
+        en: "Monitor worker heartbeat, queue depth, OTLP exports, and 14B alert rules.",
+      },
+    },
+    {
+      id: "sre-workers",
+      nav: "workers",
+      target: "workers-status",
+      title: { bn: "ওয়ার্কার ও আউটবক্স কিউ", en: "Workers & Outbox Queue" },
+      description: {
+        bn: "ব্যাকগ্রাউন্ড ওয়ার্কারের অবস্থা ও আউটবক্স জব রিট্রাই দেখুন।",
+        en: "Monitor background worker status and retry queued outbox jobs.",
+      },
+    },
+    {
+      id: "sre-logs",
+      nav: "logs",
+      target: "logs-stream",
+      title: { bn: "লাইভ লগ স্ট্রিম", en: "Live Logs Stream" },
+      description: {
+        bn: "সার্ভিস, প্রক্সি ও ওয়ার্কার লগ ফিল্টার ও ইনস্পেক্ট করুন।",
+        en: "Filter and inspect live service, proxy, and worker log streams.",
+      },
+    },
+    {
+      id: "sre-pir",
+      nav: "pir",
+      target: "pir-summary",
+      title: { bn: "PIR রিপোর্ট ও ক্যালিব্রেশন", en: "PIR & AI Calibration" },
+      description: {
+        bn: "ইনসিডেন্টের PIR রিপোর্ট তৈরি করুন এবং AI-এর সঠিকতার হার দেখুন।",
+        en: "Generate Post-Incident Reviews and inspect AI calibration precision.",
       },
     },
     {

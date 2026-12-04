@@ -1,6 +1,7 @@
 import { assertTransition } from '../domain/lifecycle/state-machine';
 import type { AuditStore, Clock, Remediation } from '../domain/ports';
-import type { Incident } from '../domain/types/incident';
+import type { Incident, WorkerLogEntry, WorkerLogEventType, WorkerLogLevel } from '../domain/types/incident';
+import type { LogStreamBus } from './log-stream-bus';
 import type { SelfTelemetryService } from './self-telemetry';
 
 export class WorkerService {
@@ -9,27 +10,75 @@ export class WorkerService {
     private readonly remediation: Remediation,
     private readonly clock: Clock,
     private readonly selfTelemetry: SelfTelemetryService,
-    private readonly workerId = 'worker-1'
+    private readonly workerId = 'worker-1',
+    private readonly logBus?: LogStreamBus
   ) {}
 
-  async processOnce(): Promise<{ processed: boolean; outboxId?: string }> {
+  private async logEvent(
+    level: WorkerLogLevel,
+    eventType: WorkerLogEventType,
+    message: string,
+    extra: {
+      incidentId?: string;
+      actionId?: string;
+      outboxId?: string;
+      details?: Record<string, unknown>;
+    } = {}
+  ): Promise<void> {
+    const entry: WorkerLogEntry = {
+      id: `WLOG-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      workerId: this.workerId,
+      timestamp: this.clock.nowIso(),
+      level,
+      eventType,
+      incidentId: extra.incidentId,
+      actionId: extra.actionId,
+      outboxId: extra.outboxId,
+      message,
+      details: extra.details,
+    };
+    await this.store.appendWorkerLog(entry);
+    this.logBus?.publishWorkerLog(entry);
+  }
+
+  async processOnce(options: { recordIdleHeartbeat?: boolean } = {}): Promise<{ processed: boolean; outboxId?: string }> {
     this.selfTelemetry.recordWorkerHeartbeat();
     await this.store.setSystemFlag('worker_last_heartbeat_ms', String(Date.now()));
     const entry = await this.store.claimNextOutbox(this.workerId);
     if (!entry) {
+      if (options.recordIdleHeartbeat) {
+        await this.logEvent('INFO', 'heartbeat', 'Worker heartbeat: outbox queue idle');
+      }
       return { processed: false };
     }
+
+    await this.logEvent('INFO', 'outbox_claimed', `Claimed outbox ${entry.id} for action ${entry.actionId}`, {
+      incidentId: entry.incidentId,
+      actionId: entry.actionId,
+      outboxId: entry.id,
+      details: { attempts: entry.attempts, idempotencyKey: entry.idempotencyKey },
+    });
 
     try {
       const incident = await this.store.getIncident(entry.incidentId);
       if (!incident || !incident.plan) {
         await this.store.completeOutbox(entry.id, 'failed');
+        await this.logEvent('ERROR', 'outbox_failed', `Outbox ${entry.id} failed: incident or plan not found`, {
+          incidentId: entry.incidentId,
+          actionId: entry.actionId,
+          outboxId: entry.id,
+        });
         return { processed: true, outboxId: entry.id };
       }
 
       const action = incident.plan.actions.find((a) => a.id === entry.actionId);
       if (!action) {
         await this.store.completeOutbox(entry.id, 'failed');
+        await this.logEvent('ERROR', 'outbox_failed', `Outbox ${entry.id} failed: action ${entry.actionId} missing`, {
+          incidentId: entry.incidentId,
+          actionId: entry.actionId,
+          outboxId: entry.id,
+        });
         return { processed: true, outboxId: entry.id };
       }
 
@@ -57,6 +106,12 @@ export class WorkerService {
         });
         await this.escalateIncident(incident, result.message);
         await this.store.completeOutbox(entry.id, 'failed');
+        await this.logEvent('WARN', 'self_heal_revert', result.message, {
+          incidentId: incident.id,
+          actionId: action.id,
+          outboxId: entry.id,
+          details: { target: action.target },
+        });
         return { processed: true, outboxId: entry.id };
       }
 
@@ -82,9 +137,29 @@ export class WorkerService {
         afterValue: result.afterValue,
       });
       await this.store.completeOutbox(entry.id, 'completed');
+      await this.logEvent('INFO', 'action_executed', result.message, {
+        incidentId: incident.id,
+        actionId: action.id,
+        outboxId: entry.id,
+        details: {
+          target: action.target,
+          beforeValue: result.beforeValue,
+          afterValue: result.afterValue,
+        },
+      });
       return { processed: true, outboxId: entry.id };
-    } catch {
+    } catch (err) {
       await this.store.completeOutbox(entry.id, 'failed');
+      await this.logEvent(
+        'ERROR',
+        'outbox_failed',
+        err instanceof Error ? err.message : 'Worker outbox execution failed',
+        {
+          incidentId: entry.incidentId,
+          actionId: entry.actionId,
+          outboxId: entry.id,
+        }
+      );
       return { processed: true, outboxId: entry.id };
     }
   }

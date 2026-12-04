@@ -27,6 +27,10 @@ export type NavSection =
   | "attribution"
   | "recovery"
   | "agent"
+  | "workers"
+  | "logs"
+  | "observability"
+  | "pir"
   | "alerts"
   | "profile"
 
@@ -193,4 +197,80 @@ export interface NotificationItem {
   message: LocalizedText
   timestamp: string
   read: boolean
+}
+
+export interface OutboxItem {
+  id: string
+  incidentId: string
+  actionId: string
+  planId: string
+  idempotencyKey: string
+  payload: Record<string, unknown>
+  status: "queued" | "processing" | "completed" | "failed"
+  attempts: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type WorkerLogLevel = "INFO" | "WARN" | "ERROR"
+
+export type WorkerLogEventType =
+  | "heartbeat"
+  | "outbox_claimed"
+  | "action_executed"
+  | "action_refused"
+  | "self_heal_revert"
+  | "incident_escalated"
+  | "outbox_failed"
+  | "outbox_retried"
+
+export interface WorkerLogItem {
+  id: string
+  workerId: string
+  timestamp: string
+  level: WorkerLogLevel
+  eventType: WorkerLogEventType
+  incidentId?: string
+  actionId?: string
+  outboxId?: string
+  message: string
+  details?: Record<string, unknown>
+}
+
+export interface WorkerStatusSnapshot {
+  workerId: string
+  healthy: boolean
+  lastHeartbeatMs: number
+  heartbeatAgeMs: number
+  pollIntervalMs: number
+  stallThresholdMs: number
+  maxQueueAgeMs: number
+  selfHealReverts: number
+  counts: {
+    queued: number
+    processing: number
+    completed: number
+    failed: number
+  }
+  outbox: OutboxItem[]
+  recentLogs: WorkerLogItem[]
+}
+
+export type LogCategory = "service" | "worker" | "audit" | "agent" | "platform"
+
+export interface UnifiedLogItem {
+  id: string
+  category: LogCategory
+  timestamp: string
+  level: "INFO" | "WARN" | "ERROR" | "BLOCKED"
+  source: string
+  eventType: string
+  message: string
+  incidentId?: string
+  scenarioId?: string
+  traceId?: string
+  requestId?: string
+  responseFlags?: string
+  reporter?: string
+  details?: Record<string, unknown>
 }
