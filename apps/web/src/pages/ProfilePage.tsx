@@ -24,6 +24,12 @@ const ROLE_PERMISSIONS: Record<
   RoleId,
   { key: keyof typeof UI_TEXT; allowed: boolean }[]
 > = {
+  super_admin: [
+    { key: "permApprove", allowed: true },
+    { key: "permExecute", allowed: true },
+    { key: "permEditCause", allowed: true },
+    { key: "permAgentControl", allowed: true },
+  ],
   sre: [
     { key: "permApprove", allowed: true },
     { key: "permExecute", allowed: true },

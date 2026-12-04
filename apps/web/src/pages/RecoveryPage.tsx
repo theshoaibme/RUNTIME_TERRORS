@@ -46,6 +46,7 @@ export function RecoveryPage() {
     closeIncident,
     reopenIncident,
     editPlanAction,
+    selfRollback,
   } = useOps()
 
   const canApprove = !degradedMode && hasPermission(role, "incident:approve")
@@ -87,7 +88,7 @@ export function RecoveryPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.recoveryTitle)}</h1>
         <div className="flex items-center gap-2">
-          {(role === "sre" || role === "platform") && (
+          {(role === "super_admin" || role === "sre" || role === "platform") && (
             <GitHubConfigDialog disabled={degradedMode} />
           )}
           <Badge variant="outline">{t(STATUS_LABELS[activeScenario.status])}</Badge>
@@ -179,7 +180,7 @@ export function RecoveryPage() {
       </TourTarget>
 
       {/* Lifecycle Action Controls */}
-      {(canReject || canEscalate || canVerify || canClose || canReopen) && (
+      {(canReject || canEscalate || canExecute || canVerify || canClose || canReopen) && (
         <Card>
           <CardContent className="flex flex-wrap justify-between gap-2 pt-6">
             <div className="flex flex-wrap gap-2">
@@ -191,6 +192,11 @@ export function RecoveryPage() {
               {canEscalate && (
                 <Button variant="outline" size="sm" onClick={escalateIncident}>
                   {t(UI_TEXT.escalateBtn)}
+                </Button>
+              )}
+              {canExecute && (
+                <Button variant="outline" size="sm" onClick={selfRollback}>
+                  {t(UI_TEXT.selfRollbackBtn)}
                 </Button>
               )}
             </div>

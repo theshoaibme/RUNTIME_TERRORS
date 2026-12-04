@@ -268,7 +268,7 @@ export function LogsPage() {
 
       {/* Category Tabs */}
       <Tabs value={category} onValueChange={(v) => setCategory(v as CategoryTab)} className="w-full min-w-0">
-        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1.5 p-1">
           <TabsTrigger value="all" className="gap-2">
             <span>{t(UI_TEXT.logsTabAll)}</span>
             <Badge variant="secondary" className="tabular-nums">

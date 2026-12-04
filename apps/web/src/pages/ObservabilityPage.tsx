@@ -130,9 +130,9 @@ export function ObservabilityPage() {
           )}
           badge={{ label: "OTLP", variant: "outline" }}
           segments={[
-            { label: "Spans", count: health?.otlpExportedSpans ?? 0, colorClass: "bg-blue-500" },
-            { label: "Metrics", count: health?.otlpExportedMetrics ?? 0, colorClass: "bg-emerald-500" },
-            { label: "Logs", count: health?.otlpExportedLogs ?? 0, colorClass: "bg-amber-500" },
+            { label: t(UI_TEXT.obsSpansLabel), count: health?.otlpExportedSpans ?? 0, colorClass: "bg-blue-500" },
+            { label: t(UI_TEXT.obsMetricsLabel), count: health?.otlpExportedMetrics ?? 0, colorClass: "bg-emerald-500" },
+            { label: t(UI_TEXT.obsLogsLabel), count: health?.otlpExportedLogs ?? 0, colorClass: "bg-amber-500" },
           ]}
         />
       </TourTarget>
@@ -143,26 +143,32 @@ export function ObservabilityPage() {
           <CardTitle className="text-base">{t(UI_TEXT.obsAlertRulesTitle)}</CardTitle>
         </CardHeader>
         <CardContent className="overflow-x-auto">
-          <Table>
+          <Table className="w-full table-fixed">
             <TableHeader>
               <TableRow>
-                <TableHead>{t(UI_TEXT.tableService)}</TableHead>
+                <TableHead className="w-44">{t(UI_TEXT.tableService)}</TableHead>
                 <TableHead>{t(UI_TEXT.obsConditionLabel)}</TableHead>
-                <TableHead>{t(UI_TEXT.obsWindowLabel)}</TableHead>
+                <TableHead className="w-24">{t(UI_TEXT.obsWindowLabel)}</TableHead>
                 <TableHead>{t(UI_TEXT.obsRecoveryLabel)}</TableHead>
-                <TableHead>{t(UI_TEXT.tableStatus)}</TableHead>
+                <TableHead className="w-24 text-right">{t(UI_TEXT.tableStatus)}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {alertRules.map((rule) => (
                 <TableRow key={rule.id}>
-                  <TableCell className="font-medium">{rule.name}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{rule.condition}</TableCell>
-                  <TableCell className="font-mono text-xs">{rule.observationWindow}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
+                  <TableCell className="whitespace-normal break-words font-medium">
+                    {rule.name}
+                  </TableCell>
+                  <TableCell className="whitespace-normal break-words text-xs text-muted-foreground">
+                    {rule.condition}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs whitespace-nowrap">
+                    {rule.observationWindow}
+                  </TableCell>
+                  <TableCell className="whitespace-normal break-words text-xs text-muted-foreground">
                     {rule.recoveryCondition}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="text-right">
                     <Badge
                       variant={rule.firing ? "destructive" : "secondary"}
                       className={rule.firing ? undefined : STAT_TONE.healthy}

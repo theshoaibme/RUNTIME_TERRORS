@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ShieldAlertIcon, ShieldCheckIcon } from "lucide-react"
+import { ShieldAlertIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { AUTONOMY_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
@@ -147,7 +147,7 @@ export function AgentControlPage() {
             { label: t(UI_TEXT.statPassedLabel), value: String(passCount) },
             { label: t(UI_TEXT.statWarnLabel), value: String(warnCount) },
             { label: t(UI_TEXT.statBlockedLabel), value: String(blockedCount) },
-            { label: "Tokens", value: String(totalTokens) },
+            { label: t(UI_TEXT.statTokensLabel), value: String(totalTokens) },
           ]}
         />
         <StatTrendCard
@@ -225,9 +225,9 @@ export function AgentControlPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectItem value="llm">LLM</SelectItem>
-                      <SelectItem value="rules">Rules</SelectItem>
-                      <SelectItem value="fault">Fault</SelectItem>
+                      <SelectItem value="llm">{t(UI_TEXT.adapterLlm)}</SelectItem>
+                      <SelectItem value="rules">{t(UI_TEXT.adapterRules)}</SelectItem>
+                      <SelectItem value="fault">{t(UI_TEXT.adapterFault)}</SelectItem>
                     </SelectGroup>
                   </SelectContent>
                 </Select>
@@ -244,8 +244,8 @@ export function AgentControlPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectItem value="fixture">Fixture</SelectItem>
-                      <SelectItem value="live">Live OTel</SelectItem>
+                      <SelectItem value="fixture">{t(UI_TEXT.adapterFixture)}</SelectItem>
+                      <SelectItem value="live">{t(UI_TEXT.adapterLiveOtel)}</SelectItem>
                     </SelectGroup>
                   </SelectContent>
                 </Select>
@@ -256,53 +256,6 @@ export function AgentControlPage() {
         </TourTarget>
       </div>
       )}
-
-      {/* ReUI Agent Stats Row */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatProgressCard
-          label={t(UI_TEXT.statGuardrailPassRateLabel)}
-          value={`${passPct}%`}
-          percent={passPct}
-          captionLeft={`${t(UI_TEXT.statPassedLabel)}: ${passCount}/${steps.length}`}
-          captionRight={`${t(UI_TEXT.statBlockedLabel)}: ${blockedCount}`}
-          badge={{
-            label: blockedCount === 0 ? t(UI_TEXT.statPassedLabel) : t(UI_TEXT.statBlockedLabel),
-            variant: blockedCount === 0 ? "secondary" : "destructive",
-            className: blockedCount === 0 ? STAT_TONE.healthy : undefined,
-          }}
-        />
-        <StatSplitCard
-          label={t(UI_TEXT.statTrajectoryTokensLabel)}
-          value={String(steps.length)}
-          badge={{ label: `${totalTokens} tok`, variant: "outline" }}
-          items={[
-            { label: t(UI_TEXT.statPassedLabel), value: String(passCount) },
-            { label: t(UI_TEXT.statWarnLabel), value: String(warnCount) },
-            { label: t(UI_TEXT.statBlockedLabel), value: String(blockedCount) },
-            { label: "Tokens", value: String(totalTokens) },
-          ]}
-        />
-        <StatTrendCard
-          label={t(UI_TEXT.statMeanLatencyLabel)}
-          value={`${meanLatencyMs}ms`}
-          footnote={`${autonomy} · ${reasoningAdapter} / ${telemetryAdapter}`}
-          badge={{
-            label: autonomy,
-            variant: autonomy === "L0" ? "destructive" : "secondary",
-            className: autonomy !== "L0" ? STAT_TONE.info : undefined,
-          }}
-        />
-        <StatSegmentedCard
-          label={t(UI_TEXT.guardrailsTitle)}
-          value={String(steps.length)}
-          badge={{ label: reasoningAdapter, variant: "outline" }}
-          segments={[
-            { label: t(UI_TEXT.statPassedLabel), count: passCount, colorClass: "bg-emerald-500" },
-            { label: t(UI_TEXT.statWarnLabel), count: warnCount, colorClass: "bg-amber-500" },
-            { label: t(UI_TEXT.statBlockedLabel), count: blockedCount, colorClass: "bg-rose-500" },
-          ]}
-        />
-      </div>
 
       {/* Clarification if needed */}
       {activeScenario.clarificationQuestion && (
@@ -328,10 +281,7 @@ export function AgentControlPage() {
       {/* 5 External Guardrail Layers (R16) */}
       <Card>
         <CardHeader>
-          <div className="flex items-center gap-2">
-            <ShieldCheckIcon className="size-4 text-emerald-600 dark:text-emerald-400" />
-            <CardTitle className="text-base">{t(UI_TEXT.guardrailsTitle)}</CardTitle>
-          </div>
+          <CardTitle className="text-base">{t(UI_TEXT.guardrailsTitle)}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
           {[

@@ -260,6 +260,13 @@ function translateI18nOrFallback(
 
 function localizeRole(role: string): { bn: string; en: string } {
   const normalized = role.trim().toLowerCase()
+  if (
+    normalized === "super_admin" ||
+    normalized === "super-admin" ||
+    normalized.includes("super admin")
+  ) {
+    return { bn: "সুপার অ্যাডমিন", en: "Super Admin" }
+  }
   if (normalized === "sre" || normalized.includes("sre")) {
     return { bn: "এসআরই অন-কল", en: role }
   }
@@ -759,6 +766,8 @@ export function setActiveBackendRole(role: RoleId) {
 
 export function toBackendRole(role: RoleId): string {
   switch (role) {
+    case "super_admin":
+      return "super-admin"
     case "platform":
       return "platform-engineer"
     case "owner":
@@ -827,4 +836,26 @@ export async function fetchUnifiedLogs(params: {
   if (params.lang) qs.set("lang", params.lang)
   const suffix = qs.toString() ? `?${qs.toString()}` : ""
   return apiFetch<{ logs: UnifiedLogItem[]; total: number }>(`/logs${suffix}`)
+}
+
+export interface ChangeRevisionItem {
+  id: string
+  source: string
+  object_kind: string
+  object_name: string
+  field: string
+  previous_value: string
+  current_value: string
+  commit_sha: string
+  author: string
+  committed_at: string
+  message: string
+  is_emergency: boolean
+}
+
+export async function fetchRevisions(scenarioCode: string): Promise<ChangeRevisionItem[]> {
+  const res = await apiFetch<{ revisions: ChangeRevisionItem[] }>(
+    `/revisions?scenario=${encodeURIComponent(scenarioCode)}`
+  )
+  return res.revisions ?? []
 }

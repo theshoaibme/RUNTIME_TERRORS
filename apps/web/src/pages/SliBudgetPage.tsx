@@ -1,10 +1,10 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { DownloadIcon, ShieldAlertIcon } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
-import { API_BASE_URL } from "@/lib/api"
+import { API_BASE_URL, apiFetch } from "@/lib/api"
 import { STAT_TONE } from "@/lib/status-styles"
 import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -64,11 +64,42 @@ import { TourTarget } from "@/components/ui/tour"
 
 export function SliBudgetPage() {
   const { t } = useLanguage()
-  const { activeScenario, computedSli, exclusions, updateExclusions, services, role, degradedMode, liveSamples } = useOps()
-  const canConfigureSlo = role === "platform"
+  const { activeScenario, computedSli, exclusions, updateExclusions, services, role, degradedMode, liveSamples, backendConnected } = useOps()
+  const canConfigureSlo = role === "super_admin" || role === "platform"
   const [exportOpen, setExportOpen] = useState(false)
   const [exportFormat, setExportFormat] = useState<"openslo" | "prometheus">("openslo")
   const [exportYaml, setExportYaml] = useState("")
+  const [counterSli, setCounterSli] = useState<{
+    latencyP99Ms?: number
+    latencyFiring?: boolean
+    merchantId?: string
+    merchantSliPct?: number
+  } | null>(null)
+
+  useEffect(() => {
+    if (!backendConnected) return
+    void apiFetch<{
+      sli?: {
+        latencySli?: { p99Ms?: number; firing?: boolean }
+        perMerchantSli?: Array<{ merchantId: string; sli: number }>
+      }
+    }>(`/slo/counters?service=${encodeURIComponent(activeScenario.service)}`)
+      .then((res) => {
+        const lat = res?.sli?.latencySli
+        const merch = res?.sli?.perMerchantSli?.[0]
+        if (lat || merch) {
+          setCounterSli({
+            latencyP99Ms: lat?.p99Ms,
+            latencyFiring: lat?.firing,
+            merchantId: merch?.merchantId,
+            merchantSliPct: merch ? Number((merch.sli * 100).toFixed(2)) : undefined,
+          })
+        }
+      })
+      .catch(() => {
+        // fallback cleanly to computedSli when offline
+      })
+  }, [activeScenario.service, backendConnected])
 
   const handleLoadExport = async (format: "openslo" | "prometheus") => {
     setExportFormat(format)
@@ -344,13 +375,14 @@ export function SliBudgetPage() {
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <ChartContainer config={errChartConfig} className="h-52 w-full">
-              <BarChart data={chartData} margin={{ top: 8, right: 8, bottom: 16, left: 0 }}>
+              <BarChart data={chartData} margin={{ top: 8, right: 16, bottom: 20, left: 8 }}>
                 <CartesianGrid vertical={false} />
                 <XAxis
                   dataKey="name"
                   tickLine={false}
                   axisLine={false}
                   interval={0}
+                  tickMargin={8}
                   tick={{ fontSize: 11 }}
                 />
                 <YAxis tickLine={false} axisLine={false} unit="%" />
@@ -363,13 +395,14 @@ export function SliBudgetPage() {
               </BarChart>
             </ChartContainer>
             <ChartContainer config={burnChartConfig} className="h-52 w-full">
-              <BarChart data={windowData} margin={{ top: 8, right: 8, bottom: 16, left: 0 }}>
+              <BarChart data={windowData} margin={{ top: 8, right: 16, bottom: 20, left: 8 }}>
                 <CartesianGrid vertical={false} />
                 <XAxis
                   dataKey="name"
                   tickLine={false}
                   axisLine={false}
                   interval={0}
+                  tickMargin={8}
                   tick={{ fontSize: 11 }}
                 />
                 <YAxis tickLine={false} axisLine={false} unit="×" />
@@ -391,12 +424,16 @@ export function SliBudgetPage() {
           <CardHeader>
             <CardDescription>{t(UI_TEXT.sloLatencyLabel)}</CardDescription>
             <CardTitle className="flex items-center gap-2 text-xl tabular-nums">
-              {computedSli.userVisibleErrorRatePct > 1 ? "420ms" : "185ms"}
+              {counterSli?.latencyP99Ms !== undefined
+                ? `${Math.round(counterSli.latencyP99Ms)}ms`
+                : computedSli.userVisibleErrorRatePct > 1
+                  ? "420ms"
+                  : "185ms"}
               <Badge
-                variant={computedSli.userVisibleErrorRatePct > 1 ? "destructive" : "secondary"}
-                className={computedSli.userVisibleErrorRatePct > 1 ? undefined : STAT_TONE.healthy}
+                variant={(counterSli?.latencyFiring ?? computedSli.userVisibleErrorRatePct > 1) ? "destructive" : "secondary"}
+                className={(counterSli?.latencyFiring ?? computedSli.userVisibleErrorRatePct > 1) ? undefined : STAT_TONE.healthy}
               >
-                {computedSli.userVisibleErrorRatePct > 1 ? t(UI_TEXT.statusActive) : t(UI_TEXT.statusClear)}
+                {(counterSli?.latencyFiring ?? computedSli.userVisibleErrorRatePct > 1) ? t(UI_TEXT.statusActive) : t(UI_TEXT.statusClear)}
               </Badge>
             </CardTitle>
           </CardHeader>
@@ -405,8 +442,8 @@ export function SliBudgetPage() {
           <CardHeader>
             <CardDescription>{t(UI_TEXT.sloMerchantLabel)}</CardDescription>
             <CardTitle className="flex items-center gap-2 text-xl tabular-nums">
-              {computedSli.sliSuccessPct}%
-              <Badge variant="outline">{activeScenario.service}</Badge>
+              {counterSli?.merchantSliPct ?? computedSli.sliSuccessPct}%
+              <Badge variant="outline">{counterSli?.merchantId ?? activeScenario.service}</Badge>
             </CardTitle>
           </CardHeader>
         </Card>

@@ -1,6 +1,6 @@
 export type Language = "bn" | "en"
 
-export type RoleId = "sre" | "platform" | "owner" | "manager"
+export type RoleId = "super_admin" | "sre" | "platform" | "owner" | "manager"
 
 export type AutonomyLevel = "L0" | "L1" | "L2" | "L3"
 

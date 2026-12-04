@@ -1,13 +1,22 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { AlertTriangleIcon, CheckCircle2Icon, XCircleIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
 import { hasPermission } from "@/lib/routes"
+import { fetchRevisions, type ChangeRevisionItem } from "@/lib/backend-sync"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import {
   CodeBlock,
   CodeBlockActions,
@@ -47,14 +56,60 @@ import { TourTarget } from "@/components/ui/tour"
 
 export function AttributionPage() {
   const { t } = useLanguage()
-  const { activeScenario, degradedMode, role, correctAttribution } = useOps()
+  const { activeScenario, backendConnected, degradedMode, role, correctAttribution, setActiveNav } = useOps()
   const canCorrect = !degradedMode && hasPermission(role, "incident:propose")
   const attr = activeScenario.attribution
 
   const [open, setOpen] = useState(false)
+  const [prevScenarioId, setPrevScenarioId] = useState(activeScenario.id)
   const [objName, setObjName] = useState(attr.objectName)
   const [field, setField] = useState(attr.field)
   const [note, setNote] = useState("")
+  const [revisions, setRevisions] = useState<ChangeRevisionItem[]>([])
+
+  useEffect(() => {
+    if (!backendConnected) return
+    let cancelled = false
+    fetchRevisions(activeScenario.code)
+      .then((rows) => {
+        if (!cancelled) setRevisions(rows)
+      })
+      .catch(() => {
+        // fallback handled below
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeScenario.code, backendConnected])
+
+  const displayRevisions: ChangeRevisionItem[] =
+    backendConnected && revisions.length > 0
+      ? revisions
+      : attr.hasCause
+        ? [
+            {
+              id: `REV-${activeScenario.code}`,
+              source: "gitops",
+              object_kind: attr.objectKind,
+              object_name: attr.objectName,
+              field: attr.field,
+              previous_value: attr.previousValue,
+              current_value: attr.currentValue,
+              commit_sha: attr.commitSha,
+              author: attr.author,
+              committed_at: attr.committedAt,
+              message: t(attr.plainReason),
+              is_emergency: false,
+            },
+          ]
+        : []
+
+  if (prevScenarioId !== activeScenario.id) {
+    setPrevScenarioId(activeScenario.id)
+    setObjName(attr.objectName)
+    setField(attr.field)
+    setNote("")
+  }
 
   const handleSave = () => {
     if (!objName.trim() || !field.trim()) return
@@ -129,7 +184,7 @@ export function AttributionPage() {
           captionLeft={`${t(UI_TEXT.statEvidenceLabel)}: ${evidenceCount}/3`}
           captionRight={attr.objectKind || "—"}
           badge={{
-            label: attr.hasCause ? activeScenario.severity : "ABSTAIN",
+            label: attr.hasCause ? activeScenario.severity : t(UI_TEXT.abstainLabel),
             variant: attr.hasCause ? "secondary" : "destructive",
             className: attr.hasCause ? STAT_TONE.healthy : undefined,
           }}
@@ -148,7 +203,7 @@ export function AttributionPage() {
         <StatTrendCard
           label={t(UI_TEXT.statChangeWindowLabel)}
           value={attr.commitSha ? attr.commitSha.slice(0, 8) : "—"}
-          footnote={`${attr.author || "system"} · ${attr.committedAt || "—"}`}
+          footnote={`${attr.author || t(UI_TEXT.systemActorLabel)} · ${attr.committedAt || "—"}`}
           badge={{ label: attr.objectName || "—", variant: "secondary" }}
         />
         <StatSegmentedCard
@@ -162,6 +217,15 @@ export function AttributionPage() {
           ]}
         />
       </div>
+
+      {/* Explicit AI-Failure / Degraded Mode Banner */}
+      {degradedMode && (
+        <Alert variant="destructive">
+          <AlertTriangleIcon />
+          <AlertTitle>{t(UI_TEXT.aiUnavailableTitle)}</AlertTitle>
+          <AlertDescription>{t(UI_TEXT.aiUnavailableDesc)}</AlertDescription>
+        </Alert>
+      )}
 
       {/* Main Cause Summary or Insufficient Evidence */}
       <TourTarget tourId="attribution-cause">
@@ -253,19 +317,25 @@ export function AttributionPage() {
                 <TabsTrigger value="trace">{t(UI_TEXT.tabTrace)}</TabsTrigger>
                 <TabsTrigger value="query">{t(UI_TEXT.tabQuery)}</TabsTrigger>
               </TabsList>
-              <TabsContent value="metric">
+              <TabsContent value="metric" className="flex flex-col gap-2">
                 <CodeBlock size="sm">
                   <CodeBlockContent>
                     <CodeBlockLine>{attr.evidenceMetric}</CodeBlockLine>
                   </CodeBlockContent>
                 </CodeBlock>
+                <Button size="sm" variant="outline" className="w-fit" onClick={() => setActiveNav("observability")}>
+                  {t(UI_TEXT.openObservabilityBtn)}
+                </Button>
               </TabsContent>
-              <TabsContent value="log">
+              <TabsContent value="log" className="flex flex-col gap-2">
                 <CodeBlock size="sm">
                   <CodeBlockContent>
                     <CodeBlockLine>{attr.evidenceLog}</CodeBlockLine>
                   </CodeBlockContent>
                 </CodeBlock>
+                <Button size="sm" variant="outline" className="w-fit" onClick={() => setActiveNav("logs")}>
+                  {t(UI_TEXT.openLogsBtn)}
+                </Button>
               </TabsContent>
               <TabsContent value="trace">
                 <Trace className="pt-2">
@@ -291,6 +361,54 @@ export function AttributionPage() {
           </CardContent>
         </Card>
       </TourTarget>
+
+      {/* Git & Change Revisions */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">{t(UI_TEXT.revisionsTitle)}</CardTitle>
+        </CardHeader>
+        <CardContent className="overflow-x-auto">
+          {displayRevisions.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t(UI_TEXT.revisionsEmptyLabel)}</p>
+          ) : (
+            <Table className="w-full table-fixed">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-36">{t(UI_TEXT.revisionsCommitLabel)}</TableHead>
+                  <TableHead className="w-48">{t(UI_TEXT.objectNameLabel)}</TableHead>
+                  <TableHead>{t(UI_TEXT.revisionsFieldDiffLabel)}</TableHead>
+                  <TableHead className="w-36">{t(UI_TEXT.tableWho)}</TableHead>
+                  <TableHead className="w-40">{t(UI_TEXT.tableTime)}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {displayRevisions.map((rev) => (
+                  <TableRow key={rev.id}>
+                    <TableCell className="font-mono text-xs whitespace-nowrap">
+                      <div className="flex items-center gap-1.5">
+                        <Badge variant="outline">{rev.source}</Badge>
+                        <span>{rev.commit_sha ? rev.commit_sha.slice(0, 8) : "—"}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="truncate font-mono text-xs">
+                      {rev.object_kind}/{rev.object_name}
+                    </TableCell>
+                    <TableCell className="whitespace-normal break-words font-mono text-xs">
+                      {rev.field}: {rev.previous_value} → {rev.current_value}
+                    </TableCell>
+                    <TableCell className="truncate text-xs">
+                      {rev.author || t(UI_TEXT.systemActorLabel)}
+                    </TableCell>
+                    <TableCell className="truncate font-mono text-xs tabular-nums">
+                      {rev.committed_at}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }

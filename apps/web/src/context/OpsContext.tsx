@@ -119,6 +119,7 @@ interface OpsContextValue extends OpsState {
   reopenIncident: (reason: string) => void
   editPlanAction: (actionId: string, newTitle: string, newTarget: string) => void
   takeOverAgent: () => void
+  selfRollback: () => void
   setAdapters: (patch: {
     reasoningAdapter?: ReasoningAdapter
     telemetryAdapter?: TelemetryAdapter
@@ -969,6 +970,14 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       ),
     }))
     notifyKey("toastPlanEdited", "success")
+    runBackendSync(() =>
+      postBackendAction(`/incidents/${activeScenario.id}/plans/PLAN-${activeScenario.id}`, "PATCH", {
+        actionId,
+        action: newTitle,
+        target: newTarget,
+        actor: currentUser?.email ?? role,
+      })
+    )
   }
 
   const takeOverAgent = () => {
@@ -988,8 +997,17 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     }))
     notifyKey("toastTakeOver", "info")
     runBackendSync(() =>
-      postBackendAction(`/incidents/${activeScenario.id}/agent/autonomy`, "POST", {
-        level: "L0",
+      postBackendAction(`/incidents/${activeScenario.id}/agent/takeover`, "POST", {
+        actor: currentUser?.email ?? role,
+      })
+    )
+  }
+
+  const selfRollback = () => {
+    if (blockIfReadOnly()) return
+    notifyKey("toastSelfRollback", "info")
+    runBackendSync(() =>
+      postBackendAction(`/incidents/${activeScenario.id}/self-rollback`, "POST", {
         actor: currentUser?.email ?? role,
       })
     )
@@ -1073,6 +1091,12 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       ),
     }))
     notifyKey("toastClarificationSaved", "success")
+    runBackendSync(() =>
+      postBackendAction(`/incidents/${activeScenario.id}/clarification`, "POST", {
+        answer: option.en,
+        actor: currentUser?.email ?? role,
+      })
+    )
   }
 
   const resetDemo = () => {
@@ -1154,6 +1178,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         reopenIncident,
         editPlanAction,
         takeOverAgent,
+        selfRollback,
         setAdapters,
         correctAttribution,
         answerClarification,
