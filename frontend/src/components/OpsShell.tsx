@@ -4,6 +4,7 @@ import {
   BellRingIcon,
   BotIcon,
   FileSearchIcon,
+  LanguagesIcon,
   LayoutDashboardIcon,
   MoonIcon,
   RotateCcwIcon,
@@ -14,7 +15,7 @@ import { useTheme } from "@/components/theme-provider"
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
-import type { Language, NavSection, RoleId } from "@/types/ops"
+import type { NavSection, RoleId } from "@/types/ops"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -43,7 +44,6 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar"
 import { Switch } from "@/components/ui/switch"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { OverviewPage } from "@/pages/OverviewPage"
 import { SliBudgetPage } from "@/pages/SliBudgetPage"
 import { AttributionPage } from "@/pages/AttributionPage"
@@ -166,35 +166,25 @@ export function OpsShell() {
               </SelectContent>
             </Select>
 
-            {/* Theme Switcher: Light / Dark */}
-            <ToggleGroup
-              value={[theme === "dark" ? "dark" : "light"]}
-              onValueChange={(vals) => {
-                const next = vals[0]
-                if (next === "light" || next === "dark") setTheme(next)
-              }}
+            {/* Single Theme Toggle Button */}
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             >
-              <ToggleGroupItem value="light" aria-label={lang === "bn" ? "লাইট মোড" : "Light mode"}>
-                <SunIcon />
-                <span>{lang === "bn" ? "লাইট" : "Light"}</span>
-              </ToggleGroupItem>
-              <ToggleGroupItem value="dark" aria-label={lang === "bn" ? "ডার্ক মোড" : "Dark mode"}>
-                <MoonIcon />
-                <span>{lang === "bn" ? "ডার্ক" : "Dark"}</span>
-              </ToggleGroupItem>
-            </ToggleGroup>
+              {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+            </Button>
 
-            {/* Language Switcher: Bangla first, English second */}
-            <ToggleGroup
-              value={[lang]}
-              onValueChange={(vals) => {
-                const next = vals[0] as Language | undefined
-                if (next) setLang(next)
-              }}
+            {/* Single Language Toggle Button */}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setLang(lang === "bn" ? "en" : "bn")}
             >
-              <ToggleGroupItem value="bn">বাংলা</ToggleGroupItem>
-              <ToggleGroupItem value="en">EN</ToggleGroupItem>
-            </ToggleGroup>
+              <LanguagesIcon data-icon="inline-start" />
+              {lang === "bn" ? "English" : "বাংলা"}
+            </Button>
           </div>
         </header>
 
