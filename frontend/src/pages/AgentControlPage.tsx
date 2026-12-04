@@ -1,4 +1,4 @@
-import { BotIcon, CheckCircle2Icon, OctagonAlertIcon, ShieldAlertIcon } from "lucide-react"
+import { CheckCircle2Icon, OctagonAlertIcon, ShieldAlertIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { AUTONOMY_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
@@ -26,7 +26,6 @@ import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
@@ -40,52 +39,51 @@ export function AgentControlPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Autonomy Level + Kill Switch */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.agentTitle)}</h1>
+          <p className="text-sm text-muted-foreground">{t(UI_TEXT.agentSub)}</p>
+        </div>
+
+        <AlertDialog>
+          <AlertDialogTrigger render={<Button variant="destructive" size="sm" />}>
+            <OctagonAlertIcon data-icon="inline-start" />
+            {t(UI_TEXT.killSwitch)}
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t(UI_TEXT.killSwitchTitle)}</AlertDialogTitle>
+              <AlertDialogDescription>{t(UI_TEXT.killSwitchDesc)}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t(UI_TEXT.cancel)}</AlertDialogCancel>
+              <AlertDialogAction onClick={triggerKillSwitch}>
+                {t(UI_TEXT.confirmStop)}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+
+      {/* Autonomy Selector */}
       <Card>
         <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              <BotIcon />
-              <CardTitle>{t(UI_TEXT.agentTitle)}</CardTitle>
-            </div>
-            <AlertDialog>
-              <AlertDialogTrigger render={<Button variant="destructive" size="sm" />}>
-                <OctagonAlertIcon data-icon="inline-start" />
-                {t(UI_TEXT.killSwitch)}
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>{t(UI_TEXT.killSwitchTitle)}</AlertDialogTitle>
-                  <AlertDialogDescription>{t(UI_TEXT.killSwitchDesc)}</AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>{t(UI_TEXT.cancel)}</AlertDialogCancel>
-                  <AlertDialogAction onClick={triggerKillSwitch}>
-                    {t(UI_TEXT.confirmStop)}
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          </div>
-          <CardDescription>{t(UI_TEXT.agentSub)}</CardDescription>
+          <CardTitle className="text-base">{t(UI_TEXT.autonomyTitle)}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium">{t(UI_TEXT.autonomyTitle)}</span>
-            <ToggleGroup
-              value={[autonomy]}
-              onValueChange={(vals) => {
-                const next = vals[0] as AutonomyLevel | undefined
-                if (next) setAutonomy(next)
-              }}
-            >
-              {LEVELS.map((lvl) => (
-                <ToggleGroupItem key={lvl} value={lvl}>
-                  {t(AUTONOMY_LABELS[lvl].short)}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </div>
+          <ToggleGroup
+            value={[autonomy]}
+            onValueChange={(vals) => {
+              const next = vals[0] as AutonomyLevel | undefined
+              if (next) setAutonomy(next)
+            }}
+          >
+            {LEVELS.map((lvl) => (
+              <ToggleGroupItem key={lvl} value={lvl}>
+                {t(AUTONOMY_LABELS[lvl].short)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
 
           <Alert>
             <CheckCircle2Icon />
@@ -95,14 +93,12 @@ export function AgentControlPage() {
         </CardContent>
       </Card>
 
-      {/* Clarification Prompt if NEEDS_REVIEW */}
+      {/* Clarification if needed */}
       {activeScenario.clarificationQuestion && (
         <Alert variant="destructive">
           <ShieldAlertIcon />
           <AlertTitle>
-            {lang === "bn"
-              ? "এআই নিশ্চিত নয় — আপনার একটি উত্তর প্রয়োজন"
-              : "AI Needs One Human Decision"}
+            {lang === "bn" ? "আপনার সিদ্ধান্ত দরকার" : "Your Decision Needed"}
           </AlertTitle>
           <AlertDescription className="flex flex-col gap-3">
             <span>{t(activeScenario.clarificationQuestion)}</span>
@@ -122,26 +118,21 @@ export function AgentControlPage() {
         </Alert>
       )}
 
-      {/* Trajectory Viewer */}
+      {/* Simple Step Log */}
       <Card>
         <CardHeader>
-          <CardTitle>{t(UI_TEXT.trajectoryTitle)}</CardTitle>
-          <CardDescription>
-            {lang === "bn"
-              ? "এআই এজেন্ট প্রতিটি ধাপে কী টুল চালিয়েছে এবং নিরাপত্তা স্তর কী বলেছে তার পূর্ণ বিবরণ।"
-              : "Full step-by-step replay of tool calls, summaries, and guardrail decisions."}
-          </CardDescription>
+          <CardTitle className="text-base">{t(UI_TEXT.trajectoryTitle)}</CardTitle>
         </CardHeader>
         <CardContent>
           <Accordion multiple defaultValue={["step-1"]}>
             {activeScenario.trajectory.map((step) => (
               <AccordionItem key={step.step} value={`step-${step.step}`}>
                 <AccordionTrigger>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-2">
                     <Badge variant="outline">
                       {lang === "bn" ? `ধাপ ${step.step}` : `Step ${step.step}`}
                     </Badge>
-                    <span className="font-mono text-sm">{step.tool}</span>
+                    <span className="text-sm">{t(step.summary)}</span>
                     <Badge
                       variant={
                         step.guardrailStatus === "blocked"
@@ -156,12 +147,9 @@ export function AgentControlPage() {
                   </div>
                 </AccordionTrigger>
                 <AccordionContent>
-                  <div className="flex flex-col gap-2 text-sm">
-                    <p>{t(step.summary)}</p>
-                    <div className="flex gap-4 text-xs text-muted-foreground">
-                      <span>{step.durationMs} ms</span>
-                      <span>{step.tokens} tokens</span>
-                    </div>
+                  <div className="flex gap-4 text-xs text-muted-foreground">
+                    <span>Tool: {step.tool}</span>
+                    <span>{step.durationMs} ms</span>
                   </div>
                 </AccordionContent>
               </AccordionItem>

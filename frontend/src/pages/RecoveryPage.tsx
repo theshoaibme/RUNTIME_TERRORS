@@ -10,6 +10,12 @@ import {
 import { useLanguage } from "@/i18n/context"
 import { STATUS_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -21,7 +27,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Separator } from "@/components/ui/separator"
 import {
   Table,
   TableBody,
@@ -46,54 +51,45 @@ export function RecoveryPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Status + Closure Gate */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.recoveryTitle)}</h1>
+          <p className="text-sm text-muted-foreground">{t(UI_TEXT.recoverySub)}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge variant="outline">{t(STATUS_LABELS[activeScenario.status])}</Badge>
+          <Badge variant={activeScenario.verifiedRecovered ? "default" : "destructive"}>
+            {activeScenario.verifiedRecovered
+              ? lang === "bn"
+                ? "যাচাই শেষ"
+                : "Verified"
+              : lang === "bn"
+                ? "যাচাই বাকি"
+                : "Unverified"}
+          </Badge>
+        </div>
+      </div>
+
+      {/* Recovery Actions Table */}
       <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle>{t(UI_TEXT.recoveryTitle)}</CardTitle>
-            <div className="flex items-center gap-2">
-              <Badge variant="outline">{t(STATUS_LABELS[activeScenario.status])}</Badge>
-              <Badge variant={activeScenario.verifiedRecovered ? "default" : "destructive"}>
-                {activeScenario.verifiedRecovered
-                  ? lang === "bn"
-                    ? "সুস্থতা যাচাই সম্পন্ন"
-                    : "Recovery Verified"
-                  : lang === "bn"
-                    ? "এখনো যাচাই হয়নি"
-                    : "Not Yet Verified"}
-              </Badge>
-            </div>
-          </div>
-          <CardDescription>{t(UI_TEXT.recoverySub)}</CardDescription>
-        </CardHeader>
-        <CardContent>
+        <CardContent className="pt-6">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>{lang === "bn" ? "ধাপ" : "Step"}</TableHead>
-                <TableHead>{lang === "bn" ? "সমাধানের কাজ" : "Action"}</TableHead>
-                <TableHead>{lang === "bn" ? "নিরাপত্তা ধরন" : "Safety Class"}</TableHead>
-                <TableHead>{lang === "bn" ? "উল্টানো যায়?" : "Reversible?"}</TableHead>
+                <TableHead>{lang === "bn" ? "সমাধান" : "Action"}</TableHead>
                 <TableHead>{lang === "bn" ? "অবস্থা" : "Status"}</TableHead>
-                <TableHead>{lang === "bn" ? "সিদ্ধান্ত" : "Controls"}</TableHead>
+                <TableHead>{lang === "bn" ? "সিদ্ধান্ত" : "Control"}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {activeScenario.plan.map((act) => (
                 <TableRow key={act.id}>
                   <TableCell>
-                    <Badge variant="outline">L{act.ladderStep}</Badge>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex flex-col gap-1">
+                    <div className="flex flex-col gap-0.5">
                       <span className="font-medium">{t(act.actionName)}</span>
-                      <span className="font-mono text-xs text-muted-foreground">{act.target}</span>
+                      <span className="text-xs text-muted-foreground">{act.target}</span>
                     </div>
                   </TableCell>
-                  <TableCell>
-                    <Badge variant="secondary">{act.idempotencyClass}</Badge>
-                  </TableCell>
-                  <TableCell className="text-sm">{t(act.reversibility)}</TableCell>
                   <TableCell>
                     <Badge
                       variant={
@@ -163,26 +159,35 @@ export function RecoveryPage() {
         </CardFooter>
       </Card>
 
-      <Separator />
-
-      {/* 8-Step Safety Gate Chain */}
+      {/* Collapsible Safety Checks so page stays clean */}
       <Card>
         <CardHeader>
-          <CardTitle>{t(UI_TEXT.safetyGatesTitle)}</CardTitle>
+          <CardTitle className="text-base">{t(UI_TEXT.safetyGatesTitle)}</CardTitle>
           <CardDescription>
             {lang === "bn"
-              ? "কোনো একটি ধাপ ব্যর্থ হলে সিস্টেম নিজে কাজ থামিয়ে মানুষের অনুমোদন চায়।"
-              : "If any guard fails, automation stops safely and asks a human."}
+              ? "কেন অটো-ফিক্স থেমেছে বা চালু আছে তা দেখতে ক্লিক করুন।"
+              : "Click to see why auto-fix is allowed or held."}
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-2">
-          {activeScenario.safetyGates.map((gate) => (
-            <Alert key={gate.id} variant={gate.passed ? "default" : "destructive"}>
-              {gate.passed ? <CheckCircle2Icon /> : <ShieldAlertIcon />}
-              <AlertTitle>{t(gate.name)}</AlertTitle>
-              <AlertDescription>{t(gate.reason)}</AlertDescription>
-            </Alert>
-          ))}
+        <CardContent>
+          <Accordion>
+            <AccordionItem value="gates">
+              <AccordionTrigger>
+                {lang === "bn" ? "সব নিরাপত্তা পরীক্ষা দেখুন" : "View all safety checks"}
+              </AccordionTrigger>
+              <AccordionContent>
+                <div className="grid gap-3 md:grid-cols-2 pt-2">
+                  {activeScenario.safetyGates.map((gate) => (
+                    <Alert key={gate.id} variant={gate.passed ? "default" : "destructive"}>
+                      {gate.passed ? <CheckCircle2Icon /> : <ShieldAlertIcon />}
+                      <AlertTitle>{t(gate.name)}</AlertTitle>
+                      <AlertDescription>{t(gate.reason)}</AlertDescription>
+                    </Alert>
+                  ))}
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
         </CardContent>
       </Card>
     </div>

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { CheckCircle2Icon, Edit3Icon, FileCode2Icon, XCircleIcon } from "lucide-react"
+import { CheckCircle2Icon, Edit3Icon, XCircleIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
@@ -10,7 +10,6 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
@@ -47,171 +46,136 @@ export function AttributionPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.attrTitle)}</h1>
+          <p className="text-sm text-muted-foreground">{t(UI_TEXT.attrSub)}</p>
+        </div>
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogTrigger render={<Button variant="outline" size="sm" />}>
+            <Edit3Icon data-icon="inline-start" />
+            {t(UI_TEXT.correctCauseBtn)}
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t(UI_TEXT.correctCauseBtn)}</DialogTitle>
+              <DialogDescription>
+                {lang === "bn"
+                  ? "এআই ভুল করলে সঠিক তথ্য লিখুন।"
+                  : "Update the cause if AI guessed wrong."}
+              </DialogDescription>
+            </DialogHeader>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="corr-obj">
+                  {lang === "bn" ? "সার্ভিস / অবজেক্ট" : "Object Name"}
+                </FieldLabel>
+                <Input
+                  id="corr-obj"
+                  value={objName}
+                  onChange={(e) => setObjName(e.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="corr-field">
+                  {lang === "bn" ? "ফিল্ড" : "Field"}
+                </FieldLabel>
+                <Input
+                  id="corr-field"
+                  value={field}
+                  onChange={(e) => setField(e.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="corr-note">
+                  {lang === "bn" ? "কারণ" : "Note"}
+                </FieldLabel>
+                <Textarea
+                  id="corr-note"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              </Field>
+            </FieldGroup>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setOpen(false)}>
+                {t(UI_TEXT.cancel)}
+              </Button>
+              <Button onClick={handleSave}>
+                {lang === "bn" ? "সংরক্ষণ" : "Save"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {/* Main Cause Summary */}
+      <Alert>
+        <CheckCircle2Icon />
+        <AlertTitle>
+          {attr.objectKind}/{attr.objectName} ({attr.field})
+        </AlertTitle>
+        <AlertDescription className="flex flex-col gap-2">
+          <span>{t(attr.plainReason)}</span>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Badge variant="outline">{attr.previousValue}</Badge>
+            <span>→</span>
+            <Badge variant="destructive">{attr.currentValue}</Badge>
+            <span className="text-muted-foreground">
+              • {attr.author} ({attr.committedAt})
+            </span>
+          </div>
+        </AlertDescription>
+      </Alert>
+
+      {/* Proof Tabs */}
       <Card>
         <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <FileCode2Icon />
-              <CardTitle>{t(UI_TEXT.attrTitle)}</CardTitle>
-            </div>
-            <Dialog open={open} onOpenChange={setOpen}>
-              <DialogTrigger render={<Button variant="outline" size="sm" />}>
-                <Edit3Icon data-icon="inline-start" />
-                {t(UI_TEXT.correctCauseBtn)}
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>{t(UI_TEXT.correctCauseBtn)}</DialogTitle>
-                  <DialogDescription>
-                    {lang === "bn"
-                      ? "এআই ভুল করলে সঠিক অবজেক্ট ও কারণ লিখে দিন। এটি ইতিহাসে সংরক্ষিত থাকবে।"
-                      : "If the AI guessed wrong, record the real object and reason. Saved to audit history."}
-                  </DialogDescription>
-                </DialogHeader>
-                <FieldGroup>
-                  <Field>
-                    <FieldLabel htmlFor="corr-obj">
-                      {lang === "bn" ? "সঠিক অবজেক্টের নাম" : "Correct Object Name"}
-                    </FieldLabel>
-                    <Input
-                      id="corr-obj"
-                      value={objName}
-                      onChange={(e) => setObjName(e.target.value)}
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="corr-field">
-                      {lang === "bn" ? "সঠিক ফিল্ড" : "Correct Field"}
-                    </FieldLabel>
-                    <Input
-                      id="corr-field"
-                      value={field}
-                      onChange={(e) => setField(e.target.value)}
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="corr-note">
-                      {lang === "bn" ? "সংশোধনের কারণ" : "Correction Note"}
-                    </FieldLabel>
-                    <Textarea
-                      id="corr-note"
-                      value={note}
-                      onChange={(e) => setNote(e.target.value)}
-                    />
-                  </Field>
-                </FieldGroup>
-                <DialogFooter>
-                  <Button variant="outline" onClick={() => setOpen(false)}>
-                    {t(UI_TEXT.cancel)}
-                  </Button>
-                  <Button onClick={handleSave}>
-                    {lang === "bn" ? "সংরক্ষণ করুন" : "Save Correction"}
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-          </div>
-          <CardDescription>{t(UI_TEXT.attrSub)}</CardDescription>
+          <CardTitle className="text-base">
+            {lang === "bn" ? "প্রমাণ (লগ ও মেট্রিক)" : "Supporting Proof"}
+          </CardTitle>
+          <CardDescription>
+            {lang === "bn" ? "সিস্টেম যে তথ্যের ওপর ভিত্তি করে সিদ্ধান্ত নিয়েছে।" : "Evidence behind this finding."}
+          </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <Alert>
-            <CheckCircle2Icon />
-            <AlertTitle>
-              {attr.objectKind}/{attr.objectName}
-            </AlertTitle>
-            <AlertDescription>{t(attr.plainReason)}</AlertDescription>
-          </Alert>
+        <CardContent>
+          <Tabs defaultValue="metric">
+            <TabsList>
+              <TabsTrigger value="metric">{lang === "bn" ? "মেট্রিক" : "Metric"}</TabsTrigger>
+              <TabsTrigger value="log">{lang === "bn" ? "লগ" : "Log"}</TabsTrigger>
+              <TabsTrigger value="trace">{lang === "bn" ? "ট্রেস" : "Trace"}</TabsTrigger>
+            </TabsList>
+            <TabsContent value="metric">
+              <pre className="rounded-lg bg-muted p-3 font-mono text-xs overflow-x-auto">
+                {attr.evidenceMetric}
+              </pre>
+            </TabsContent>
+            <TabsContent value="log">
+              <pre className="rounded-lg bg-muted p-3 font-mono text-xs overflow-x-auto">
+                {attr.evidenceLog}
+              </pre>
+            </TabsContent>
+            <TabsContent value="trace">
+              <pre className="rounded-lg bg-muted p-3 font-mono text-xs overflow-x-auto">
+                {attr.evidenceTrace}
+              </pre>
+            </TabsContent>
+          </Tabs>
+        </CardContent>
+      </Card>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Card>
-              <CardHeader>
-                <CardDescription>{lang === "bn" ? "পরিবর্তিত ফিল্ড" : "Changed Field"}</CardDescription>
-                <CardTitle className="text-sm font-mono break-all">{attr.field}</CardTitle>
-              </CardHeader>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardDescription>{lang === "bn" ? "মান পরিবর্তন" : "Value Diff"}</CardDescription>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Badge variant="outline">{attr.previousValue}</Badge>
-                  <span>→</span>
-                  <Badge variant="destructive">{attr.currentValue}</Badge>
-                </CardTitle>
-              </CardHeader>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardDescription>{lang === "bn" ? "কে পরিবর্তন করেছেন" : "Author & Commit"}</CardDescription>
-                <CardTitle className="text-sm">{attr.author}</CardTitle>
-                <CardDescription className="font-mono text-xs">{attr.commitSha}</CardDescription>
-              </CardHeader>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardDescription>{lang === "bn" ? "সময় (UTC+6)" : "Committed At"}</CardDescription>
-                <CardTitle className="text-sm">{attr.committedAt}</CardTitle>
-              </CardHeader>
-            </Card>
-          </div>
-
-          {/* Evidence Tabs */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">
-                {lang === "bn" ? "সমর্থনকারী প্রমাণ (লগ, মেট্রিক ও ট্রেস)" : "Supporting Evidence"}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Tabs defaultValue="metric">
-                <TabsList>
-                  <TabsTrigger value="metric">{lang === "bn" ? "মেট্রিক" : "Metric"}</TabsTrigger>
-                  <TabsTrigger value="log">{lang === "bn" ? "লগ লাইন" : "Log Line"}</TabsTrigger>
-                  <TabsTrigger value="trace">{lang === "bn" ? "ট্রেস স্প্যান" : "Trace Span"}</TabsTrigger>
-                  <TabsTrigger value="query">{lang === "bn" ? "লাইভ কোয়েরি" : "Query"}</TabsTrigger>
-                </TabsList>
-                <TabsContent value="metric">
-                  <pre className="rounded-lg bg-muted p-3 font-mono text-xs overflow-x-auto">
-                    {attr.evidenceMetric}
-                  </pre>
-                </TabsContent>
-                <TabsContent value="log">
-                  <pre className="rounded-lg bg-muted p-3 font-mono text-xs overflow-x-auto">
-                    {attr.evidenceLog}
-                  </pre>
-                </TabsContent>
-                <TabsContent value="trace">
-                  <pre className="rounded-lg bg-muted p-3 font-mono text-xs overflow-x-auto">
-                    {attr.evidenceTrace}
-                  </pre>
-                </TabsContent>
-                <TabsContent value="query">
-                  <pre className="rounded-lg bg-muted p-3 font-mono text-xs overflow-x-auto">
-                    {attr.evidenceQuery}
-                  </pre>
-                </TabsContent>
-              </Tabs>
-            </CardContent>
-          </Card>
-
-          {/* Ruled-out alternatives */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t(UI_TEXT.ruledOutTitle)}</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2">
-              {attr.ruledOut.map((item, idx) => (
-                <div key={idx} className="flex items-start gap-2 text-sm text-muted-foreground">
-                  <XCircleIcon className="mt-0.5 shrink-0" />
-                  <span>{t(item)}</span>
-                </div>
-              ))}
-            </CardContent>
-            <CardFooter className="text-xs text-muted-foreground">
-              {lang === "bn"
-                ? "প্রমাণ ছাড়া কোনো সার্ভিসকে দায়ী করা হয় না।"
-                : "No service is blamed without concrete metric, log, and trace evidence."}
-            </CardFooter>
-          </Card>
+      {/* Ruled Out */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">{t(UI_TEXT.ruledOutTitle)}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          {attr.ruledOut.map((item, idx) => (
+            <div key={idx} className="flex items-center gap-2 text-sm text-muted-foreground">
+              <XCircleIcon className="shrink-0" />
+              <span>{t(item)}</span>
+            </div>
+          ))}
         </CardContent>
       </Card>
     </div>

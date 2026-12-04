@@ -6,238 +6,238 @@ export const UI_TEXT = {
     en: "CHA-BAGAN OPS AI",
   },
   appSubtitle: {
-    bn: "কলাপাতা পে — স্মার্ট সার্ভিস মনিটর",
-    en: "Kolapata Pay — Smart Incident Platform",
+    bn: "কলাপাতা পে মনিটর",
+    en: "Kolapata Pay Monitor",
   },
   navGroupMain: {
-    bn: "প্রধান মেনু",
-    en: "Main Menu",
+    bn: "মেনু",
+    en: "Menu",
   },
   navOverview: {
-    bn: "এক নজরে (সহজ সারসংক্ষেপ)",
-    en: "Overview (Simple Summary)",
+    bn: "এক নজরে",
+    en: "Overview",
   },
   navSli: {
-    bn: "আসল ত্রুটি ও বাজেট",
-    en: "True Errors & Budget",
+    bn: "আসল ত্রুটি",
+    en: "True Errors",
   },
   navAttribution: {
-    bn: "কারণ ও প্রমাণ",
-    en: "Cause & Evidence",
+    bn: "মূল কারণ",
+    en: "Root Cause",
   },
   navRecovery: {
-    bn: "সমাধান ও নিরাপত্তা",
-    en: "Recovery & Safety",
+    bn: "সমাধান",
+    en: "Recovery",
   },
   navAgent: {
-    bn: "এআই এজেন্ট ও নিয়ন্ত্রণ",
-    en: "AI Agent & Control",
+    bn: "এআই নিয়ন্ত্রণ",
+    en: "AI Control",
   },
   navAlerts: {
-    bn: "লাইভ সতর্কতা ও ইতিহাস",
-    en: "Live Alerts & History",
+    bn: "সতর্কতা ও ইতিহাস",
+    en: "Alerts & History",
   },
   roleLabel: {
-    bn: "আপনার ভূমিকা",
-    en: "Your Role",
+    bn: "ভূমিকা",
+    en: "Role",
   },
   scenarioLabel: {
-    bn: "ঘটনা নির্বাচন করুন",
-    en: "Select Scenario",
+    bn: "ঘটনা বদলে পরীক্ষা করুন",
+    en: "Switch Scenario",
   },
   degradedMode: {
-    bn: "সীমিত মোড (শুধু দেখা যাবে)",
-    en: "Degraded Mode (Read-Only)",
+    bn: "সীমিত মোড",
+    en: "Read-Only Mode",
   },
   degradedBannerTitle: {
-    bn: "সিস্টেম এখন সীমিত মোডে আছে",
-    en: "System is in Read-Only Degraded Mode",
+    bn: "সিস্টেম এখন শুধু দেখা যাবে মোডে আছে",
+    en: "Read-Only Mode Active",
   },
   degradedBannerDesc: {
-    bn: "টেলিমেট্রি বা এআই সংযোগ পাওয়া যাচ্ছে না। নতুন কোনো পরিবর্তন করা যাবে না, তবে আগের সব তথ্য দেখা যাবে।",
-    en: "Telemetry or AI source is unreachable. Automatic actions are paused, but all existing records remain readable.",
+    bn: "নতুন কোনো পরিবর্তন করা যাবে না।",
+    en: "Changes are paused, but all data is safe to view.",
   },
   killSwitch: {
-    bn: "জরুরি থামান (Kill Switch)",
-    en: "Emergency Kill Switch",
+    bn: "জরুরি থামান",
+    en: "Kill Switch",
   },
   killSwitchTitle: {
-    bn: "সব স্বয়ংক্রিয় কাজ এখনই থামাবেন?",
-    en: "Stop all AI actions immediately?",
+    bn: "এআই এখনই থামাবেন?",
+    en: "Stop AI immediately?",
   },
   killSwitchDesc: {
-    bn: "এটি করলে এআই এজেন্ট সাথে সাথে L0 (শুধু দেখবে) মোডে নেমে যাবে এবং চলমান সব কাজ বন্ধ হবে।",
-    en: "This drops the AI agent to L0 (Observe only) within one step and halts any running automation.",
+    bn: "এআই সব কাজ বন্ধ করে L0 মোডে নেমে যাবে।",
+    en: "AI will stop all actions and drop to L0.",
   },
   confirmStop: {
-    bn: "হ্যাঁ, এখনই থামান",
-    en: "Yes, Stop Now",
+    bn: "হ্যাঁ, থামান",
+    en: "Yes, Stop",
   },
   cancel: {
-    bn: "বাতিল করুন",
+    bn: "বাতিল",
     en: "Cancel",
   },
   resetDemo: {
-    bn: "ডেমো রিসেট",
-    en: "Reset Demo",
+    bn: "রিসেট করুন",
+    en: "Reset",
   },
   // Overview 3 core questions
   q1Title: {
-    bn: "১. গ্রাহকরা কি আসলেই সমস্যায় পড়ছেন?",
-    en: "1. Are users actually facing errors?",
+    bn: "১. গ্রাহকরা কি সমস্যায় আছেন?",
+    en: "1. Are users affected?",
   },
   q1Yes: {
-    bn: "হ্যাঁ, আসল সমস্যা হচ্ছে",
-    en: "Yes, real user impact",
+    bn: "হ্যাঁ, পেমেন্ট ব্যর্থ হচ্ছে",
+    en: "Yes, real failures",
   },
   q1No: {
-    bn: "না, ড্যাশবোর্ডের ভুয়া সতর্কতা",
-    en: "No, dashboard noise only",
+    bn: "না, গ্রাহকরা নিরাপদ",
+    en: "No, users are safe",
   },
   q2Title: {
-    bn: "২. ঠিক কোন জায়গায় সমস্যা হয়েছে?",
-    en: "2. What exact setting broke?",
+    bn: "২. কী বদলেছে?",
+    en: "2. What broke?",
   },
   q3Title: {
-    bn: "৩. এআই নিজে ঠিক করবে নাকি মানুষ?",
-    en: "3. Can AI fix it or does a human own it?",
+    bn: "৩. এখন কী হবে?",
+    en: "3. Next step?",
   },
   q3Auto: {
-    bn: "নিরাপদ হলে এআই প্রস্তাব করবে",
-    en: "Safe for guided recovery",
+    bn: "নিরাপদ সমাধান প্রস্তুত",
+    en: "Safe fix ready",
   },
   q3Human: {
-    bn: "মানুষের অনুমতি ছাড়া হাত দেবে না",
-    en: "Held for human decision",
+    bn: "মানুষের অনুমতি দরকার",
+    en: "Needs human approval",
   },
   // SLI page
   sliHeader: {
-    bn: "আসল ত্রুটি বনাম ড্যাশবোর্ডের সংখ্যা",
-    en: "Real User Errors vs. Raw Dashboard",
+    bn: "ড্যাশবোর্ড বনাম আসল ত্রুটি",
+    en: "Dashboard vs. Real User Errors",
   },
   sliSub: {
-    bn: "পরীক্ষামূলক ট্রাফিক, গেট ব্লক ও ডাবল রিট্রাই বাদ দিলে গ্রাহকের আসল অভিজ্ঞতা বোঝা যায়।",
-    en: "Removing canary tests, rate-limit blocks, and duplicate retries reveals what users actually experience.",
+    bn: "ভুয়া ও পরীক্ষামূলক ভুল বাদ দিয়ে আসল চিত্র দেখুন।",
+    en: "Filter out test noise to see real customer impact.",
   },
   configTitle: {
-    bn: "নিয়ম ও লক্ষ্য পরিবর্তন করে পরীক্ষা করুন",
-    en: "Test Rules & Objective Live",
+    bn: "নিয়ম পরিবর্তন করুন",
+    en: "Adjust Rules",
   },
   sloTargetLabel: {
-    bn: "সফলতার লক্ষ্য (SLO)",
-    en: "Success Target (SLO)",
+    bn: "সফলতার লক্ষ্য",
+    en: "Success Target",
   },
   excludeCanary: {
-    bn: "পরীক্ষামূলক ট্রাফিক (Canary) বাদ দিন",
-    en: "Exclude Canary Traffic",
+    bn: "পরীক্ষামূলক ট্রাফিক বাদ দিন",
+    en: "Ignore test (Canary) traffic",
   },
   excludeRateLimit: {
-    bn: "গেট থেকে ব্লক হওয়া (Rate Limit) বাদ দিন",
-    en: "Exclude Mesh Rate-Limit Sheds",
+    bn: "গেট ব্লক বাদ দিন",
+    en: "Ignore rate-limit blocks",
   },
   excludeRetries: {
-    bn: "একই কাজের বারবার চেষ্টা (Retries) বাদ দিন",
-    en: "Exclude Duplicate Retry Attempts",
+    bn: "ডাবল চেষ্টা বাদ দিন",
+    en: "Ignore duplicate retries",
   },
   dashboardErrorRate: {
-    bn: "ড্যাশবোর্ডের ভুল হার",
-    en: "Raw Dashboard Error Rate",
+    bn: "ড্যাশবোর্ডে দেখাচ্ছে",
+    en: "Dashboard Shows",
   },
   userVisibleErrorRate: {
-    bn: "গ্রাহকের আসল ভুল হার",
-    en: "User-Visible Error Rate",
+    bn: "গ্রাহক আসলেই পাচ্ছে",
+    en: "Users Actually See",
   },
   burnRateLabel: {
-    bn: "বাজেট শেষ হওয়ার গতি (Burn Rate)",
-    en: "Error Budget Burn Rate",
+    bn: "ক্ষতির গতি",
+    en: "Burn Speed",
   },
   budgetRemainingLabel: {
-    bn: "৩০ দিনের বাজেট বাকি আছে",
-    en: "30-Day Budget Remaining",
+    bn: "বাজেট বাকি",
+    en: "Budget Left",
   },
   // Attribution page
   attrTitle: {
-    bn: "সমস্যার মূল কারণ ও প্রমাণ",
-    en: "Root Cause & Supporting Evidence",
+    bn: "ঠিক কী কারণে সমস্যা হলো",
+    en: "Exact Root Cause",
   },
   attrSub: {
-    bn: "শুধু সার্ভিসের নাম নয় — ঠিক কোন ফাইলের কোন মান বদলেছে তা প্রমাণসহ দেখানো হয়েছে।",
-    en: "Not just a service name — shows the exact config object, field, and before/after values with proof.",
+    bn: "যে ফাইলের মান বদলানোর কারণে সমস্যা শুরু হয়েছে।",
+    en: "The exact setting change that caused this issue.",
   },
   correctCauseBtn: {
-    bn: "এআই-এর কারণ সংশোধন করুন",
-    en: "Correct AI Attribution",
+    bn: "কারণ সংশোধন করুন",
+    en: "Edit Cause",
   },
   ruledOutTitle: {
-    bn: "যেগুলো কারণ নয় (বাতিল করা হয়েছে)",
-    en: "Ruled-Out Alternatives",
+    bn: "এগুলো কারণ নয়",
+    en: "Not the Cause",
   },
   // Recovery page
   recoveryTitle: {
-    bn: "ধাপে ধাপে সমাধানের তালিকা",
-    en: "Ordered Recovery Ladder",
+    bn: "সমাধানের ধাপ",
+    en: "Recovery Steps",
   },
   recoverySub: {
-    bn: "সবচেয়ে কম ঝুঁকিপূর্ণ সমাধান আগে, আর মানুষের সাম্প্রতিক পরিবর্তনে কোনো স্বয়ংক্রিয় হাত দেওয়া হয় না।",
-    en: "Least invasive steps first. Actions stop automatically if a human or GitOps controller owns the change.",
+    bn: "সহজ ও নিরাপদ সমাধান সবার আগে।",
+    en: "Safest steps first. Humans stay in control.",
   },
   safetyGatesTitle: {
-    bn: "৮-ধাপের নিরাপত্তা পরীক্ষা",
-    en: "8-Step Safety Gate Check",
+    bn: "নিরাপত্তা পরীক্ষা (৮টি ধাপ)",
+    en: "Safety Checks (8 Steps)",
   },
   approveBtn: {
     bn: "অনুমোদন দিন",
     en: "Approve",
   },
   executeBtn: {
-    bn: "কার্যকর করুন",
-    en: "Execute",
+    bn: "সমাধান চালান",
+    en: "Run Fix",
   },
   replayBtn: {
-    bn: "পুনরায় পাঠিয়ে পরীক্ষা করুন (Idempotency)",
-    en: "Test Duplicate Replay",
+    bn: "ডাবল ক্লিক পরীক্ষা",
+    en: "Test Replay",
   },
   rejectBtn: {
-    bn: "বাতিল ও পর্যালোচনায় পাঠান",
-    en: "Reject to Review",
+    bn: "বাতিল",
+    en: "Reject",
   },
   escalateBtn: {
-    bn: "মানুষের হাতে দিন (Escalate)",
-    en: "Escalate to Human",
+    bn: "মানুষকে দিন",
+    en: "Hand to Human",
   },
   verifyBtn: {
-    bn: "সুস্থতা যাচাই করুন",
-    en: "Verify Recovery",
+    bn: "সুস্থতা যাচাই",
+    en: "Verify Fix",
   },
   closeIncidentBtn: {
-    bn: "ঘটনা বন্ধ করুন (Close)",
-    en: "Close Incident",
+    bn: "ঘটনা বন্ধ করুন",
+    en: "Close Case",
   },
   // Agent page
   agentTitle: {
-    bn: "এআই এজেন্টের কাজের ধাপ ও নিয়ন্ত্রণ",
-    en: "AI Agent Control & Step Replay",
+    bn: "এআই এজেন্ট নিয়ন্ত্রণ",
+    en: "AI Agent Control",
   },
   agentSub: {
-    bn: "এজেন্ট কতটুকু স্বাধীনতা পাবে তা ঠিক করুন এবং প্রতিটি ধাপ যাচাই করুন।",
-    en: "Control how much autonomy the AI has and inspect every single tool call and guardrail.",
+    bn: "এআই কতটুকু কাজ একা করবে তা ঠিক করুন।",
+    en: "Choose how much freedom the AI has.",
   },
   autonomyTitle: {
-    bn: "স্বাধীনতার স্তর (Autonomy Level)",
-    en: "Autonomy Level (L0–L3)",
+    bn: "স্বাধীনতার স্তর",
+    en: "Control Level",
   },
   trajectoryTitle: {
-    bn: "এজেন্টের প্রতিটি পদক্ষেপের বিবরণ",
-    en: "Step-by-Step Agent Trajectory",
+    bn: "এআই কী কী করেছে",
+    en: "AI Step Log",
   },
   // Alerts & History
   alertsTitle: {
-    bn: "প্ল্যাটফর্মের ৩টি জরুরি সতর্কতা",
-    en: "3 Required Platform Alerts",
+    bn: "৩টি মূল সতর্কতা",
+    en: "3 Key Alerts",
   },
   historyTitle: {
-    bn: "সিদ্ধান্তের পূর্ণাঙ্গ ইতিহাস (সময়: UTC+6)",
-    en: "Persistent Decision History (UTC+6)",
+    bn: "কাজের ইতিহাস (UTC+6)",
+    en: "Action History (UTC+6)",
   },
 }
 
@@ -245,29 +245,29 @@ export const ROLE_LABELS: Record<RoleId, { label: LocalizedText; desc: Localized
   sre: {
     label: { bn: "এসআরই অন-কল", en: "SRE On-Call" },
     desc: {
-      bn: "কী নষ্ট হয়েছে, কত দ্রুত বাজেট কমছে এবং এখন কী করতে হবে তা দেখেন।",
-      en: "Sees what is burning, what broke, and what needs action right now.",
+      bn: "সমস্যা দেখেন এবং দ্রুত সমাধান চালান।",
+      en: "Monitors issues and runs recovery.",
     },
   },
   platform: {
     label: { bn: "প্ল্যাটফর্ম ইঞ্জিনিয়ার", en: "Platform Engineer" },
     desc: {
-      bn: "কোন মেশ বা গিট-অপস ফাইল বদলেছে এবং অন্য কন্ট্রোলারের সাথে সংঘর্ষ হবে কিনা দেখেন।",
-      en: "Checks exact mesh/GitOps fields and verifies no controller conflict.",
+      bn: "কোন সেটিং বদলেছে তা যাচাই করেন।",
+      en: "Checks exact config changes.",
     },
   },
   owner: {
     label: { bn: "সার্ভিস মালিক", en: "Service Owner" },
     desc: {
-      bn: "নিজের সার্ভিসের বিরুদ্ধে আসা প্রমাণ দেখে গ্রহণ বা সংশোধন করেন।",
-      en: "Reviews evidence naming their service and accepts or corrects it.",
+      bn: "নিজের সার্ভিসের কারণ যাচাই ও সংশোধন করেন।",
+      en: "Reviews and corrects service causes.",
     },
   },
   manager: {
-    label: { bn: "ইঞ্জিনিয়ারিং ম্যানেজার", en: "Engineering Manager" },
+    label: { bn: "ম্যানেজার", en: "Manager" },
     desc: {
-      bn: "মাসিক ত্রুটির বাজেট কতটা বাকি আছে এবং কোন ঘটনা বেশি ক্ষতি করছে তা দেখেন।",
-      en: "Tracks remaining error budget and which incidents consume it.",
+      bn: "মাসিক বাজেট কতটুকু বাকি আছে দেখেন।",
+      en: "Tracks remaining monthly budget.",
     },
   },
 }
@@ -277,44 +277,44 @@ export const AUTONOMY_LABELS: Record<
   { short: LocalizedText; plain: LocalizedText }
 > = {
   L0: {
-    short: { bn: "L0: শুধু দেখবে", en: "L0: Observe Only" },
+    short: { bn: "L0: শুধু দেখবে", en: "L0: Watch Only" },
     plain: {
-      bn: "এআই কোনো পরামর্শ বা পরিবর্তন করবে না, শুধু তথ্য দেখাবে।",
-      en: "AI only observes telemetry; no suggestions or actions.",
+      bn: "এআই কোনো পরিবর্তন করবে না।",
+      en: "AI only watches and takes no action.",
     },
   },
   L1: {
-    short: { bn: "L1: পরামর্শ দেবে", en: "L1: Suggest Only" },
+    short: { bn: "L1: পরামর্শ দেবে", en: "L1: Suggest" },
     plain: {
-      bn: "এআই কারণ ও সমাধানের পরামর্শ দেবে, কিন্তু কিছুই চালাবে না।",
-      en: "AI suggests cause and plan; human runs everything.",
+      bn: "এআই শুধু সমাধানের পরামর্শ দেবে।",
+      en: "AI suggests a fix; human runs it.",
     },
   },
   L2: {
-    short: { bn: "L2: অনুমতি নিয়ে করবে", en: "L2: Act with Approval" },
+    short: { bn: "L2: অনুমতি নেবে", en: "L2: Ask First" },
     plain: {
-      bn: "সমাধান তৈরি রাখবে, কিন্তু মানুষের অনুমোদন ছাড়া কার্যকর করবে না।",
-      en: "Prepares recovery plan and waits for human approval.",
+      bn: "মানুষের অনুমোদন পেলে কাজ করবে।",
+      en: "Waits for your approval before acting.",
     },
   },
   L3: {
-    short: { bn: "L3: নিরাপদ হলে নিজে করবে", en: "L3: Auto if Safe" },
+    short: { bn: "L3: নিরাপদ হলে করবে", en: "L3: Auto-Safe" },
     plain: {
-      bn: "শুধু নিরাপদ ও উল্টানো যায় এমন কাজ নিজে করবে; ঝুঁকি থাকলে থেমে যাবে।",
-      en: "Executes only idempotent, reversible actions; stops on human/GitOps conflicts.",
+      bn: "শুধু নিরাপদ কাজ নিজে করবে।",
+      en: "Runs safe fixes automatically.",
     },
   },
 }
 
 export const STATUS_LABELS: Record<IncidentStatus, LocalizedText> = {
-  DETECTED: { bn: "শনাক্ত হয়েছে", en: "Detected" },
-  ATTRIBUTING: { bn: "কারণ খোঁজা হচ্ছে", en: "Attributing" },
-  ATTRIBUTED: { bn: "কারণ পাওয়া গেছে", en: "Attributed" },
-  NEEDS_REVIEW: { bn: "মানুষের মতামত প্রয়োজন", en: "Needs Review" },
-  PLANNING: { bn: "সমাধান তৈরি হচ্ছে", en: "Planning" },
-  AWAITING_APPROVAL: { bn: "অনুমোদনের অপেক্ষায়", en: "Awaiting Approval" },
-  EXECUTING: { bn: "সমাধান চলছে", en: "Executing" },
-  VERIFYING: { bn: "সুস্থতা যাচাই চলছে", en: "Verifying" },
-  RESOLVED: { bn: "সমাধান সম্পন্ন", en: "Resolved" },
-  ESCALATED: { bn: "মানুষের হাতে হস্তান্তরিত", en: "Escalated" },
+  DETECTED: { bn: "শনাক্ত", en: "Detected" },
+  ATTRIBUTING: { bn: "খোঁজা হচ্ছে", en: "Checking" },
+  ATTRIBUTED: { bn: "কারণ মিলেছে", en: "Cause Found" },
+  NEEDS_REVIEW: { bn: "মতামত দিন", en: "Needs Review" },
+  PLANNING: { bn: "পরিকল্পনা", en: "Planning" },
+  AWAITING_APPROVAL: { bn: "অনুমোদন দিন", en: "Needs Approval" },
+  EXECUTING: { bn: "চলছে", en: "Running" },
+  VERIFYING: { bn: "যাচাই চলছে", en: "Verifying" },
+  RESOLVED: { bn: "সমাধান শেষ", en: "Resolved" },
+  ESCALATED: { bn: "মানুষের হাতে", en: "Escalated" },
 }
