@@ -85,3 +85,11 @@ Every action passes through 8 sequential guards before execution:
 - **Two-Part Verification (`R12`):** Record **`cause_removed`** (config/GitOps sync matches desired value) and **`symptom_resolved`** (R8 SLI evaluator confirms burn rate cleared over hold period) separately. Detect metastable retry storms (Scenario M: cause removed, symptom persists) and propose a held load-shedding step rather than looping.
 - **Escalate on Failure (`R6`):** If prior revision is also broken (Scenario H), stop and escalate with full evidence bundle—never infinite-retry.
 - **Calibration & Learning (`R14`):** Track attribution precision, correct-abstention rate, and evidence-path validity; persist operator corrections (`operator_corrections`) and feed them into subsequent attribution ranking so an earlier correction visibly changes a later decision.
+
+
+## Verified Implementation Sync
+- `AutonomyLevelGuard` allows `L1` execution when `isHumanApproved === true`; `executeAction` matches change events by `incident.attribution?.changeEventId` or `action.target`.
+- `correlator.ts` abstains on `hasScrapeGap` and emits pure `LocalizedMessage` structures.
+- `GitPrRemediationAdapter` replaces hardcoded `beforeValue` with action parameters, supports field-level merge conflict resolution, and predicts Flux-style 10-minute silent regressions.
+- `IncidentService.recordVerification` runs the `R8` evaluator and enforces `verificationHoldPeriodSeconds`.
+- `setAutonomyLevel` emits `autonomy_changed` history events; `runAgentLoop` passes `store.listCorrections(incident.serviceId)`.

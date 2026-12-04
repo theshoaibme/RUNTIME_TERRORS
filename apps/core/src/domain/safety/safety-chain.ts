@@ -163,7 +163,7 @@ export const BlastRadiusGuard: SafetyGuard = {
 export const AutonomyLevelGuard: SafetyGuard = {
   name: 'autonomy-level',
   evaluate(ctx) {
-    if (ctx.killSwitchActive || ctx.autonomyLevel === 'L0' || ctx.autonomyLevel === 'L1') {
+    if (ctx.killSwitchActive || ctx.autonomyLevel === 'L0') {
       return {
         allowed: false,
         guardName: 'autonomy-level',
@@ -176,14 +176,14 @@ export const AutonomyLevelGuard: SafetyGuard = {
         },
       };
     }
-    if (ctx.autonomyLevel === 'L2' && !ctx.isHumanApproved) {
+    if ((ctx.autonomyLevel === 'L1' || ctx.autonomyLevel === 'L2') && !ctx.isHumanApproved) {
       return {
         allowed: false,
         guardName: 'autonomy-level',
         reason: {
           key: 'guard.autonomy',
           params: {
-            level: 'L2',
+            level: ctx.autonomyLevel,
             action: ctx.action.action,
           },
         },

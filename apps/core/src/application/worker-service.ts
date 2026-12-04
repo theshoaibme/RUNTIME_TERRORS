@@ -1,3 +1,4 @@
+import { assertTransition } from '../domain/lifecycle/state-machine';
 import type { AuditStore, Clock, Remediation } from '../domain/ports';
 import type { Incident } from '../domain/types/incident';
 import type { SelfTelemetryService } from './self-telemetry';
@@ -13,6 +14,7 @@ export class WorkerService {
 
   async processOnce(): Promise<{ processed: boolean; outboxId?: string }> {
     this.selfTelemetry.recordWorkerHeartbeat();
+    await this.store.setSystemFlag('worker_last_heartbeat_ms', String(Date.now()));
     const entry = await this.store.claimNextOutbox(this.workerId);
     if (!entry) {
       return { processed: false };
@@ -58,6 +60,11 @@ export class WorkerService {
         return { processed: true, outboxId: entry.id };
       }
 
+      if (incident.status === 'PLANNING') {
+        assertTransition(incident.status, 'EXECUTING');
+        incident.status = 'EXECUTING';
+      }
+      assertTransition(incident.status, 'VERIFYING');
       action.status = 'executed';
       incident.status = 'VERIFYING';
       incident.updatedAt = this.clock.nowIso();
@@ -83,6 +90,7 @@ export class WorkerService {
   }
 
   private async escalateIncident(incident: Incident, reason: string): Promise<void> {
+    assertTransition(incident.status, 'ESCALATED');
     incident.status = 'ESCALATED';
     incident.updatedAt = this.clock.nowIso();
     await this.store.saveIncident(incident);
