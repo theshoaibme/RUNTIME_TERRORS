@@ -158,6 +158,7 @@ export function IncidentDataGrid() {
                         <Button
                           size="sm"
                           variant={isActive ? "secondary" : "default"}
+                          disabled={isActive}
                           onClick={() => setActiveScenarioId(sc.id)}
                         >
                           {t(UI_TEXT.openCaseAction)}

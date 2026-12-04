@@ -6,7 +6,7 @@ import { useOps } from "@/context/OpsContext"
 import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardFooter } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
@@ -94,7 +94,7 @@ export function RecoveryPage() {
 
       {/* Lifecycle Action Controls */}
       <Card>
-        <CardFooter className="flex flex-wrap justify-between gap-2 pt-6">
+        <CardContent className="flex flex-wrap justify-between gap-2 pt-6">
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" disabled={!canApprove} onClick={rejectToReview}>
               {t(UI_TEXT.rejectBtn)}
@@ -129,7 +129,7 @@ export function RecoveryPage() {
               </>
             )}
           </div>
-        </CardFooter>
+        </CardContent>
       </Card>
 
       {/* Chain-of-Responsibility Safety Gates Timeline */}

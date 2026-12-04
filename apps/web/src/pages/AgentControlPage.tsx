@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { ShieldAlertIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
@@ -33,6 +34,7 @@ const LEVELS: AutonomyLevel[] = ["L0", "L1", "L2", "L3"]
 
 export function AgentControlPage() {
   const { t } = useLanguage()
+  const [killOpen, setKillOpen] = useState(false)
   const {
     activeScenario,
     autonomy,
@@ -54,7 +56,7 @@ export function AgentControlPage() {
           <Button variant="outline" size="sm" onClick={takeOverAgent}>
             {t(UI_TEXT.takeOverLabel)}
           </Button>
-          <AlertDialog>
+          <AlertDialog open={killOpen} onOpenChange={setKillOpen}>
             <AlertDialogTrigger render={<Button variant="destructive" size="sm" />}>
               {t(UI_TEXT.killSwitch)}
             </AlertDialogTrigger>
@@ -65,7 +67,12 @@ export function AgentControlPage() {
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>{t(UI_TEXT.cancel)}</AlertDialogCancel>
-                <AlertDialogAction onClick={triggerKillSwitch}>
+                <AlertDialogAction
+                  onClick={() => {
+                    triggerKillSwitch()
+                    setKillOpen(false)
+                  }}
+                >
                   {t(UI_TEXT.confirmStop)}
                 </AlertDialogAction>
               </AlertDialogFooter>
