@@ -47,11 +47,11 @@ export function RecoveryTimeline({
                 <Badge
                   variant={
                     act.status === "executed"
-                      ? "success"
+                      ? "default"
                       : act.status === "refused"
                         ? "destructive"
                         : act.status === "approved"
-                          ? "warning"
+                          ? "secondary"
                           : "outline"
                   }
                 >
@@ -136,7 +136,7 @@ export function SafetyGatesTimeline({ gates }: { gates: SafetyGateResult[] }) {
               <span className="text-xs font-mono text-muted-foreground">#{idx + 1}</span>
               <span className="text-sm font-medium">{t(gate.name)}</span>
             </div>
-            <Badge variant={gate.passed ? "success" : "destructive"}>{t(gate.reason)}</Badge>
+            <Badge variant={gate.passed ? "default" : "destructive"}>{t(gate.reason)}</Badge>
           </div>
         ))}
       </CardContent>

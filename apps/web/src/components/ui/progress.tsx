@@ -7,20 +7,8 @@ function Progress({
   className,
   children,
   value,
-  variant = "default",
   ...props
-}: ProgressPrimitive.Root.Props & {
-  variant?: "default" | "success" | "warning" | "destructive"
-}) {
-  const indicatorTone =
-    variant === "success"
-      ? "bg-emerald-600 dark:bg-emerald-500"
-      : variant === "warning"
-        ? "bg-amber-500 dark:bg-amber-400"
-        : variant === "destructive"
-          ? "bg-destructive"
-          : undefined
-
+}: ProgressPrimitive.Root.Props) {
   return (
     <ProgressPrimitive.Root
       value={value}
@@ -30,7 +18,7 @@ function Progress({
     >
       {children}
       <ProgressTrack>
-        <ProgressIndicator className={indicatorTone} />
+        <ProgressIndicator />
       </ProgressTrack>
     </ProgressPrimitive.Root>
   )
@@ -40,7 +28,7 @@ function ProgressTrack({ className, ...props }: ProgressPrimitive.Track.Props) {
   return (
     <ProgressPrimitive.Track
       className={cn(
-        "relative flex h-1 w-full items-center overflow-x-hidden rounded-full bg-muted",
+        "relative flex h-3 w-full items-center overflow-x-hidden rounded-full bg-muted",
         className
       )}
       data-slot="progress-track"
