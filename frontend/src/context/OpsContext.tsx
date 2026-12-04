@@ -1,0 +1,512 @@
+import { createContext, useContext, useEffect, useMemo, useState } from "react"
+import { INITIAL_ALERTS, INITIAL_SCENARIOS, INITIAL_SERVICES } from "@/data/scenarios"
+import { useLanguage } from "@/i18n/context"
+import { toast } from "@/components/ui/toast"
+import type {
+  AutonomyLevel,
+  ExclusionConfig,
+  HistoryEvent,
+  NavSection,
+  PlatformAlert,
+  RoleId,
+  ScenarioIncident,
+  ServiceBudget,
+} from "@/types/ops"
+
+interface ComputedSli {
+  rawErrorRatePct: number
+  userVisibleErrorRatePct: number
+  effectiveRequests: number
+  effectiveFailures: number
+  removedCanary: number
+  removedRateLimited: number
+  removedRetries: number
+  burnRate: number
+  sliSuccessPct: number
+  isBurningAboveTarget: boolean
+}
+
+interface OpsState {
+  activeNav: NavSection
+  role: RoleId
+  autonomy: AutonomyLevel
+  degradedMode: boolean
+  activeScenarioId: string
+  exclusions: ExclusionConfig
+  scenarios: ScenarioIncident[]
+  services: ServiceBudget[]
+  alerts: PlatformAlert[]
+}
+
+interface OpsContextValue extends OpsState {
+  activeScenario: ScenarioIncident
+  computedSli: ComputedSli
+  setActiveNav: (nav: NavSection) => void
+  setRole: (role: RoleId) => void
+  setAutonomy: (level: AutonomyLevel) => void
+  triggerKillSwitch: () => void
+  setDegradedMode: (enabled: boolean) => void
+  setActiveScenarioId: (id: string) => void
+  updateExclusions: (patch: Partial<ExclusionConfig>) => void
+  approveAction: (actionId: string) => void
+  executeAction: (actionId: string) => void
+  replayAction: (actionId: string) => void
+  rejectToReview: () => void
+  escalateIncident: () => void
+  verifyRecovery: () => void
+  closeIncident: () => void
+  correctAttribution: (newObjectName: string, newField: string, note: string) => void
+  answerClarification: (optionIndex: number) => void
+  resetDemo: () => void
+}
+
+const STORAGE_KEY = "chabagan-ops-state-v1"
+
+const DEFAULT_EXCLUSIONS: ExclusionConfig = {
+  excludeCanary: true,
+  excludeRateLimited: true,
+  excludeRetries: true,
+  sloObjective: 99.9,
+}
+
+const OpsContext = createContext<OpsContextValue | null>(null)
+
+function nowUtc6(): string {
+  const now = new Date()
+  const utcMs = now.getTime() + now.getTimezoneOffset() * 60000
+  const bst = new Date(utcMs + 6 * 3600000)
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${bst.getFullYear()}-${pad(bst.getMonth() + 1)}-${pad(bst.getDate())} ${pad(bst.getHours())}:${pad(bst.getMinutes())}:${pad(bst.getSeconds())} UTC+6`
+}
+
+function loadInitialState(): OpsState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as OpsState
+      if (parsed && Array.isArray(parsed.scenarios) && parsed.scenarios.length > 0) {
+        return parsed
+      }
+    }
+  } catch {
+    // ignore corrupt storage
+  }
+  return {
+    activeNav: "overview",
+    role: "sre",
+    autonomy: "L2",
+    degradedMode: false,
+    activeScenarioId: INITIAL_SCENARIOS[0].id,
+    exclusions: DEFAULT_EXCLUSIONS,
+    scenarios: INITIAL_SCENARIOS,
+    services: INITIAL_SERVICES,
+    alerts: INITIAL_ALERTS,
+  }
+}
+
+export function OpsProvider({ children }: { children: React.ReactNode }) {
+  const { lang } = useLanguage()
+  const [state, setState] = useState<OpsState>(loadInitialState)
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+  }, [state])
+
+  const activeScenario = useMemo(
+    () => state.scenarios.find((s) => s.id === state.activeScenarioId) ?? state.scenarios[0],
+    [state.scenarios, state.activeScenarioId]
+  )
+
+  const computedSli = useMemo<ComputedSli>(() => {
+    const b = activeScenario.requestBreakdown
+    const rawErrorRatePct = (b.rawFailedRequests / Math.max(1, b.totalRawRequests)) * 100
+
+    const removedCanary = state.exclusions.excludeCanary ? b.canaryRequests : 0
+    const removedCanaryFail = state.exclusions.excludeCanary ? b.canaryFailedRequests : 0
+
+    const removedRateLimited = state.exclusions.excludeRateLimited ? b.rateLimitedRequests : 0
+    const removedRetries = state.exclusions.excludeRetries ? b.duplicateRetryRequests : 0
+
+    const effectiveRequests = Math.max(
+      1,
+      b.totalRawRequests - removedCanary - removedRateLimited - removedRetries
+    )
+    const effectiveFailures = Math.max(
+      0,
+      b.rawFailedRequests - removedCanaryFail - removedRateLimited - removedRetries
+    )
+
+    const userVisibleErrorRatePct = activeScenario.verifiedRecovered
+      ? 0.04
+      : (effectiveFailures / effectiveRequests) * 100
+
+    const sliSuccessPct = Math.max(0, 100 - userVisibleErrorRatePct)
+    const errorBudgetAllowedPct = Math.max(0.01, 100 - state.exclusions.sloObjective)
+    const burnRate = Number((userVisibleErrorRatePct / errorBudgetAllowedPct).toFixed(1))
+
+    return {
+      rawErrorRatePct: Number(rawErrorRatePct.toFixed(2)),
+      userVisibleErrorRatePct: Number(userVisibleErrorRatePct.toFixed(2)),
+      effectiveRequests,
+      effectiveFailures,
+      removedCanary,
+      removedRateLimited,
+      removedRetries,
+      burnRate,
+      sliSuccessPct: Number(sliSuccessPct.toFixed(2)),
+      isBurningAboveTarget: burnRate >= 14.4,
+    }
+  }, [activeScenario, state.exclusions])
+
+  const appendHistory = (
+    scenario: ScenarioIncident,
+    eventType: string,
+    actor: string,
+    roleBn: string,
+    roleEn: string,
+    noteBn: string,
+    noteEn: string
+  ): HistoryEvent[] => [
+    {
+      id: `EVT-${Date.now().toString().slice(-5)}`,
+      timestamp: nowUtc6(),
+      actor,
+      role: { bn: roleBn, en: roleEn },
+      eventType,
+      note: { bn: noteBn, en: noteEn },
+    },
+    ...scenario.history,
+  ]
+
+  const updateActiveScenario = (updater: (s: ScenarioIncident) => ScenarioIncident) => {
+    setState((prev) => ({
+      ...prev,
+      scenarios: prev.scenarios.map((s) => (s.id === prev.activeScenarioId ? updater(s) : s)),
+    }))
+  }
+
+  const notify = (bn: string, en: string, type: "success" | "error" | "info" = "info") => {
+    toast.add({
+      title: lang === "bn" ? bn : en,
+      type,
+    })
+  }
+
+  const setActiveNav = (activeNav: NavSection) => setState((p) => ({ ...p, activeNav }))
+  const setRole = (role: RoleId) => setState((p) => ({ ...p, role }))
+  const setAutonomy = (autonomy: AutonomyLevel) => {
+    setState((p) => ({ ...p, autonomy }))
+    notify(
+      `স্বাধীনতার স্তর ${autonomy} এ পরিবর্তন করা হয়েছে`,
+      `Autonomy level changed to ${autonomy}`,
+      "info"
+    )
+  }
+
+  const triggerKillSwitch = () => {
+    setState((p) => ({
+      ...p,
+      autonomy: "L0",
+      scenarios: p.scenarios.map((s) =>
+        s.id === p.activeScenarioId
+          ? {
+              ...s,
+              status: "ESCALATED",
+              history: appendHistory(
+                s,
+                "incident_escalated",
+                p.role,
+                "অপারেটর (Kill Switch)",
+                "Operator (Kill Switch)",
+                "জরুরি থামানোর বোতাম চাপা হয়েছে — এজেন্ট L0 মোডে নামানো হয়েছে।",
+                "Emergency Kill Switch pressed — agent dropped to L0."
+              ),
+            }
+          : s
+      ),
+    }))
+    notify(
+      "জরুরি থামানো হয়েছে! সব এআই কাজ L0 মোডে বন্ধ।",
+      "Kill Switch activated! Agent dropped to L0.",
+      "error"
+    )
+  }
+
+  const setDegradedMode = (degradedMode: boolean) => {
+    setState((p) => ({ ...p, degradedMode }))
+    notify(
+      degradedMode ? "সীমিত মোড (শুধু দেখা যাবে) চালু হয়েছে" : "স্বাভাবিক মোড চালু হয়েছে",
+      degradedMode ? "Read-only degraded mode enabled" : "Normal mode restored",
+      degradedMode ? "error" : "success"
+    )
+  }
+
+  const setActiveScenarioId = (activeScenarioId: string) =>
+    setState((p) => ({ ...p, activeScenarioId }))
+
+  const updateExclusions = (patch: Partial<ExclusionConfig>) =>
+    setState((p) => ({ ...p, exclusions: { ...p.exclusions, ...patch } }))
+
+  const approveAction = (actionId: string) => {
+    if (state.degradedMode) {
+      notify("সীমিত মোডে অনুমোদন দেওয়া যাবে না", "Cannot approve in Degraded Mode", "error")
+      return
+    }
+    updateActiveScenario((s) => ({
+      ...s,
+      status: "AWAITING_APPROVAL",
+      plan: s.plan.map((a) => (a.id === actionId ? { ...a, status: "approved" } : a)),
+      history: appendHistory(
+        s,
+        "approval_requested",
+        state.role,
+        "মানব অনুমোদনকারী",
+        "Human Approver",
+        `${actionId} অ্যাকশনটি অনুমোদিত হয়েছে।`,
+        `Action ${actionId} approved by human operator.`
+      ),
+    }))
+    notify("অ্যাকশনটি অনুমোদিত হয়েছে", "Action approved", "success")
+  }
+
+  const executeAction = (actionId: string) => {
+    if (state.degradedMode) {
+      notify("সীমিত মোডে কোনো অ্যাকশন চালানো যাবে না", "Cannot execute in Degraded Mode", "error")
+      return
+    }
+    const action = activeScenario.plan.find((a) => a.id === actionId)
+    if (!action) return
+    if (action.requiresApproval && action.status !== "approved" && state.autonomy !== "L3") {
+      notify(
+        "আগে মানুষের অনুমোদন দিন (নিরাপত্তা গেট)",
+        "Human approval required first (Safety Gate)",
+        "error"
+      )
+      return
+    }
+    updateActiveScenario((s) => ({
+      ...s,
+      status: "VERIFYING",
+      plan: s.plan.map((a) => (a.id === actionId ? { ...a, status: "executed" } : a)),
+      history: appendHistory(
+        s,
+        "action_executed",
+        state.role,
+        "অপারেটর",
+        "Operator",
+        `${actionId} কার্যকর হয়েছে — এখন সুস্থতা যাচাই চলছে।`,
+        `Executed ${actionId} — moved to VERIFYING.`
+      ),
+    }))
+    notify(
+      "সমাধান কার্যকর হয়েছে! এখন সুস্থতা যাচাই করুন।",
+      "Action executed! Verify recovery next.",
+      "success"
+    )
+  }
+
+  const replayAction = (actionId: string) => {
+    updateActiveScenario((s) => ({
+      ...s,
+      history: appendHistory(
+        s,
+        "action_replayed",
+        state.role,
+        "সিস্টেম (Idempotency)",
+        "System (Idempotency)",
+        `${actionId} পুনরায় পাঠানো হয়েছিল — ডাবল কাজ আটকে দেওয়া হয়েছে (200 OK)।`,
+        `Duplicate submission of ${actionId} suppressed — no side effect repeated (200 OK).`
+      ),
+    }))
+    notify(
+      "ডাবল রিকোয়েস্ট আটকানো হয়েছে! কোনো কাজ দুবার হয়নি।",
+      "Duplicate replay suppressed! Side effect applied only once.",
+      "info"
+    )
+  }
+
+  const rejectToReview = () => {
+    updateActiveScenario((s) => ({
+      ...s,
+      status: "NEEDS_REVIEW",
+      history: appendHistory(
+        s,
+        "action_refused",
+        state.role,
+        "অপারেটর",
+        "Operator",
+        "প্রস্তাবিত সমাধান বাতিল করে পর্যালোচনায় পাঠানো হয়েছে।",
+        "Plan rejected and returned to NEEDS_REVIEW."
+      ),
+    }))
+    notify("পর্যালোচনায় পাঠানো হয়েছে", "Returned to review", "info")
+  }
+
+  const escalateIncident = () => {
+    updateActiveScenario((s) => ({
+      ...s,
+      status: "ESCALATED",
+      history: appendHistory(
+        s,
+        "incident_escalated",
+        state.role,
+        "অপারেটর",
+        "Operator",
+        "স্বয়ংক্রিয় কাজ থামিয়ে মানুষের হাতে হস্তান্তর করা হয়েছে।",
+        "Escalated to human ownership."
+      ),
+    }))
+    notify("মানুষের হাতে হস্তান্তর করা হয়েছে", "Escalated to human", "info")
+  }
+
+  const verifyRecovery = () => {
+    updateActiveScenario((s) => ({
+      ...s,
+      status: "VERIFYING",
+      verifiedRecovered: true,
+      isActuallyBurning: false,
+      history: appendHistory(
+        s,
+        "recovery_verified",
+        state.role,
+        "যাচাইকারী",
+        "Verifier",
+        "গ্রাহক-দৃশ্যমান ত্রুটি ০.০৪% এ নেমেছে — সুস্থতা নিশ্চিত।",
+        "User-visible error rate dropped to 0.04% — recovery verified."
+      ),
+    }))
+    notify("সার্ভিস সুস্থ হয়েছে! এখন ঘটনা বন্ধ করতে পারবেন।", "Recovery verified! Ready to close.", "success")
+  }
+
+  const closeIncident = () => {
+    if (!activeScenario.verifiedRecovered) {
+      updateActiveScenario((s) => ({
+        ...s,
+        history: appendHistory(
+          s,
+          "action_refused",
+          state.role,
+          "সিস্টেম গেট",
+          "System Gate",
+          "বন্ধ করার চেষ্টা বাতিল: আগে সার্ভিস সুস্থ হয়েছে কিনা যাচাই করুন।",
+          "Closure refused (409): recovery must be verified before closing."
+        ),
+      }))
+      notify(
+        "এখনো বন্ধ করা যাবে না! আগে সুস্থতা যাচাই করুন।",
+        "Closure refused! Verify recovery before closing.",
+        "error"
+      )
+      return
+    }
+    updateActiveScenario((s) => ({
+      ...s,
+      status: "RESOLVED",
+      history: appendHistory(
+        s,
+        "incident_resolved",
+        state.role,
+        "অপারেটর",
+        "Operator",
+        "ঘটনাটি আনুষ্ঠানিকভাবে সমাধান ও বন্ধ করা হয়েছে।",
+        "Incident resolved and closed with verified recovery."
+      ),
+    }))
+    notify("ঘটনাটি সফলভাবে বন্ধ করা হয়েছে", "Incident closed successfully", "success")
+  }
+
+  const correctAttribution = (newObjectName: string, newField: string, note: string) => {
+    updateActiveScenario((s) => ({
+      ...s,
+      attribution: {
+        ...s.attribution,
+        objectName: newObjectName,
+        field: newField,
+        plainReason: {
+          bn: `মানব সংশোধন: ${note}`,
+          en: `Human correction: ${note}`,
+        },
+      },
+      history: appendHistory(
+        s,
+        "cause_attributed",
+        state.role,
+        "সার্ভিস মালিক",
+        "Service Owner",
+        `এআই-এর কারণ সংশোধন করা হয়েছে: ${newObjectName} (${newField})`,
+        `Corrected AI attribution to ${newObjectName} (${newField}).`
+      ),
+    }))
+    notify("সংশোধন সংরক্ষণ করা হয়েছে", "Attribution correction saved", "success")
+  }
+
+  const answerClarification = (optionIndex: number) => {
+    const option = activeScenario.clarificationOptions?.[optionIndex]
+    if (!option) return
+    updateActiveScenario((s) => ({
+      ...s,
+      status: "AWAITING_APPROVAL",
+      history: appendHistory(
+        s,
+        "cause_attributed",
+        state.role,
+        "অপারেটর",
+        "Operator",
+        `প্রশ্নের উত্তর দেওয়া হয়েছে: "${option.bn}"`,
+        `Answered clarification: "${option.en}"`
+      ),
+    }))
+    notify("আপনার সিদ্ধান্ত গ্রহণ করা হয়েছে", "Clarification submitted", "success")
+  }
+
+  const resetDemo = () => {
+    localStorage.removeItem(STORAGE_KEY)
+    setState({
+      activeNav: "overview",
+      role: "sre",
+      autonomy: "L2",
+      degradedMode: false,
+      activeScenarioId: INITIAL_SCENARIOS[0].id,
+      exclusions: DEFAULT_EXCLUSIONS,
+      scenarios: INITIAL_SCENARIOS,
+      services: INITIAL_SERVICES,
+      alerts: INITIAL_ALERTS,
+    })
+    notify("ডেমো প্রথম অবস্থায় রিসেট হয়েছে", "Demo data reset", "info")
+  }
+
+  return (
+    <OpsContext.Provider
+      value={{
+        ...state,
+        activeScenario,
+        computedSli,
+        setActiveNav,
+        setRole,
+        setAutonomy,
+        triggerKillSwitch,
+        setDegradedMode,
+        setActiveScenarioId,
+        updateExclusions,
+        approveAction,
+        executeAction,
+        replayAction,
+        rejectToReview,
+        escalateIncident,
+        verifyRecovery,
+        closeIncident,
+        correctAttribution,
+        answerClarification,
+        resetDemo,
+      }}
+    >
+      {children}
+    </OpsContext.Provider>
+  )
+}
+
+export function useOps() {
+  const ctx = useContext(OpsContext)
+  if (!ctx) throw new Error("useOps must be used inside OpsProvider")
+  return ctx
+}
