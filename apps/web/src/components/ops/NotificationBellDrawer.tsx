@@ -46,7 +46,6 @@ export function NotificationBellDrawer() {
       </SheetTrigger>
       <SheetContent
         side="right"
-        closeLabel={t(UI_TEXT.closeDrawer)}
         className="flex flex-col gap-0 p-0"
       >
         <SheetHeader className="p-4 pb-3">

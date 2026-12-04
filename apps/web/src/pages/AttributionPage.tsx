@@ -35,6 +35,14 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace"
+import { STAT_TONE } from "@/lib/status-styles"
+import {
+  StatProgressCard,
+  StatSegmentedCard,
+  StatSplitCard,
+  StatTrendCard,
+} from "@/components/ops/StatCards"
+import { TourTarget } from "@/components/ui/tour"
 
 export function AttributionPage() {
   const { t } = useLanguage()
@@ -54,6 +62,10 @@ export function AttributionPage() {
   }
 
   const diffRaw = `${attr.field}: ${attr.previousValue} -> ${attr.currentValue}`
+  const evidenceCount = [attr.evidenceMetric, attr.evidenceLog, attr.evidenceTrace].filter(Boolean).length
+  const confidencePct = attr.hasCause
+    ? Math.max(40, Math.min(98, 65 + evidenceCount * 10 - (attr.missingEvidenceGaps?.length ?? 0) * 15))
+    : 25
 
   return (
     <div className="flex flex-col gap-6">
@@ -104,7 +116,51 @@ export function AttributionPage() {
         </Dialog>
       </div>
 
+      {/* ReUI Attribution Stats Row */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatProgressCard
+          label={t(UI_TEXT.statConfidenceLabel)}
+          value={`${confidencePct}%`}
+          percent={confidencePct}
+          captionLeft={`${t(UI_TEXT.statEvidenceLabel)}: ${evidenceCount}/3`}
+          captionRight={attr.objectKind || "—"}
+          badge={{
+            label: attr.hasCause ? activeScenario.severity : "ABSTAIN",
+            variant: attr.hasCause ? "secondary" : "destructive",
+            className: attr.hasCause ? STAT_TONE.healthy : undefined,
+          }}
+        />
+        <StatSplitCard
+          label={t(UI_TEXT.statEvidenceLabel)}
+          value={String(evidenceCount)}
+          badge={{ label: activeScenario.service, variant: "outline" }}
+          items={[
+            { label: t(UI_TEXT.statEvidenceLabel), value: String(evidenceCount) },
+            { label: t(UI_TEXT.statRuledOutLabel), value: String(attr.ruledOut.length) },
+            { label: t(UI_TEXT.statRoutesLabel), value: String(activeScenario.affectedRoutes.length) },
+            { label: t(UI_TEXT.statConsumedLabel), value: `${activeScenario.budgetConsumedPct}%` },
+          ]}
+        />
+        <StatTrendCard
+          label={t(UI_TEXT.statChangeWindowLabel)}
+          value={attr.commitSha ? attr.commitSha.slice(0, 8) : "—"}
+          footnote={`${attr.author || "system"} · ${attr.committedAt || "—"}`}
+          badge={{ label: attr.objectName || "—", variant: "secondary" }}
+        />
+        <StatSegmentedCard
+          label={t(UI_TEXT.statRoutesLabel)}
+          value={String(activeScenario.affectedRoutes.length)}
+          badge={{ label: activeScenario.severity, variant: activeScenario.severity === "SEV-1" ? "destructive" : "secondary" }}
+          segments={[
+            { label: t(UI_TEXT.statEvidenceLabel), count: evidenceCount, colorClass: "bg-emerald-500" },
+            { label: t(UI_TEXT.statRuledOutLabel), count: attr.ruledOut.length, colorClass: "bg-blue-500" },
+            { label: t(UI_TEXT.statRoutesLabel), count: activeScenario.affectedRoutes.length, colorClass: "bg-amber-500" },
+          ]}
+        />
+      </div>
+
       {/* Main Cause Summary or Insufficient Evidence */}
+      <TourTarget tourId="attribution-cause">
       {!attr.hasCause ||
       activeScenario.status === "NEEDS_REVIEW" ||
       attr.objectName === "-" ? (
@@ -144,9 +200,10 @@ export function AttributionPage() {
           </AlertDescription>
         </Alert>
       )}
+      </TourTarget>
 
       {/* Responsive Split-Pane Attribution & Evidence */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <TourTarget tourId="attribution-evidence" className="grid gap-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
           <CodeBlock size="sm">
             <CodeBlockHeader>
@@ -165,7 +222,7 @@ export function AttributionPage() {
             </CodeBlockContent>
           </CodeBlock>
 
-          <Card className="min-w-0">
+          <Card>
             <CardHeader>
               <CardTitle className="text-base">{t(UI_TEXT.ruledOutTitle)}</CardTitle>
             </CardHeader>
@@ -180,7 +237,7 @@ export function AttributionPage() {
           </Card>
         </div>
 
-        <Card className="min-w-0">
+        <Card>
           <CardHeader>
             <CardTitle className="text-base">{t(UI_TEXT.evidenceLinksTitle)}</CardTitle>
           </CardHeader>
@@ -229,7 +286,7 @@ export function AttributionPage() {
             </Tabs>
           </CardContent>
         </Card>
-      </div>
+      </TourTarget>
     </div>
   )
 }

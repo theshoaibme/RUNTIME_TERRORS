@@ -1,4 +1,9 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api"
+const rawApiBase = (import.meta.env.VITE_API_BASE_URL || "").trim()
+export const API_BASE_URL = !rawApiBase
+  ? "/api"
+  : rawApiBase.startsWith("http://") || rawApiBase.startsWith("https://") || rawApiBase.startsWith("/")
+    ? rawApiBase.replace(/\/+$/, "")
+    : `https://${rawApiBase.replace(/\/+$/, "")}`
 export const USE_FIXTURES = import.meta.env.VITE_USE_FIXTURES === "true"
 
 export class ApiError extends Error {

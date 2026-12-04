@@ -63,4 +63,5 @@ Every agent step appends a trajectory record to `AuditStore`:
 ## Verified Implementation Sync
 - `dispatchAgentTool` aligns `open_revert_pr` with both `'git-pr'` and `'git-pr-saga'`.
 - `runAgentLoop` uses `agentLimits.maxSteps`, chains multi-step tools, and checks `getGlobalKillSwitch()` on every iteration to halt mid-flight.
-- `LlmReasoningAdapter` parses and validates JSON output via `evaluateOutputGuardrail` before falling back to deterministic rules.
+- `LlmReasoningAdapter` parses and validates JSON output via `evaluateOutputGuardrail` before falling back to deterministic rules, and strips optional markdown code fences.
+- Client-side AI configuration (`GET /config/llm`, `POST /config/llm`, `POST /config/llm/test`) is persisted encrypted (`AES-256-GCM`) in SQLite `system_flags` (`llm_config_v1`), returns only `apiKeyMasked` (never the raw key or `localStorage`), and enforces SSRF `baseUrl` validation + RBAC.

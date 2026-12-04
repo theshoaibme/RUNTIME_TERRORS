@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react"
 import { AlertTriangleIcon, RotateCcwIcon } from "lucide-react"
 import { UI_TEXT } from "@/i18n/translations"
+import type { Language } from "@/types/ops"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 
@@ -13,6 +14,12 @@ interface State {
   message: string
 }
 
+function getActiveLang(): Language {
+  if (typeof window === "undefined") return "bn"
+  const saved = window.localStorage.getItem("chabagan-ops-lang")
+  return saved === "en" ? "en" : "bn"
+}
+
 export class ErrorBoundary extends Component<Props, State> {
   state: State = {
     hasError: false,
@@ -20,9 +27,10 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   static getDerivedStateFromError(error: Error): State {
+    const lang = getActiveLang()
     return {
       hasError: true,
-      message: error.message || "Unexpected error",
+      message: error.message || UI_TEXT.errorBoundaryFallback[lang],
     }
   }
 
@@ -37,10 +45,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
-      const savedLang =
-        typeof window !== "undefined" ? localStorage.getItem("chabagan-ops-lang") : null
-      const lang = savedLang === "en" || savedLang === "bn" ? savedLang : "bn"
-
+      const lang = getActiveLang()
       return (
         <div className="flex min-h-svh items-center justify-center p-6">
           <div className="flex max-w-md flex-col gap-4">

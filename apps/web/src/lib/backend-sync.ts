@@ -8,11 +8,14 @@ import type {
   PlatformAlert,
   ReasoningAdapter,
   RecoveryAction,
+  RoleId,
   SafetyGateResult,
   ScenarioIncident,
   ServiceBudget,
   SeverityLevel,
   TelemetryAdapter,
+  UnifiedLogItem,
+  WorkerStatusSnapshot,
 } from "@/types/ops"
 
 interface BackendService {
@@ -742,9 +745,80 @@ export async function fetchBackendState(): Promise<{
   return { services, incidents, alerts, notifications, reasoningAdapter, telemetryAdapter }
 }
 
-export async function postBackendAction(path: string, method = "POST", body?: unknown) {
+let activeFrontendRole: RoleId = "sre"
+
+export function setActiveBackendRole(role: RoleId) {
+  activeFrontendRole = role
+}
+
+export function toBackendRole(role: RoleId): string {
+  switch (role) {
+    case "platform":
+      return "platform-engineer"
+    case "owner":
+      return "service-owner"
+    case "manager":
+      return "engineering-manager"
+    case "sre":
+    default:
+      return "sre-on-call"
+  }
+}
+
+export async function postBackendAction(
+  path: string,
+  method = "POST",
+  body?: unknown,
+  roleOverride?: RoleId
+) {
   return apiFetch<unknown>(path, {
     method,
+    headers: {
+      "X-Actor-Role": toBackendRole(roleOverride ?? activeFrontendRole),
+    },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
+}
+
+export async function fetchWorkerStatus(): Promise<WorkerStatusSnapshot> {
+  return apiFetch<WorkerStatusSnapshot>("/workers/status")
+}
+
+export async function triggerWorkerTick(): Promise<{ processed: boolean; outboxId?: string }> {
+  return apiFetch<{ processed: boolean; outboxId?: string }>("/workers/tick", {
+    method: "POST",
+    headers: {
+      "X-Actor-Role": toBackendRole(activeFrontendRole),
+    },
+  })
+}
+
+export async function retryOutboxEntry(id: string): Promise<{ ok: boolean }> {
+  return apiFetch<{ ok: boolean }>(`/workers/outbox/${encodeURIComponent(id)}/retry`, {
+    method: "POST",
+    headers: {
+      "X-Actor-Role": toBackendRole(activeFrontendRole),
+    },
+  })
+}
+
+export async function fetchUnifiedLogs(params: {
+  type?: string
+  level?: string
+  service?: string
+  scenario?: string
+  q?: string
+  limit?: number
+  lang?: string
+}): Promise<{ logs: UnifiedLogItem[]; total: number }> {
+  const qs = new URLSearchParams()
+  if (params.type && params.type !== "all") qs.set("type", params.type)
+  if (params.level && params.level !== "ALL") qs.set("level", params.level)
+  if (params.service && params.service !== "ALL") qs.set("service", params.service)
+  if (params.scenario && params.scenario !== "ALL") qs.set("scenario", params.scenario)
+  if (params.q) qs.set("q", params.q)
+  if (params.limit) qs.set("limit", String(params.limit))
+  if (params.lang) qs.set("lang", params.lang)
+  const suffix = qs.toString() ? `?${qs.toString()}` : ""
+  return apiFetch<{ logs: UnifiedLogItem[]; total: number }>(`/logs${suffix}`)
 }

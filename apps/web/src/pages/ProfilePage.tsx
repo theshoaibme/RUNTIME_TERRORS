@@ -2,6 +2,7 @@ import { useState } from "react"
 import { CheckCircle2Icon, LogOutIcon, SaveIcon, ShieldAlertIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
+import { TourTarget } from "@/components/ui/tour"
 import { useOps } from "@/context/OpsContext"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -84,7 +85,7 @@ export function ProfilePage() {
       </div>
 
       {/* User Summary + Role Permissions + Owned Services */}
-      <div className="grid gap-6 md:grid-cols-2">
+      <TourTarget tourId="profile-card" className="grid gap-6 md:grid-cols-2">
         <Card>
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -112,7 +113,7 @@ export function ProfilePage() {
                   </Badge>
                 ))
               ) : (
-                <Badge variant="outline">All Services</Badge>
+                <Badge variant="outline">{t(UI_TEXT.profileAllServices)}</Badge>
               )}
             </div>
           </CardContent>
@@ -138,14 +139,12 @@ export function ProfilePage() {
             ))}
           </CardContent>
         </Card>
-      </div>
+      </TourTarget>
 
       {/* Edit Profile Form */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">
-            {lang === "bn" ? "তথ্য পরিবর্তন করুন" : "Edit Profile"}
-          </CardTitle>
+          <CardTitle className="text-base">{t(UI_TEXT.profileEditTitle)}</CardTitle>
         </CardHeader>
         <form onSubmit={handleSave}>
           <CardContent className="pb-6">

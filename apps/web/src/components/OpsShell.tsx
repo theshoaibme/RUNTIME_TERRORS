@@ -1,21 +1,19 @@
-import { lazy, Suspense } from "react"
-import { AnimatePresence, motion } from "motion/react"
-import {
-  transition as motionTransition,
-  useShouldReduceMotion,
-  useTempoTransition,
-} from "@animate-ui/react/utils/motion"
+import { useState } from "react"
 import {
   ActivityIcon,
   AlertTriangleIcon,
   BellRingIcon,
   BotIcon,
+  ClipboardCheckIcon,
+  CpuIcon,
   FileSearchIcon,
+  HeartPulseIcon,
   LanguagesIcon,
   LayoutDashboardIcon,
   LogOutIcon,
   MoonIcon,
   RotateCcwIcon,
+  ScrollTextIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
   SunIcon,
@@ -27,10 +25,12 @@ import { useTheme } from "@/components/theme-provider"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
-import type { NavSection, RoleId } from "@/types/ops"
+import { canRoleAccessNav, ROLE_NAV } from "@/lib/routes"
+import type { NavSection } from "@/types/ops"
 import { BrandLogo } from "@/components/ops/BrandLogo"
 import { NotificationBellDrawer } from "@/components/ops/NotificationBellDrawer"
 import { ProfileDropdownMenu } from "@/components/ops/ProfileDropdownMenu"
+import { HeaderGuideMenu, RoleGuideTourDialog } from "@/components/ops/RoleGuideTour"
 import { SidebarSettingsDialog } from "@/components/ops/SidebarSettingsDialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -62,43 +62,29 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar"
-import { Skeleton } from "@/components/ui/skeleton"
 import { LoginPage } from "@/pages/LoginPage"
+import { OverviewPage } from "@/pages/OverviewPage"
+import { SliBudgetPage } from "@/pages/SliBudgetPage"
+import { AttributionPage } from "@/pages/AttributionPage"
+import { RecoveryPage } from "@/pages/RecoveryPage"
+import { AgentControlPage } from "@/pages/AgentControlPage"
+import { WorkersPage } from "@/pages/WorkersPage"
+import { LogsPage } from "@/pages/LogsPage"
+import { ObservabilityPage } from "@/pages/ObservabilityPage"
+import { PirLearningPage } from "@/pages/PirLearningPage"
+import { AlertsHistoryPage } from "@/pages/AlertsHistoryPage"
+import { ProfilePage } from "@/pages/ProfilePage"
 
-const OverviewPage = lazy(() =>
-  import("@/pages/OverviewPage").then((m) => ({ default: m.OverviewPage }))
-)
-const SliBudgetPage = lazy(() =>
-  import("@/pages/SliBudgetPage").then((m) => ({ default: m.SliBudgetPage }))
-)
-const AttributionPage = lazy(() =>
-  import("@/pages/AttributionPage").then((m) => ({ default: m.AttributionPage }))
-)
-const RecoveryPage = lazy(() =>
-  import("@/pages/RecoveryPage").then((m) => ({ default: m.RecoveryPage }))
-)
-const AgentControlPage = lazy(() =>
-  import("@/pages/AgentControlPage").then((m) => ({ default: m.AgentControlPage }))
-)
-const AlertsHistoryPage = lazy(() =>
-  import("@/pages/AlertsHistoryPage").then((m) => ({ default: m.AlertsHistoryPage }))
-)
-const ProfilePage = lazy(() =>
-  import("@/pages/ProfilePage").then((m) => ({ default: m.ProfilePage }))
-)
-
-const ROLE_NAV: Record<RoleId, NavSection[]> = {
-  sre: ["overview", "sli", "attribution", "recovery", "agent", "alerts", "profile"],
-  platform: ["overview", "attribution", "recovery", "sli", "agent", "profile"],
-  owner: ["overview", "attribution", "recovery", "alerts", "profile"],
-  manager: ["overview", "sli", "alerts", "profile"],
-}
 const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof typeof UI_TEXT }[] = [
   { id: "overview", icon: LayoutDashboardIcon, labelKey: "navOverview" },
   { id: "sli", icon: ActivityIcon, labelKey: "navSli" },
   { id: "attribution", icon: FileSearchIcon, labelKey: "navAttribution" },
   { id: "recovery", icon: ShieldCheckIcon, labelKey: "navRecovery" },
   { id: "agent", icon: BotIcon, labelKey: "navAgent" },
+  { id: "workers", icon: CpuIcon, labelKey: "navWorkers" },
+  { id: "logs", icon: ScrollTextIcon, labelKey: "navLogs" },
+  { id: "observability", icon: HeartPulseIcon, labelKey: "navObservability" },
+  { id: "pir", icon: ClipboardCheckIcon, labelKey: "navPir" },
   { id: "alerts", icon: BellRingIcon, labelKey: "navAlerts" },
   { id: "profile", icon: UserIcon, labelKey: "navProfile" },
 ]
@@ -106,12 +92,9 @@ const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof ty
 export function OpsShell() {
   const { lang, setLang, t } = useLanguage()
   const { theme, setTheme } = useTheme()
-  const reduceMotion = useShouldReduceMotion()
-  const pageTransition = useTempoTransition(motionTransition.menu)
   const {
     currentUser,
     role,
-    isLoading,
     backendConnected,
     activeNav,
     setActiveNav,
@@ -121,6 +104,62 @@ export function OpsShell() {
     logout,
     resetDemo,
   } = useOps()
+
+  const [guideOpen, setGuideOpen] = useState(false)
+  const [guideStep, setGuideStep] = useState(0)
+  const [completedByRole, setCompletedByRole] = useState<Record<string, string[]>>(() => {
+    try {
+      const raw = localStorage.getItem("chabagan_guide_done_map")
+      return raw ? (JSON.parse(raw) as Record<string, string[]>) : {}
+    } catch {
+      return {}
+    }
+  })
+
+  const completedStepIds = completedByRole[role] ?? []
+
+  const handleMarkStepDone = (stepId: string) => {
+    setCompletedByRole((prev) => {
+      const current = prev[role] ?? []
+      if (current.includes(stepId)) return prev
+      const next = { ...prev, [role]: [...current, stepId] }
+      try {
+        localStorage.setItem("chabagan_guide_done_map", JSON.stringify(next))
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }
+
+  const handleStartTour = (stepIndex = 0) => {
+    setGuideStep(stepIndex)
+    setGuideOpen(true)
+  }
+
+  const handleRestartTour = () => {
+    setCompletedByRole((prev) => {
+      const next = { ...prev, [role]: [] }
+      try {
+        localStorage.setItem("chabagan_guide_done_map", JSON.stringify(next))
+        localStorage.removeItem(`chabagan_guide_skipped_${role}`)
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+    setGuideStep(0)
+    setGuideOpen(true)
+  }
+
+  const handleSkipFullGuide = () => {
+    try {
+      localStorage.setItem(`chabagan_guide_skipped_${role}`, "1")
+    } catch {
+      // ignore storage errors
+    }
+    setGuideOpen(false)
+  }
 
   if (!currentUser) {
     return <LoginPage />
@@ -135,7 +174,8 @@ export function OpsShell() {
       window.matchMedia("(prefers-color-scheme: dark)").matches)
 
   const renderPage = () => {
-    switch (activeNav) {
+    const safeNav = canRoleAccessNav(role, activeNav) ? activeNav : "overview"
+    switch (safeNav) {
       case "overview":
         return <OverviewPage />
       case "sli":
@@ -146,6 +186,14 @@ export function OpsShell() {
         return <RecoveryPage />
       case "agent":
         return <AgentControlPage />
+      case "workers":
+        return <WorkersPage />
+      case "logs":
+        return <LogsPage />
+      case "observability":
+        return <ObservabilityPage />
+      case "pir":
+        return <PirLearningPage />
       case "alerts":
         return <AlertsHistoryPage />
       case "profile":
@@ -159,12 +207,11 @@ export function OpsShell() {
         <SidebarHeader className="p-4">
           <BrandLogo />
         </SidebarHeader>
-        <Separator />
         <SidebarContent>
           <SidebarGroup>
             <SidebarGroupLabel>{t(UI_TEXT.navGroupMain)}</SidebarGroupLabel>
             <SidebarGroupContent>
-              <SidebarMenu>
+              <SidebarMenu data-tour="sidebar-nav">
                 {visibleNavItems.map((item) => {
                   const Icon = item.icon
                   return (
@@ -280,7 +327,16 @@ export function OpsShell() {
             </Breadcrumb>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div data-tour="header-controls" className="flex flex-wrap items-center gap-2">
+            {/* Role-Based Guide List */}
+            <HeaderGuideMenu
+              role={role}
+              completedStepIds={completedStepIds}
+              onStartTour={handleStartTour}
+              onRestartTour={handleRestartTour}
+              onNavigate={setActiveNav}
+            />
+
             {/* Notification Bell with Live Alerts & Notifications Feed */}
             <NotificationBellDrawer />
 
@@ -317,46 +373,19 @@ export function OpsShell() {
               <AlertDescription>{t(UI_TEXT.degradedBannerDesc)}</AlertDescription>
             </Alert>
           )}
-          <Suspense
-            fallback={
-              <div className="flex flex-col gap-4">
-                <Skeleton className="h-24 w-full" />
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <Skeleton className="h-32 w-full" />
-                  <Skeleton className="h-32 w-full" />
-                  <Skeleton className="h-32 w-full" />
-                  <Skeleton className="h-32 w-full" />
-                </div>
-              </div>
-            }
-          >
-            {isLoading ? (
-              <div className="flex flex-col gap-4">
-                <Skeleton className="h-24 w-full" />
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <Skeleton className="h-32 w-full" />
-                  <Skeleton className="h-32 w-full" />
-                  <Skeleton className="h-32 w-full" />
-                  <Skeleton className="h-32 w-full" />
-                </div>
-              </div>
-            ) : (
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={activeNav}
-                  initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                  transition={pageTransition}
-                  className="flex flex-col gap-5"
-                >
-                  {renderPage()}
-                </motion.div>
-              </AnimatePresence>
-            )}
-          </Suspense>
+          <div className="flex flex-col gap-5">{renderPage()}</div>
         </div>
       </SidebarInset>
+      <RoleGuideTourDialog
+        open={guideOpen}
+        role={role}
+        stepIndex={guideStep}
+        onStepChange={setGuideStep}
+        onMarkStepDone={handleMarkStepDone}
+        onSkipAll={handleSkipFullGuide}
+        onClose={handleSkipFullGuide}
+        onNavigate={setActiveNav}
+      />
     </SidebarProvider>
   )
 }

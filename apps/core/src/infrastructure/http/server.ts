@@ -1,8 +1,10 @@
 import { isLocale, t, type Locale } from '@cha-bagan/i18n';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { streamSSE } from 'hono/streaming';
 import { SCENARIO_CATALOG } from '../../adapters/fixtures/fixture-generator';
 import { AppError } from '../../application/incident-service';
+import type { LogStreamCategory, UnifiedLogRecord } from '../../application/log-stream-bus';
 import { computeCalibrationSummary } from '../../domain/agent/bounded-agent';
 import { exportOpenSloYaml, exportPrometheusRulesYaml } from '../../domain/slo/burn-rate';
 import type { AutonomyLevel, OperatorRole, Severity, SloSystemConfig } from '../../domain/types/services';
@@ -514,6 +516,294 @@ export function createHttpApp(container: AppContainer): Hono {
     });
   });
 
+  // Dedicated Workers & Real-Time Logs Endpoints
+  app.get('/workers/status', async (c) => {
+    const outbox = await container.store.listOutbox();
+    const persistedHb = await container.store.getSystemFlag('worker_last_heartbeat_ms');
+    const persistedHbMs = persistedHb ? Number(persistedHb) : undefined;
+    const metrics = container.selfTelemetry.getMetricsSnapshot();
+    const lastHeartbeatMs =
+      persistedHbMs && Number.isFinite(persistedHbMs)
+        ? persistedHbMs
+        : Date.now() - metrics.workerHeartbeatAgeMs;
+    const heartbeatAgeMs = Math.max(0, Date.now() - lastHeartbeatMs);
+    const counts = {
+      queued: outbox.filter((o) => o.status === 'queued').length,
+      processing: outbox.filter((o) => o.status === 'processing').length,
+      completed: outbox.filter((o) => o.status === 'completed').length,
+      failed: outbox.filter((o) => o.status === 'failed').length,
+    };
+    const recentLogs = await container.store.listWorkerLogs({ limit: 150 });
+    return c.json({
+      workerId: `worker-${container.env.instanceId}`,
+      healthy: heartbeatAgeMs <= container.env.workerStallThresholdMs,
+      lastHeartbeatMs,
+      heartbeatAgeMs,
+      pollIntervalMs: container.env.workerPollIntervalMs,
+      stallThresholdMs: container.env.workerStallThresholdMs,
+      maxQueueAgeMs: container.env.workerMaxQueueAgeMs,
+      selfHealReverts: metrics.selfHealReverts,
+      counts,
+      outbox,
+      recentLogs,
+    });
+  });
+
+  app.post('/workers/tick', async (c) => {
+    const result = await container.workerService.processOnce({ recordIdleHeartbeat: true });
+    return c.json(result);
+  });
+
+  app.post('/workers/outbox/:id/retry', async (c) => {
+    const id = c.req.param('id');
+    const updated = await container.store.retryOutbox(id);
+    if (!updated) {
+      throw new AppError(404, 'NOT_FOUND', `Outbox entry ${id} not found`, 'Outbox entry does not exist', 'error.notFound', { id });
+    }
+    const logEntry = {
+      id: `WLOG-${Date.now()}-RETRY`,
+      workerId: `worker-${container.env.instanceId}`,
+      timestamp: new Date().toISOString(),
+      level: 'INFO' as const,
+      eventType: 'outbox_retried' as const,
+      incidentId: updated.incidentId,
+      actionId: updated.actionId,
+      outboxId: updated.id,
+      message: `Re-queued outbox ${updated.id} for retry`,
+    };
+    await container.store.appendWorkerLog(logEntry);
+    container.logStreamBus.publishWorkerLog(logEntry);
+    return c.json({ ok: true, entry: updated });
+  });
+
+  app.get('/workers/logs', async (c) => {
+    const level = c.req.query('level');
+    const eventType = c.req.query('eventType');
+    const incidentId = c.req.query('incidentId');
+    const q = c.req.query('q');
+    const limitParam = Number(c.req.query('limit') ?? 200);
+    const logs = await container.store.listWorkerLogs({
+      level,
+      eventType,
+      incidentId,
+      q,
+      limit: Number.isFinite(limitParam) ? limitParam : 200,
+    });
+    return c.json({ logs });
+  });
+
+  app.get('/workers/logs/stream', (c) => {
+    return streamSSE(c, async (stream) => {
+      const unsubscribe = container.logStreamBus.subscribe((evt) => {
+        if (evt.type === 'worker_log') {
+          void stream.writeSSE({
+            event: 'worker_log',
+            data: JSON.stringify(evt.entry),
+          });
+        }
+      });
+      const keepAlive = setInterval(() => {
+        void stream.writeSSE({ event: 'ping', data: String(Date.now()) });
+      }, 15000);
+      c.req.raw.signal.addEventListener('abort', () => {
+        clearInterval(keepAlive);
+        unsubscribe();
+      });
+      while (!c.req.raw.signal.aborted) {
+        await stream.sleep(1000);
+      }
+      clearInterval(keepAlive);
+      unsubscribe();
+    });
+  });
+
+  app.get('/logs', async (c) => {
+    const locale = getLocale(c.req.header('Accept-Language'), c.req.query('lang'));
+    const typeFilter = (c.req.query('type') ?? 'all').toLowerCase();
+    const levelFilter = (c.req.query('level') ?? 'ALL').toUpperCase();
+    const serviceFilter = c.req.query('service');
+    const scenarioFilter = c.req.query('scenario')?.toUpperCase();
+    const incidentFilter = c.req.query('incidentId');
+    const q = c.req.query('q')?.trim().toLowerCase() ?? '';
+    const limit = Math.min(Math.max(Number(c.req.query('limit') ?? 250) || 250, 1), 500);
+
+    const records: UnifiedLogRecord[] = [];
+    const want = (cat: LogStreamCategory) => typeFilter === 'all' || typeFilter === cat;
+
+    if (want('service')) {
+      const scenariosToScan =
+        scenarioFilter && scenarioFilter !== 'ALL'
+          ? [scenarioFilter]
+          : SCENARIO_CATALOG.map((s) => s.id);
+      for (const sid of scenariosToScan) {
+        const bundle = await container.store.getTelemetryBundle(sid);
+        if (!bundle) continue;
+        for (const log of bundle.logs) {
+          records.push({
+            id: `${sid}-${log.id}`,
+            category: 'service',
+            timestamp: log.timestamp,
+            level: log.level,
+            source: log.service,
+            eventType: 'otel_log',
+            message: log.message,
+            scenarioId: sid,
+            traceId: log.trace_id,
+            requestId: log.request_id,
+            responseFlags: log.response_flags,
+            reporter: log.reporter,
+          });
+        }
+      }
+    }
+
+    if (want('worker')) {
+      const workerLogs = await container.store.listWorkerLogs({ limit: 200 });
+      for (const wl of workerLogs) {
+        records.push({
+          id: wl.id,
+          category: 'worker',
+          timestamp: wl.timestamp,
+          level: wl.level,
+          source: wl.workerId,
+          eventType: wl.eventType,
+          message: wl.message,
+          incidentId: wl.incidentId,
+          details: { actionId: wl.actionId, outboxId: wl.outboxId, ...(wl.details ?? {}) },
+        });
+      }
+    }
+
+    if (want('audit')) {
+      const history = await container.store.listAllHistory(200);
+      for (const evt of history) {
+        records.push({
+          id: evt.id,
+          category: 'audit',
+          timestamp: evt.timestamp,
+          level: evt.eventType.includes('refused') || evt.eventType.includes('escalated') ? 'WARN' : 'INFO',
+          source: evt.actor,
+          eventType: evt.eventType,
+          message: evt.messageKey ? t(locale, evt.messageKey, evt.params) : evt.note,
+          incidentId: evt.incidentId,
+          details: {
+            role: evt.role,
+            entityId: evt.entityId,
+            beforeValue: evt.beforeValue,
+            afterValue: evt.afterValue,
+          },
+        });
+      }
+    }
+
+    if (want('agent')) {
+      const steps = await container.store.listAllTrajectories(200);
+      for (const step of steps) {
+        const blocked = step.guardrailDecisions.some((g) => !g.allowed);
+        records.push({
+          id: step.id,
+          category: 'agent',
+          timestamp: step.timestamp,
+          level: blocked ? 'BLOCKED' : 'INFO',
+          source: step.tool,
+          eventType: `step_${step.stepNumber}`,
+          message: `${step.reasoningSummary} — ${step.resultSummary}`,
+          incidentId: step.incidentId,
+          details: {
+            stepNumber: step.stepNumber,
+            arguments: step.arguments,
+            durationMs: step.durationMs,
+            tokensUsed: step.tokensUsed,
+            guardrailDecisions: step.guardrailDecisions,
+          },
+        });
+      }
+    }
+
+    if (want('platform')) {
+      const alerts = container.selfTelemetry.getAlerts(locale);
+      for (const al of alerts) {
+        records.push({
+          id: `AL-${al.id}-${al.lastTransitionAt}`,
+          category: 'platform',
+          timestamp: al.lastTransitionAt,
+          level: al.firing ? 'WARN' : 'INFO',
+          source: 'self-telemetry',
+          eventType: al.firing ? 'alert_firing' : 'alert_clear',
+          message: `${al.name}: ${al.evidence}`,
+          incidentId: al.id,
+          details: { condition: al.condition, observationWindow: al.observationWindow },
+        });
+      }
+      const alertMap = new Map<string, (typeof alerts)[number]>(alerts.map((a) => [a.id, a]));
+      for (const notif of container.notification.listNotifications()) {
+        const matchedAlert = alertMap.get(notif.incidentId);
+        const titleText = notif.title.includes('.')
+          ? matchedAlert?.name ?? t(locale, notif.title)
+          : notif.title;
+        const msgText = notif.message.includes('.')
+          ? matchedAlert?.evidence ?? t(locale, notif.message, matchedAlert?.evidenceParams)
+          : notif.message;
+        records.push({
+          id: notif.id,
+          category: 'platform',
+          timestamp: notif.timestamp,
+          level: notif.severity === 'SEV-1' ? 'ERROR' : 'INFO',
+          source: 'notification',
+          eventType: notif.severity,
+          message: `${titleText}: ${msgText}`,
+          incidentId: notif.incidentId,
+        });
+      }
+    }
+
+    const filtered = records
+      .filter((r) => (levelFilter === 'ALL' ? true : r.level === levelFilter))
+      .filter((r) => (serviceFilter && serviceFilter !== 'ALL' ? r.source === serviceFilter : true))
+      .filter((r) => (incidentFilter ? r.incidentId === incidentFilter : true))
+      .filter((r) => {
+        if (!q) return true;
+        return (
+          r.message.toLowerCase().includes(q) ||
+          r.source.toLowerCase().includes(q) ||
+          r.eventType.toLowerCase().includes(q) ||
+          (r.incidentId?.toLowerCase().includes(q) ?? false) ||
+          (r.traceId?.toLowerCase().includes(q) ?? false) ||
+          (r.requestId?.toLowerCase().includes(q) ?? false) ||
+          (r.responseFlags?.toLowerCase().includes(q) ?? false)
+        );
+      })
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+      .slice(0, limit);
+
+    return c.json({ logs: filtered, total: filtered.length });
+  });
+
+  app.get('/logs/stream', (c) => {
+    return streamSSE(c, async (stream) => {
+      const unsubscribe = container.logStreamBus.subscribe((evt) => {
+        if (evt.type === 'unified_log') {
+          void stream.writeSSE({
+            event: 'unified_log',
+            data: JSON.stringify(evt.entry),
+          });
+        }
+      });
+      const keepAlive = setInterval(() => {
+        void stream.writeSSE({ event: 'ping', data: String(Date.now()) });
+      }, 15000);
+      c.req.raw.signal.addEventListener('abort', () => {
+        clearInterval(keepAlive);
+        unsubscribe();
+      });
+      while (!c.req.raw.signal.aborted) {
+        await stream.sleep(1000);
+      }
+      clearInterval(keepAlive);
+      unsubscribe();
+    });
+  });
+
   app.get('/calibration', async (c) => {
     const records = await container.store.listCalibrations();
     const corrections = await container.store.listCorrections();
@@ -526,6 +816,164 @@ export function createHttpApp(container: AppContainer): Hono {
 
   app.get('/adapter-switch', (c) => {
     return c.json({ adapters: container.getActiveAdapters() });
+  });
+
+  const assertLlmManagePermission = (role?: OperatorRole) => {
+    const resolvedRole = role ?? container.platformConfig.defaultRole;
+    const roleCfg = container.platformConfig.roles.find((r) => r.id === resolvedRole);
+    const perms = roleCfg?.permissions ?? [];
+    if (!perms.includes('agent:run') && !perms.includes('slo:configure')) {
+      throw new AppError(
+        403,
+        'FORBIDDEN',
+        `Role ${resolvedRole} is not permitted to configure AI reasoning`,
+        'Requires agent:run or slo:configure permission',
+        'error.forbidden',
+        { role: resolvedRole, permission: 'agent:run' }
+      );
+    }
+  };
+
+  const assertSafeLlmBaseUrl = (baseUrl?: string) => {
+    if (!baseUrl || !baseUrl.trim()) return;
+    let parsed: URL;
+    try {
+      parsed = new URL(baseUrl.trim());
+    } catch {
+      throw new AppError(
+        400,
+        'INVALID_INPUT',
+        'Invalid LLM Base URL',
+        'Provide a valid https:// URL',
+        'error.invalidInput',
+        { detail: 'baseUrl' }
+      );
+    }
+    const isHttps = parsed.protocol === 'https:';
+    const isLocalHttp =
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+    if (!isHttps && !isLocalHttp) {
+      throw new AppError(
+        400,
+        'INVALID_INPUT',
+        'Unsafe LLM Base URL protocol or host',
+        'Only https:// or local http://localhost endpoints are allowed',
+        'error.invalidInput',
+        { detail: 'baseUrl' }
+      );
+    }
+  };
+
+  app.get('/config/llm', (c) => {
+    return c.json({ llm: container.getLlmConfig() });
+  });
+
+  app.post('/config/llm', async (c) => {
+    const body = (await c.req.json()) as {
+      enabled?: boolean;
+      baseUrl?: string;
+      model?: string;
+      apiKey?: string;
+      role?: OperatorRole;
+    };
+    assertLlmManagePermission(body.role ?? c.req.header('X-Actor-Role'));
+    assertSafeLlmBaseUrl(body.baseUrl);
+    return c.json({ llm: container.updateLlmConfig(body), adapters: container.getActiveAdapters() });
+  });
+
+  app.post('/config/llm/test', async (c) => {
+    const body = (await c.req.json()) as {
+      baseUrl?: string;
+      model?: string;
+      apiKey?: string;
+      role?: OperatorRole;
+    };
+    assertLlmManagePermission(body.role ?? c.req.header('X-Actor-Role'));
+    assertSafeLlmBaseUrl(body.baseUrl);
+    const result = await container.testLlmConnection(body);
+    return c.json(result);
+  });
+
+  app.get('/config/github', (c) => {
+    return c.json({ github: container.getGitHubConfig() });
+  });
+
+  app.get('/config/git', (c) => {
+    return c.json({ git: container.getGitHubConfig() });
+  });
+
+  const handleGitConfigSave = async (c: {
+    req: { json: () => Promise<unknown>; header: (name: string) => string | undefined };
+    json: (data: unknown) => Response;
+  }) => {
+    const body = (await c.req.json()) as {
+      provider?: 'github' | 'gitlab' | 'gitea' | 'bitbucket' | 'custom';
+      baseUrl?: string;
+      enabled?: boolean;
+      owner?: string;
+      repo?: string;
+      baseBranch?: string;
+      token?: string;
+      role?: OperatorRole;
+    };
+    assertLlmManagePermission(body.role ?? c.req.header('X-Actor-Role'));
+    assertSafeLlmBaseUrl(body.baseUrl);
+    const saved = container.updateGitHubConfig(body);
+    return c.json({
+      github: saved,
+      git: saved,
+      adapters: container.getActiveAdapters(),
+    });
+  };
+
+  app.post('/config/github', handleGitConfigSave);
+  app.post('/config/git', handleGitConfigSave);
+
+  const handleGitConfigTest = async (c: {
+    req: { json: () => Promise<unknown>; header: (name: string) => string | undefined };
+    json: (data: unknown) => Response;
+  }) => {
+    const body = (await c.req.json()) as {
+      provider?: 'github' | 'gitlab' | 'gitea' | 'bitbucket' | 'custom';
+      baseUrl?: string;
+      owner?: string;
+      repo?: string;
+      token?: string;
+      role?: OperatorRole;
+    };
+    assertLlmManagePermission(body.role ?? c.req.header('X-Actor-Role'));
+    assertSafeLlmBaseUrl(body.baseUrl);
+    const result = await container.testGitHubConnection(body);
+    return c.json(result);
+  };
+
+  app.post('/config/github/test', handleGitConfigTest);
+  app.post('/config/git/test', handleGitConfigTest);
+
+  app.post('/auth/git', async (c) => {
+    const body = (await c.req.json()) as {
+      provider?: 'github' | 'gitlab' | 'gitea' | 'bitbucket' | 'custom';
+      baseUrl?: string;
+      token?: string;
+      role?: OperatorRole;
+    };
+    assertSafeLlmBaseUrl(body.baseUrl);
+    const verified = await container.verifyGitUserToken(body);
+    if (!verified.ok) {
+      throw new AppError(401, 'UNAUTHORIZED', verified.message, 'Verify Git provider token', 'error.forbidden');
+    }
+    return c.json({
+      authenticated: true,
+      user: {
+        id: `git-${verified.provider}-${verified.username}`,
+        name: verified.name,
+        email: verified.email,
+        username: verified.username,
+        provider: verified.provider,
+        role: body.role ?? container.platformConfig.defaultRole,
+      },
+    });
   });
 
   app.post('/adapter-switch', async (c) => {
