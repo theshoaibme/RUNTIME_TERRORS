@@ -3,6 +3,7 @@ import { ChevronsUpDownIcon, LogOutIcon, RotateCcwIcon, SettingsIcon } from "luc
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
+import { hasPermission } from "@/lib/routes"
 import { SidebarSettingsDialog } from "@/components/ops/SidebarSettingsDialog"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -29,6 +30,8 @@ export function SidebarUserMenu({
   const { t } = useLanguage()
   const { currentUser, role, degradedMode, setDegradedMode, resetDemo, logout } = useOps()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const canConfigureSystem =
+    hasPermission(role, "slo:configure") || hasPermission(role, "agent:run")
 
   if (!currentUser) return null
 
@@ -93,10 +96,12 @@ export function SidebarUserMenu({
                   <SettingsIcon />
                   <span>{t(UI_TEXT.settingsTitle)}</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem disabled={degradedMode} onClick={resetDemo}>
-                  <RotateCcwIcon />
-                  <span>{t(UI_TEXT.resetDemo)}</span>
-                </DropdownMenuItem>
+                {canConfigureSystem && (
+                  <DropdownMenuItem disabled={degradedMode} onClick={resetDemo}>
+                    <RotateCcwIcon />
+                    <span>{t(UI_TEXT.resetDemo)}</span>
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuGroup>
 
               <DropdownMenuSeparator />
@@ -115,6 +120,7 @@ export function SidebarUserMenu({
       <SidebarSettingsDialog
         degradedMode={degradedMode}
         onDegradedModeChange={setDegradedMode}
+        canConfigureSystem={canConfigureSystem}
         showBreadcrumb={showBreadcrumb}
         onShowBreadcrumbChange={onShowBreadcrumbChange}
         open={settingsOpen}

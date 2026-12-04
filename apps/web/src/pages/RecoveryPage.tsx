@@ -3,6 +3,7 @@ import { ShieldAlertIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { STATUS_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
+import { hasPermission } from "@/lib/routes"
 import { STAT_TONE } from "@/lib/status-styles"
 import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -47,8 +48,16 @@ export function RecoveryPage() {
     editPlanAction,
   } = useOps()
 
-  const canApprove = !degradedMode && (role === "sre" || role === "platform" || role === "owner")
-  const canExecute = !degradedMode && (role === "sre" || role === "platform")
+  const canApprove = !degradedMode && hasPermission(role, "incident:approve")
+  const canReject = !degradedMode && hasPermission(role, "incident:reject")
+  const canEscalate =
+    !degradedMode &&
+    (hasPermission(role, "incident:escalate") || hasPermission(role, "incident:propose"))
+  const canPropose = !degradedMode && hasPermission(role, "incident:propose")
+  const canExecute = !degradedMode && hasPermission(role, "incident:execute")
+  const canVerify = !degradedMode && hasPermission(role, "incident:verify")
+  const canClose = !degradedMode && hasPermission(role, "incident:close")
+  const canReopen = !degradedMode && hasPermission(role, "incident:reopen")
 
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState("")
@@ -159,6 +168,7 @@ export function RecoveryPage() {
       <TourTarget tourId="recovery-ladder">
         <RecoveryTimeline
           plan={activeScenario.plan}
+          canEdit={canPropose}
           canApprove={canApprove}
           canExecute={canExecute}
           onEdit={openEditor}
@@ -169,44 +179,55 @@ export function RecoveryPage() {
       </TourTarget>
 
       {/* Lifecycle Action Controls */}
-      <Card>
-        <CardContent className="flex flex-wrap justify-between gap-2 pt-6">
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" disabled={!canApprove} onClick={rejectToReview}>
-              {t(UI_TEXT.rejectBtn)}
-            </Button>
-            <Button variant="outline" size="sm" disabled={!canApprove} onClick={escalateIncident}>
-              {t(UI_TEXT.escalateBtn)}
-            </Button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {activeScenario.status === "RESOLVED" ? (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!canExecute}
-                onClick={() => reopenIncident(t(UI_TEXT.reopenReasonDefault))}
-              >
-                {t(UI_TEXT.reopenLabel)}
-              </Button>
-            ) : (
-              <>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={verifyRecovery}
-                  disabled={!canExecute || activeScenario.verifiedRecovered}
-                >
-                  {t(UI_TEXT.verifyBtn)}
+      {(canReject || canEscalate || canVerify || canClose || canReopen) && (
+        <Card>
+          <CardContent className="flex flex-wrap justify-between gap-2 pt-6">
+            <div className="flex flex-wrap gap-2">
+              {canReject && (
+                <Button variant="outline" size="sm" onClick={rejectToReview}>
+                  {t(UI_TEXT.rejectBtn)}
                 </Button>
-                <Button size="sm" disabled={!canExecute} onClick={closeIncident}>
-                  {t(UI_TEXT.closeIncidentBtn)}
+              )}
+              {canEscalate && (
+                <Button variant="outline" size="sm" onClick={escalateIncident}>
+                  {t(UI_TEXT.escalateBtn)}
                 </Button>
-              </>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {activeScenario.status === "RESOLVED" ? (
+                canReopen && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => reopenIncident(t(UI_TEXT.reopenReasonDefault))}
+                  >
+                    {t(UI_TEXT.reopenLabel)}
+                  </Button>
+                )
+              ) : (
+                <>
+                  {canVerify && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={verifyRecovery}
+                      disabled={activeScenario.verifiedRecovered}
+                    >
+                      {t(UI_TEXT.verifyBtn)}
+                    </Button>
+                  )}
+                  {canClose && (
+                    <Button size="sm" onClick={closeIncident}>
+                      {t(UI_TEXT.closeIncidentBtn)}
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Chain-of-Responsibility Safety Gates Timeline */}
       <TourTarget tourId="recovery-gates">

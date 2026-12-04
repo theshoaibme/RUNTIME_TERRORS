@@ -58,6 +58,7 @@ const FONT_SIZES: Record<FontSizeKey, string> = {
 interface SidebarSettingsDialogProps {
   degradedMode: boolean
   onDegradedModeChange: (checked: boolean) => void
+  canConfigureSystem?: boolean
   showBreadcrumb?: boolean
   onShowBreadcrumbChange?: (checked: boolean) => void
   open?: boolean
@@ -68,6 +69,7 @@ interface SidebarSettingsDialogProps {
 export function SidebarSettingsDialog({
   degradedMode,
   onDegradedModeChange,
+  canConfigureSystem = true,
   showBreadcrumb = true,
   onShowBreadcrumbChange,
   open,
@@ -375,7 +377,8 @@ export function SidebarSettingsDialog({
           )}
 
           {/* Client-Side Dynamic AI / LLM Configuration */}
-          <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3.5">
+          {canConfigureSystem && (
+            <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Label>{t(UI_TEXT.llmConfigTitle)}</Label>
@@ -426,6 +429,7 @@ export function SidebarSettingsDialog({
               </Button>
             </div>
           </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

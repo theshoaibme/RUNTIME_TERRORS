@@ -3,6 +3,7 @@ import { ShieldAlertIcon, ShieldCheckIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { AUTONOMY_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
+import { hasPermission } from "@/lib/routes"
 import { STAT_TONE } from "@/lib/status-styles"
 import type { AutonomyLevel, ReasoningAdapter, TelemetryAdapter } from "@/types/ops"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -47,6 +48,7 @@ export function AgentControlPage() {
   const [killOpen, setKillOpen] = useState(false)
   const {
     activeScenario,
+    role,
     autonomy,
     degradedMode,
     setAutonomy,
@@ -58,6 +60,9 @@ export function AgentControlPage() {
     setAdapters,
     answerClarification,
   } = useOps()
+
+  const canRunAgent = !degradedMode && hasPermission(role, "agent:run")
+  const canKillSwitch = !degradedMode && hasPermission(role, "agent:kill_switch")
 
   const steps = activeScenario.trajectory
   const passCount = steps.filter((s) => s.guardrailStatus === "pass").length
@@ -73,45 +78,50 @@ export function AgentControlPage() {
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.agentTitle)}</h1>
 
         <TourTarget tourId="agent-killswitch" className="flex flex-wrap gap-2">
-          <LlmConfigDialog
-            disabled={degradedMode}
-            onSaved={(cfg) => {
-              if (cfg.enabled) setAdapters({ reasoningAdapter: "llm" })
-            }}
-          />
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={degradedMode}
-            onClick={() => void runAgentOnActive()}
-          >
-            {t(UI_TEXT.runAgentLabel)}
-          </Button>
-          <Button variant="outline" size="sm" disabled={degradedMode} onClick={takeOverAgent}>
-            {t(UI_TEXT.takeOverLabel)}
-          </Button>
-          <AlertDialog open={killOpen} onOpenChange={setKillOpen}>
-            <AlertDialogTrigger render={<Button variant="destructive" size="sm" disabled={degradedMode} />}>
-              {t(UI_TEXT.killSwitch)}
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{t(UI_TEXT.killSwitchTitle)}</AlertDialogTitle>
-                <AlertDialogDescription>{t(UI_TEXT.killSwitchDesc)}</AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>{t(UI_TEXT.cancel)}</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={() => {
-                    triggerKillSwitch()
-                    setKillOpen(false)
-                  }}
-                >
-                  {t(UI_TEXT.confirmStop)}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          {canRunAgent && (
+            <>
+              <LlmConfigDialog
+                disabled={degradedMode}
+                onSaved={(cfg) => {
+                  if (cfg.enabled) setAdapters({ reasoningAdapter: "llm" })
+                }}
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void runAgentOnActive()}
+              >
+                {t(UI_TEXT.runAgentLabel)}
+              </Button>
+              <Button variant="outline" size="sm" onClick={takeOverAgent}>
+                {t(UI_TEXT.takeOverLabel)}
+              </Button>
+            </>
+          )}
+          {canKillSwitch && (
+            <AlertDialog open={killOpen} onOpenChange={setKillOpen}>
+              <AlertDialogTrigger render={<Button variant="destructive" size="sm" />}>
+                {t(UI_TEXT.killSwitch)}
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{t(UI_TEXT.killSwitchTitle)}</AlertDialogTitle>
+                  <AlertDialogDescription>{t(UI_TEXT.killSwitchDesc)}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>{t(UI_TEXT.cancel)}</AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={() => {
+                      triggerKillSwitch()
+                      setKillOpen(false)
+                    }}
+                  >
+                    {t(UI_TEXT.confirmStop)}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
         </TourTarget>
       </div>
 
@@ -162,6 +172,7 @@ export function AgentControlPage() {
         />
       </div>
 
+      {canRunAgent && (
       <div className="grid gap-6 md:grid-cols-2">
         {/* Autonomy Selector */}
         <TourTarget tourId="agent-autonomy">
@@ -244,6 +255,7 @@ export function AgentControlPage() {
         </Card>
         </TourTarget>
       </div>
+      )}
 
       {/* ReUI Agent Stats Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

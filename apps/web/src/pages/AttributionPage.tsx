@@ -3,6 +3,7 @@ import { AlertTriangleIcon, CheckCircle2Icon, XCircleIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
+import { hasPermission } from "@/lib/routes"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -46,7 +47,8 @@ import { TourTarget } from "@/components/ui/tour"
 
 export function AttributionPage() {
   const { t } = useLanguage()
-  const { activeScenario, degradedMode, correctAttribution } = useOps()
+  const { activeScenario, degradedMode, role, correctAttribution } = useOps()
+  const canCorrect = !degradedMode && hasPermission(role, "incident:propose")
   const attr = activeScenario.attribution
 
   const [open, setOpen] = useState(false)
@@ -71,10 +73,11 @@ export function AttributionPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.attrTitle)}</h1>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger render={<Button variant="outline" size="sm" disabled={degradedMode} />}>
-            {t(UI_TEXT.correctCauseBtn)}
-          </DialogTrigger>
+        {canCorrect && (
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger render={<Button variant="outline" size="sm" />}>
+              {t(UI_TEXT.correctCauseBtn)}
+            </DialogTrigger>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>{t(UI_TEXT.correctCauseBtn)}</DialogTitle>
@@ -114,6 +117,7 @@ export function AttributionPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+        )}
       </div>
 
       {/* ReUI Attribution Stats Row */}
