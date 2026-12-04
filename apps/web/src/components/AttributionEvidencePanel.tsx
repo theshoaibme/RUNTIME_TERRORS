@@ -1,6 +1,9 @@
 import { t, type Locale } from '@cha-bagan/i18n';
 import { useState } from 'react';
-import { Badge, Button, Card, CardTitle } from './ui/primitives';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import { Input } from './ui/input';
 
 export interface AttributionView {
   objectKind: string;
@@ -13,22 +16,30 @@ export interface AttributionView {
   actor: string;
   mechanism: string;
   failureMode: string;
+  failureModeMessage?: { key: string; params?: Record<string, string | number> };
   ruledOut: string[];
+  ruledOutMessages?: Array<{ key: string; params?: Record<string, string | number> }>;
   evidenceLinks: Array<{ type: string; id: string; query: string; summary: string }>;
   missingEvidenceGaps: string[];
+  missingEvidenceGapMessages?: Array<{ key: string; params?: Record<string, string | number> }>;
   operatorCorrected?: boolean;
 }
 
 export function AttributionEvidencePanel({
   locale,
   serviceId,
+  incidentStatus,
+  clarificationPrompt,
   controlPlaneKinds = [],
   attribution,
   onConfirm,
   onDecline,
+  onAnswerClarification,
 }: {
   locale: Locale;
   serviceId?: string;
+  incidentStatus?: string;
+  clarificationPrompt?: string;
   controlPlaneKinds?: string[];
   attribution: AttributionView | null;
   onConfirm: (payload: {
@@ -41,19 +52,22 @@ export function AttributionEvidencePanel({
     ruled_out: string[];
   }) => void;
   onDecline: () => void;
+  onAnswerClarification?: (answer: string) => void;
 }) {
   const [objectName, setObjectName] = useState(attribution?.objectName ?? serviceId ?? '');
   const [field, setField] = useState(attribution?.field ?? '');
   const [selectedQuery, setSelectedQuery] = useState<string | null>(null);
+  const [clarificationAnswer, setClarificationAnswer] = useState('');
 
   return (
-    <Card className="space-y-4">
-      <div className="flex items-center justify-between">
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle>{t(locale, 'attribution.title')}</CardTitle>
         {attribution?.operatorCorrected && (
           <Badge variant="warning">{t(locale, 'attribution.correctedBadge')}</Badge>
         )}
-      </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
 
       {!attribution ? (
         <div className="rounded-md bg-amber-50 p-3 text-xs text-amber-900">
@@ -97,9 +111,11 @@ export function AttributionEvidencePanel({
               {t(locale, 'attribution.ruledOut')}
             </h3>
             <ul className="list-disc space-y-1 pl-4 text-xs text-slate-700">
-              {attribution.ruledOut.map((r, idx) => (
-                <li key={idx}>{r}</li>
-              ))}
+              {(attribution.ruledOutMessages ?? []).length > 0
+                ? attribution.ruledOutMessages!.map((m, idx) => (
+                    <li key={idx}>{t(locale, m.key, m.params)}</li>
+                  ))
+                : attribution.ruledOut.map((r, idx) => <li key={idx}>{r}</li>)}
             </ul>
           </div>
 
@@ -135,16 +151,41 @@ export function AttributionEvidencePanel({
         </>
       )}
 
+      {incidentStatus === 'NEEDS_REVIEW' && onAnswerClarification && (
+        <div className="rounded-md bg-amber-50 p-3 text-xs space-y-2">
+          <div className="font-semibold text-amber-900">{t(locale, 'agent.clarificationTitle')}</div>
+          {clarificationPrompt && <div className="text-amber-800">{clarificationPrompt}</div>}
+          <div className="flex flex-wrap gap-2">
+            <Input
+              value={clarificationAnswer}
+              onChange={(e) => setClarificationAnswer(e.target.value)}
+              placeholder={t(locale, 'agent.clarificationPlaceholder')}
+              className="h-8 flex-1 bg-white text-xs"
+            />
+            <Button
+              size="sm"
+              onClick={() => {
+                if (!clarificationAnswer.trim()) return;
+                onAnswerClarification(clarificationAnswer);
+                setClarificationAnswer('');
+              }}
+            >
+              {t(locale, 'agent.clarificationSubmit')}
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-2 pt-2">
-        <input
+        <Input
           value={objectName}
           onChange={(e) => setObjectName(e.target.value)}
-          className="h-8 rounded-md bg-slate-100 px-2 text-xs font-mono"
+          className="h-8 w-44 font-mono text-xs"
         />
-        <input
+        <Input
           value={field}
           onChange={(e) => setField(e.target.value)}
-          className="h-8 w-64 rounded-md bg-slate-100 px-2 text-xs font-mono"
+          className="h-8 w-64 font-mono text-xs"
         />
         <Button
           size="sm"
@@ -166,6 +207,7 @@ export function AttributionEvidencePanel({
           {t(locale, 'attribution.decline')}
         </Button>
       </div>
+      </CardContent>
     </Card>
   );
 }

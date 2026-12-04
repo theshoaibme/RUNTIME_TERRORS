@@ -68,3 +68,8 @@ Role switcher in `TopBar` backed by `config/platform.config.json`:
 - Platform health: worker status, outbox queue depth & age, action success/failure counts, API request rate & latency.
 - **Three Required `14B` Alerts** with firing & clearing evidence: (1) indicator crosses page burn threshold, (2) worker stalls / queue age exceeds threshold, (3) self-healing controller reverts a platform action.
 - **Degraded Mode Banner (`14C`):** Clearly labelled read-only mode when telemetry backend, OTel Collector, or LLM adapter is unavailable.
+
+
+## Verified Implementation Sync
+- Consolidated `apps/web` onto `App.tsx` + `components/ui/*`, removed orphaned `pages/`, `OpsShell.tsx`, `OpsContext.tsx`, `src/i18n/`, and `types/ops.ts`, and resolved both `react-hooks/set-state-in-effect` ESLint errors.
+- Fixed `AttributionEvidencePanel` resync on incident switch (`key={activeIncident.id}`), localized all remaining strings in `@cha-bagan/i18n` (`en`/`bn`), and added Plan Editor, Agent Take Over, Clarification Prompt, Latency SLI + `/slo/export`, PIR Viewer, Platform Self-Rollback, and `14B` live observability metrics/alert windows.

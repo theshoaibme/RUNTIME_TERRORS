@@ -94,3 +94,9 @@ All services, routes, journeys, thresholds, and control-plane objects are loaded
 - **Errata #10 (Separate Timestamps):** Record commit, merge, and sync timestamps separately so `02:01` commit / `02:05` onset does not contradict a `02:00–02:05` fixture window.
 - **Errata #11 (Additional Clarifications):** `22 min` at `14.2%` ≈ `7%` of 30d budget; tiers 3–4 usually ticket; `"30 s"` holds for Argo CD (not Flux); `fx-rates` trap is label normalization.
 - **Appendix C Worked Budget:** `99.9%` over 30 days = `0.1%` budget (`~259,200` failed of `259,200,000` requests at `100 req/s`). A 5-minute window (`30,000` reqs) at `14.2%` = `4,260` failed (`1.64%` of 30d budget in 5 min, `142×` burn).
+
+
+## Verified Implementation Sync
+- `computeSliFromCounterWindow` wired into `IncidentService.computeCounterWindowSli` and exposed via `GET /slo/counters` with full exclusion counterfactuals (`canary_route`, `mesh_local_ratelimit`, `retry_deduplication`).
+- `evaluateCounterSeriesWithRollover` detects missing-minute scrape gaps (`delta_t > 60s`), and `computeSliFromMetrics` sets `noDataAlert: true` when metric series are empty (no silent `30000` fallback).
+- `perMerchantMinRequests`, `perMerchantErrorBudgetMultiplier`, and `verificationHoldPeriodSeconds` externalized in `config/slo.config.json`.

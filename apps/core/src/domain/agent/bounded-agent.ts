@@ -51,7 +51,13 @@ export function determineSeverityAndBlastRadius(params: {
   const subsetErrorThreshold = sloConfig.severityThresholds?.subsetUserVisibleErrorRate ?? 0.002;
   const internalErrorThreshold = sloConfig.severityThresholds?.internalAnomalyErrorRate ?? 0.01;
 
-  const affectedPods = hasPodCrash ? [`${serviceId}-pod-2`] : [];
+  const podSuffix = sloConfig.podSuffix ?? 'pod-2';
+  const affectedPods = hasPodCrash
+    ? [
+        metrics.find((m) => m.name === 'kube_pod_status_ready' && m.value === 0)?.labels.pod ??
+          `${serviceId}-${podSuffix}`,
+      ]
+    : [];
   const affectedRoutes =
     sliReport.latencySli?.affectedRoutes.length
       ? sliReport.latencySli.affectedRoutes
@@ -177,6 +183,7 @@ export function buildRecoveryLadderPlan(params: {
       target,
       parameters: {
         field: attr?.field ?? 'unknown',
+        currentValue: attr?.currentValue ?? 'unknown',
         revertTo: attr?.previousValue ?? 'unknown',
         via: s.via ?? 'simulated',
       },

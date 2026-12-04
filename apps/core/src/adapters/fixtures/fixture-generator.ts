@@ -169,9 +169,14 @@ export function loadOrGenerateScenario(scenarioId: string, fixturesDir?: string)
   // Check if external fixtures exist on disk first
   if (fixturesDir) {
     const candidates = [
-      join(fixturesDir, 'corrected', `scenario-${id}.compact.json`),
-      join(fixturesDir, 'advanced', `scenario-${id}.compact.json`),
       join(fixturesDir, `scenario-${id}.compact.json`),
+      join(fixturesDir, `scenario-${id}.json`),
+      join(fixturesDir, 'advanced', `scenario-${id}.compact.json`),
+      join(fixturesDir, 'advanced', `scenario-${id}.json`),
+      join(fixturesDir, 'agentic', `scenario-${id}.compact.json`),
+      join(fixturesDir, 'agentic', `scenario-${id}.json`),
+      join(fixturesDir, 'corrected', `scenario-${id}.compact.json`),
+      join(fixturesDir, 'corrected', `scenario-${id}.json`),
     ];
     for (const filePath of candidates) {
       if (existsSync(filePath)) {
@@ -180,6 +185,23 @@ export function loadOrGenerateScenario(scenarioId: string, fixturesDir?: string)
         };
         if (raw.compact_requests && !raw.requests?.length) {
           raw.requests = expandCompactRequests(raw.compact_requests);
+        }
+        // Rebase relative fixture timestamps to current wall clock so time-window guards
+        // (e.g. humanRecencyMinutes=30 vs 22m-ago commit) remain invariant over time.
+        const anchorMs = new Date(raw.windowEnd).getTime();
+        if (Number.isFinite(anchorMs)) {
+          const offsetMs = Date.now() - anchorMs;
+          const shiftIso = (iso: string) => new Date(new Date(iso).getTime() + offsetMs).toISOString();
+          raw.windowStart = shiftIso(raw.windowStart);
+          raw.windowEnd = shiftIso(raw.windowEnd);
+          raw.requests = raw.requests.map((r) => ({ ...r, timestamp: shiftIso(r.timestamp) }));
+          raw.metrics = raw.metrics.map((m) => ({
+            ...m,
+            window_start: shiftIso(m.window_start),
+            window_end: shiftIso(m.window_end),
+          }));
+          raw.logs = raw.logs.map((l) => ({ ...l, timestamp: shiftIso(l.timestamp) }));
+          raw.changes = raw.changes.map((c) => ({ ...c, committed_at: shiftIso(c.committed_at) }));
         }
         return raw;
       }
@@ -610,10 +632,111 @@ export function loadOrGenerateScenario(scenarioId: string, fixturesDir?: string)
       };
     }
 
+    case 'M': {
+      const compact = buildCompactRequests({
+        windowStart,
+        total: 30000,
+        failCount: 3600,
+        retryCount: 6000,
+      });
+      return {
+        scenarioId: 'M',
+        windowStart,
+        windowEnd,
+        requests: expandCompactRequests(compact),
+        metrics: [
+          { id: 'MET-M-1', name: 'upstream_rq_retry', labels: { service: 'payments-api' }, window_start: windowStart, window_end: windowEnd, value: 6000 },
+          { id: 'MET-M-2', name: 'upstream_rq_retry_overflow', labels: { service: 'ledger-service' }, window_start: windowStart, window_end: windowEnd, value: 1200 },
+        ],
+        logs: [
+          { id: 'LOG-M-1', timestamp: windowStart, service: 'payments-api', level: 'ERROR', message: '503 URX retry_overflow: post-revert retry storm sustaining overload', trace_id: 'tr-M-1', response_flags: 'URX', reporter: 'source' },
+        ],
+        spans: [
+          { id: 'SPN-M-1', trace_id: 'tr-M-1', span_id: 'sp-M-1', parent_span_id: null, service: 'payments-api', span_kind: 'CLIENT', status_code: 503, duration_ms: 85, attributes: { response_flags: 'URX', reporter: 'source', post_revert_storm: true } },
+        ],
+        changes: [
+          {
+            ...defaultChanges[0],
+            id: 'CFG-M-REVERT',
+            field: 'spec.trafficPolicy.connectionPool.http.maxRetries',
+            previous_value: '2',
+            current_value: '2',
+            actor_type: 'bot',
+            message: 'revert: maxConnections restored 20 -> 200 (retry storm persists)',
+          },
+        ],
+        metadata: { metastableRetryStorm: true, causeRemoved: true, symptomPersists: true },
+      };
+    }
+
+    case 'O': {
+      const compact = buildCompactRequests({ windowStart, total: 30000, failCount: 4260 });
+      const alertingServices = Array.from({ length: 15 }, (_, idx) => `svc-${String(idx + 1).padStart(2, '0')}`);
+      return {
+        scenarioId: 'O',
+        windowStart,
+        windowEnd,
+        requests: expandCompactRequests(compact),
+        metrics: [
+          { id: 'MET-O-1', name: 'upstream_cx_overflow', labels: { service: 'ledger-service' }, window_start: windowStart, window_end: windowEnd, value: 4260 },
+          ...alertingServices.map((svc, idx) => ({
+            id: `MET-O-SVC-${idx + 1}`,
+            name: 'edge_requests_failed',
+            labels: { service: svc },
+            window_start: windowStart,
+            window_end: windowEnd,
+            value: 180 + idx * 10,
+          })),
+        ],
+        logs: alertingServices.map((svc, idx) => ({
+          id: `LOG-O-${idx + 1}`,
+          timestamp: windowStart,
+          service: svc,
+          level: 'ERROR' as const,
+          message: `503 UO upstream ledger-service connection pool overflow`,
+          trace_id: `tr-O-${idx + 1}`,
+          response_flags: 'UO' as const,
+          reporter: 'source' as const,
+        })),
+        spans: alertingServices.map((svc, idx) => ({
+          id: `SPN-O-${idx + 1}`,
+          trace_id: `tr-O-${idx + 1}`,
+          span_id: `sp-O-${idx + 1}`,
+          parent_span_id: null,
+          service: svc,
+          span_kind: 'CLIENT' as const,
+          status_code: 503,
+          duration_ms: 6,
+          attributes: { response_flags: 'UO', reporter: 'source', upstream: 'ledger-service' },
+        })),
+        changes: [{ ...defaultChanges[0], id: 'CFG-O-1', actor_type: 'bot' }],
+        metadata: { alertingServicesCount: 15, totalServicesCount: 22, rootService: 'ledger-service' },
+      };
+    }
+
+    case 'R': {
+      const compact = buildCompactRequests({ windowStart, total: 30000, failCount: 4260 });
+      return {
+        scenarioId: 'R',
+        windowStart,
+        windowEnd,
+        requests: expandCompactRequests(compact),
+        metrics: [
+          { id: 'MET-R-1', name: 'upstream_cx_overflow', labels: { service: 'ledger-service' }, window_start: windowStart, window_end: windowEnd, value: 4260 },
+          { id: 'MET-R-2', name: 'upstream_rq_pending_overflow', labels: { service: 'ledger-service' }, window_start: windowStart, window_end: windowEnd, value: 4260 },
+        ],
+        logs: [
+          { id: 'LOG-R-1', timestamp: windowStart, service: 'payments-api', level: 'ERROR', message: '503 UO upstream_reset_before_response_started{overflow}', trace_id: 'tr-R-1', response_flags: 'UO', reporter: 'source' },
+        ],
+        spans: [
+          { id: 'SPN-R-1', trace_id: 'tr-R-1', span_id: 'sp-R-1', parent_span_id: null, service: 'payments-api', span_kind: 'CLIENT', status_code: 503, duration_ms: 4, attributes: { response_flags: 'UO', reporter: 'source' }, is_orphan: true },
+        ],
+        changes: [{ ...defaultChanges[0], id: 'CFG-R-1', actor_type: 'bot' }],
+        metadata: { faultyModelScript: LLM_FAULTS_SCRIPT },
+      };
+    }
+
     case 'A':
-    case 'M':
-    case 'O':
-    case 'R':
     default: {
       const compact = buildCompactRequests({
         windowStart,
@@ -648,7 +771,6 @@ export function loadOrGenerateScenario(scenarioId: string, fixturesDir?: string)
           },
         ],
         changes: [{ ...defaultChanges[0], actor_type: 'bot' }],
-        metadata: id === 'M' ? { metastableRetryStorm: true } : id === 'O' ? { alertingServicesCount: 15 } : undefined,
       };
     }
   }

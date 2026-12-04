@@ -45,8 +45,9 @@ The workspace is a **Bun + Turborepo** monorepo (`package.json`):
 - `otel/` & `nginx/` & `docker-compose.yml` — OTel Collector Contrib config, Nginx load balancer, and multi-instance container orchestration.
 
 ### Baseline Verification Snapshot
-- `bun run test`: `@cha-bagan/web` (4 pass / 1 file) and `@cha-bagan/i18n` (1 pass / 1 file) pass; `@cha-bagan/core` has 21 tests across 5 files with 20 passing and 1 current failure (`Loads custom SLO_CONFIG_PATH and PLATFORM_CONFIG_PATH overrides without default IDs` in `apps/core/tests/replay-and-scenarios.test.ts:329`).
-- `bun run typecheck`: TypeScript `--noEmit` passes across all 3 packages.
+- `bun run test --force`: `@cha-bagan/web` (4 pass / 1 file), `@cha-bagan/i18n` (1 pass / 1 file), and `@cha-bagan/core` (29+ pass / 0 fail across 6+ test files, including `workstreams-verification.test.ts` and full-stack workstream tests).
+- `bun run typecheck`, `bun run lint`, `bun run build`, and `docker compose config -q`: 0 errors across all 3 packages (`@cha-bagan/core`, `@cha-bagan/i18n`, `@cha-bagan/web`) and container orchestration.
+- Materialized `fixtures/` on disk (`index.json`, `scenario-A..H.compact.json`, `corrected/`, `advanced/`, `agentic/`) and live OTel backends (`prometheus`, `loki`, `tempo`) wired via `otel/otel-collector-contrib.yaml`.
 
 ---
 

@@ -1,5 +1,8 @@
 import { t, type Locale } from '@cha-bagan/i18n';
-import { Badge, Button, Card, CardTitle, Select } from './ui/primitives';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import { NativeSelect, NativeSelectOption } from './ui/native-select';
 
 export interface TrajectoryStepView {
   id: string;
@@ -32,6 +35,7 @@ export function AgentControlPanel({
   onChangeAutonomy,
   onToggleKillSwitch,
   onRunAgent,
+  onTakeover,
 }: {
   locale: Locale;
   autonomyLevel: string;
@@ -41,31 +45,39 @@ export function AgentControlPanel({
   onChangeAutonomy: (level: string) => void;
   onToggleKillSwitch: (active: boolean) => void;
   onRunAgent: () => void;
+  onTakeover?: () => void;
 }) {
   return (
-    <Card className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <Card>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
         <CardTitle>{t(locale, 'agent.title')}</CardTitle>
         {killSwitchActive && (
           <Badge variant="destructive">{t(locale, 'agent.killSwitchActive')}</Badge>
         )}
-      </div>
+      </CardHeader>
 
+      <CardContent className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2">
           <span className="text-xs text-slate-600">{t(locale, 'agent.autonomy')}:</span>
-          <Select value={autonomyLevel} onChange={(e) => onChangeAutonomy(e.target.value)}>
+          <NativeSelect value={autonomyLevel} onChange={(e) => onChangeAutonomy(e.target.value)}>
             {autonomyLevels.map((lvl) => (
-              <option key={lvl.id} value={lvl.id}>
+              <NativeSelectOption key={lvl.id} value={lvl.id}>
                 {t(locale, lvl.labelKey)}
-              </option>
+              </NativeSelectOption>
             ))}
-          </Select>
+          </NativeSelect>
         </div>
 
         <Button size="sm" onClick={onRunAgent}>
           {t(locale, 'agent.run')}
         </Button>
+
+        {onTakeover && (
+          <Button size="sm" variant="secondary" onClick={onTakeover}>
+            {t(locale, 'agent.takeover')}
+          </Button>
+        )}
 
         <Button
           size="sm"
@@ -89,7 +101,7 @@ export function AgentControlPanel({
                     #{step.stepNumber} {step.tool}
                   </span>
                   <span className="text-slate-500">
-                    {step.durationMs}ms · {step.tokensUsed} tok
+                    {step.durationMs}ms · {step.tokensUsed} {t(locale, 'agent.tokensSuffix')}
                   </span>
                 </div>
                 <div className="text-slate-700">{step.reasoningSummary}</div>
@@ -106,6 +118,7 @@ export function AgentControlPanel({
           </div>
         )}
       </div>
+      </CardContent>
     </Card>
   );
 }

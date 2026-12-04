@@ -4,6 +4,15 @@
   "approvalRole": "platform-engineer",
   "defaultScenarioId": "A",
   "defaultServiceId": "payments-api",
+  "domainDefaults": {
+    "podObjectKind": "Pod",
+    "upstreamObjectKind": "UpstreamDependency",
+    "latencyBaselineLabel": "<=300ms",
+    "healthyStatusLabel": "healthy",
+    "crashLoopStatusLabel": "CrashLoopBackOff",
+    "saturatedStatusLabel": "saturated",
+    "systemObservationActor": "system-observation"
+  },
   "roles": [
     {
       "id": "sre-on-call",

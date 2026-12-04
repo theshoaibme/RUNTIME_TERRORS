@@ -58,3 +58,8 @@
   - [ ] Role switching, `en`/`bn` toggle, `L0–L3` autonomy, Kill Switch, Plan Editor, and Closure Gate work live.
   - [ ] Zero committed secrets (`.env.example` placeholders only); `README.md` documents setup, roles, seed/reset, AI approach, and limitations.
   - [ ] Final commit hash recorded for judging panel at code freeze.
+
+
+## Verified Implementation Sync
+- Materialized `fixtures/index.json`, `fixtures/scenario-A..H.compact.json`, `fixtures/corrected/`, `fixtures/advanced/`, and `fixtures/agentic/` on disk, with differentiated telemetry for `A, M, O, R` and localized `SCENARIO_CATALOG`.
+- Added automated tests covering all 6 workstreams and verified `typecheck`, `lint`, `test --force`, `build`, and `docker compose config -q`.
