@@ -732,6 +732,42 @@ export const UI_TEXT = {
     bn: "নিরাপত্তা গার্ডরেল দ্বারা ব্লক ও কোয়ারেন্টাইন করা হয়েছে",
     en: "Blocked and quarantined by safety guardrail",
   },
+  scenarioRunnerTitle: {
+    bn: "সিনারিও রিপ্লে (A–R)",
+    en: "Scenario Replay (A–R)",
+  },
+  latencySliTitle: {
+    bn: "ল্যাটেন্সি ও পার-মার্চেন্ট এসএলআই (R8)",
+    en: "Latency & Per-Merchant SLI (R8)",
+  },
+  scrapeGapLabel: {
+    bn: "স্ক্র্যাপ গ্যাপ / নো-ডেটা",
+    en: "Scrape Gaps / No-Data",
+  },
+  exportOpenSlo: {
+    bn: "OpenSLO এক্সপোর্ট",
+    en: "Export OpenSLO",
+  },
+  exportPromRules: {
+    bn: "Prometheus রুলস এক্সপোর্ট",
+    en: "Export Prometheus Rules",
+  },
+  causeRemovedLabel: {
+    bn: "মূল কারণ দূর হয়েছে",
+    en: "Cause Removed",
+  },
+  symptomResolvedLabel: {
+    bn: "উপসর্গ সমাধান হয়েছে",
+    en: "Symptom Resolved",
+  },
+  runAgentBtn: {
+    bn: "এআই এজেন্ট চালান",
+    en: "Run Agent Loop",
+  },
+  alertsTitleDynamic: {
+    bn: "প্ল্যাটফর্ম সতর্কতা",
+    en: "Platform Alerts",
+  },
 }
 
 export const SCENARIO_LABELS: Record<string, LocalizedText> = {

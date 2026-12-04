@@ -256,6 +256,7 @@ export async function fetchBackendState(): Promise<{
   const incidents: ScenarioIncident[] = detailed.map(({ incident, history, trajectory }) => {
     const sli = incident.sliReport ?? {}
     const attr = incident.attribution
+    const cause = attr?.cause ?? (attr?.objectKind || attr?.objectName ? attr : null)
     const evidence = attr?.evidenceLinks ?? []
     const metricEv = evidence.find((e) => e.type === "metric")
     const logEv = evidence.find((e) => e.type === "log")
