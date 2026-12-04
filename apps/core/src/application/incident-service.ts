@@ -45,7 +45,7 @@ import type { SelfTelemetryService } from './self-telemetry';
 
 export class AppError extends Error {
   constructor(
-    public readonly statusCode: 400 | 403 | 404 | 409 | 422 | 503,
+    public readonly statusCode: 400 | 401 | 403 | 404 | 409 | 422 | 503,
     public readonly code: string,
     message: string,
     public readonly detail: string,
