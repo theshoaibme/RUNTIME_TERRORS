@@ -10,9 +10,7 @@ import {
   HeartPulseIcon,
   LanguagesIcon,
   LayoutDashboardIcon,
-  LogOutIcon,
   MoonIcon,
-  RotateCcwIcon,
   ScrollTextIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
@@ -31,7 +29,7 @@ import { BrandLogo } from "@/components/ops/BrandLogo"
 import { NotificationBellDrawer } from "@/components/ops/NotificationBellDrawer"
 import { ProfileDropdownMenu } from "@/components/ops/ProfileDropdownMenu"
 import { HeaderGuideMenu, RoleGuideTourDialog } from "@/components/ops/RoleGuideTour"
-import { SidebarSettingsDialog } from "@/components/ops/SidebarSettingsDialog"
+import { SidebarUserMenu } from "@/components/ops/SidebarUserMenu"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   Breadcrumb,
@@ -99,10 +97,7 @@ export function OpsShell() {
     activeNav,
     setActiveNav,
     degradedMode,
-    setDegradedMode,
     autonomy,
-    logout,
-    resetDemo,
   } = useOps()
 
   const [guideOpen, setGuideOpen] = useState(false)
@@ -230,82 +225,66 @@ export function OpsShell() {
             </SidebarGroupContent>
           </SidebarGroup>
         </SidebarContent>
-        <SidebarFooter className="flex flex-col gap-3 p-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1">
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={
-                        backendConnected
-                          ? t(UI_TEXT.backendLiveBadge)
-                          : t(UI_TEXT.backendOfflineBadge)
-                      }
-                    />
-                  }
-                >
-                  {backendConnected ? (
-                    <WifiIcon className="text-emerald-600 dark:text-emerald-400" />
-                  ) : (
-                    <WifiOffIcon className="text-muted-foreground" />
-                  )}
-                </TooltipTrigger>
-                <TooltipContent side="top">
-                  {backendConnected ? t(UI_TEXT.backendLiveBadge) : t(UI_TEXT.backendOfflineBadge)}
-                </TooltipContent>
-              </Tooltip>
+        <SidebarFooter className="flex flex-col gap-2 p-3">
+          <div className="flex items-center gap-1 px-1">
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={
+                      backendConnected
+                        ? t(UI_TEXT.backendLiveBadge)
+                        : t(UI_TEXT.backendOfflineBadge)
+                    }
+                  />
+                }
+              >
+                {backendConnected ? (
+                  <WifiIcon className="text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <WifiOffIcon className="text-muted-foreground" />
+                )}
+              </TooltipTrigger>
+              <TooltipContent side="top">
+                {backendConnected ? t(UI_TEXT.backendLiveBadge) : t(UI_TEXT.backendOfflineBadge)}
+              </TooltipContent>
+            </Tooltip>
 
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={
-                        degradedMode
-                          ? t(UI_TEXT.degradedBadge)
-                          : autonomy === "L0"
-                            ? t(UI_TEXT.killSwitchActiveBadge)
-                            : `${autonomy} • ${t(UI_TEXT.liveHealthyBadge)}`
-                      }
-                    />
-                  }
-                >
-                  {degradedMode || autonomy === "L0" ? (
-                    <ShieldAlertIcon className="text-destructive" />
-                  ) : (
-                    <ShieldCheckIcon className="text-emerald-600 dark:text-emerald-400" />
-                  )}
-                </TooltipTrigger>
-                <TooltipContent side="top">
-                  {degradedMode
-                    ? t(UI_TEXT.degradedBadge)
-                    : autonomy === "L0"
-                      ? t(UI_TEXT.killSwitchActiveBadge)
-                      : `${autonomy} • ${t(UI_TEXT.liveHealthyBadge)}`}
-                </TooltipContent>
-              </Tooltip>
-            </div>
-
-            <SidebarSettingsDialog
-              degradedMode={degradedMode}
-              onDegradedModeChange={setDegradedMode}
-            />
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={
+                      degradedMode
+                        ? t(UI_TEXT.degradedBadge)
+                        : autonomy === "L0"
+                          ? t(UI_TEXT.killSwitchActiveBadge)
+                          : `${autonomy} • ${t(UI_TEXT.liveHealthyBadge)}`
+                    }
+                  />
+                }
+              >
+                {degradedMode || autonomy === "L0" ? (
+                  <ShieldAlertIcon className="text-destructive" />
+                ) : (
+                  <ShieldCheckIcon className="text-emerald-600 dark:text-emerald-400" />
+                )}
+              </TooltipTrigger>
+              <TooltipContent side="top">
+                {degradedMode
+                  ? t(UI_TEXT.degradedBadge)
+                  : autonomy === "L0"
+                    ? t(UI_TEXT.killSwitchActiveBadge)
+                    : `${autonomy} • ${t(UI_TEXT.liveHealthyBadge)}`}
+              </TooltipContent>
+            </Tooltip>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="outline" size="sm" disabled={degradedMode} onClick={resetDemo}>
-              <RotateCcwIcon data-icon="inline-start" />
-              {t(UI_TEXT.resetDemo)}
-            </Button>
-            <Button variant="outline" size="sm" onClick={logout}>
-              <LogOutIcon data-icon="inline-start" />
-              {t(UI_TEXT.logoutBtn)}
-            </Button>
-          </div>
+          <SidebarUserMenu />
         </SidebarFooter>
       </Sidebar>
 

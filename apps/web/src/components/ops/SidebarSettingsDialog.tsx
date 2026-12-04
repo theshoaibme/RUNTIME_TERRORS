@@ -58,11 +58,17 @@ const FONT_SIZES: Record<FontSizeKey, string> = {
 interface SidebarSettingsDialogProps {
   degradedMode: boolean
   onDegradedModeChange: (checked: boolean) => void
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  showTrigger?: boolean
 }
 
 export function SidebarSettingsDialog({
   degradedMode,
   onDegradedModeChange,
+  open,
+  onOpenChange,
+  showTrigger = true,
 }: SidebarSettingsDialogProps) {
   const { t } = useLanguage()
   const { theme, setTheme } = useTheme()
@@ -169,18 +175,20 @@ export function SidebarSettingsDialog({
   }
 
   return (
-    <Dialog>
-      <DialogTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t(UI_TEXT.settingsTitle)}
-          />
-        }
-      >
-        <SettingsIcon />
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {showTrigger && (
+        <DialogTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t(UI_TEXT.settingsTitle)}
+            />
+          }
+        >
+          <SettingsIcon />
+        </DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t(UI_TEXT.settingsTitle)}</DialogTitle>
