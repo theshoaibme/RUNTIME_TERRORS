@@ -1,3 +1,9 @@
+import { motion } from "motion/react"
+import {
+  transition as motionTransition,
+  useShouldReduceMotion,
+  useTempoTransition,
+} from "@animate-ui/react/utils/motion"
 import { Area, AreaChart, YAxis } from "recharts"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
@@ -21,6 +27,8 @@ const sparkConfig = {
 export function KpiSparklineGrid() {
   const { t } = useLanguage()
   const { activeScenario, computedSli, scenarios, liveSamples } = useOps()
+  const reduceMotion = useShouldReduceMotion()
+  const baseTransition = useTempoTransition(motionTransition.menu)
 
   const activeCount = scenarios.filter((s) => s.status !== "RESOLVED").length
 
@@ -105,8 +113,15 @@ export function KpiSparklineGrid() {
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {kpis.map((item) => (
-        <Card key={item.id} className="min-w-0">
+      {kpis.map((item, idx) => (
+        <motion.div
+          key={item.id}
+          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ ...baseTransition, delay: reduceMotion ? 0 : idx * 0.04 }}
+          className="min-w-0"
+        >
+          <Card className="min-w-0">
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
               <CardDescription className="truncate">{item.label}</CardDescription>
@@ -133,6 +148,7 @@ export function KpiSparklineGrid() {
             </ChartContainer>
           </CardContent>
         </Card>
+        </motion.div>
       ))}
     </div>
   )

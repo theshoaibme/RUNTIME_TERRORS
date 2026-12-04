@@ -1,4 +1,10 @@
 import { lazy, Suspense } from "react"
+import { AnimatePresence, motion } from "motion/react"
+import {
+  transition as motionTransition,
+  useShouldReduceMotion,
+  useTempoTransition,
+} from "@animate-ui/react/utils/motion"
 import {
   ActivityIcon,
   AlertTriangleIcon,
@@ -110,6 +116,8 @@ const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof ty
 export function OpsShell() {
   const { lang, setLang, t } = useLanguage()
   const { theme, setTheme } = useTheme()
+  const reduceMotion = useShouldReduceMotion()
+  const pageTransition = useTempoTransition(motionTransition.menu)
   const {
     currentUser,
     role,
@@ -378,7 +386,18 @@ export function OpsShell() {
                 </div>
               </div>
             ) : (
-              renderPage()
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeNav}
+                  initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  transition={pageTransition}
+                  className="flex flex-col gap-5"
+                >
+                  {renderPage()}
+                </motion.div>
+              </AnimatePresence>
             )}
           </Suspense>
         </div>
