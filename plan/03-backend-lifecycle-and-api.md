@@ -85,3 +85,9 @@ Every mutating endpoint (`POST /incidents/:id/actions`, etc.) executes validatio
 - **SQLite WAL Mode (`data/cha-bagan.db`):** Shared across `core-api-1`, `core-api-2`, and `core-worker`.
 - **Tables (`sqlite-audit-store.ts`):** `incidents`, `telemetry_bundles`, `history_events` (append-only), `idempotency_keys`, `outbox`, `trajectories`, `calibrations`, `corrections`, `system_flags`.
 - **Outbox Pattern:** Enqueue remediation execution and notifications in `outbox` inside the same DB transaction as the state transition; `core-worker` polls and claims jobs with optimistic locking (`status = 'PENDING' → 'PROCESSING'`) and executes idempotently.
+
+
+## Verified Implementation Sync
+- Added `PATCH /incidents/:id/plans/:planId`, `POST /incidents/:id/agent/takeover`, `POST /incidents/:id/clarification`, `POST /incidents/:id/self-rollback`, and `GET /slo/counters`.
+- `WorkerService` persists heartbeats to `SqliteAuditStore` (`system_flags`) so `core-api-1`/`core-api-2` `GET /alerts` observes cross-process worker health.
+- `14C` fail-closed `AuditStore.isHealthy()` check enforced before remediation execution, plus dual-path telemetry failover (`request_observations` ↔ `metric_series`).

@@ -73,7 +73,15 @@ export interface SloSystemConfig {
   defaultWindowDays: number;
   defaultServiceId?: string;
   defaultScenarioId?: string;
+  expectedRequestsPerSecond?: number;
+  defaultMetricsTotal?: number;
+  defaultLatencyThresholdMs?: number;
+  defaultSlowLatencyMs?: number;
+  podSuffix?: string;
   lowTrafficMinRequests: number;
+  perMerchantMinRequests?: number;
+  perMerchantErrorBudgetMultiplier?: number;
+  verificationHoldPeriodSeconds?: number;
   humanRecencyMinutes: number;
   gitopsSyncWindowSeconds: number;
   severityThresholds?: SeverityThresholdsConfig;
@@ -134,12 +142,23 @@ export interface AdapterOptionsConfig {
   metrics: string[];
 }
 
+export interface DomainDefaultsConfig {
+  podObjectKind: string;
+  upstreamObjectKind: string;
+  latencyBaselineLabel: string;
+  healthyStatusLabel: string;
+  crashLoopStatusLabel: string;
+  saturatedStatusLabel: string;
+  systemObservationActor: string;
+}
+
 export interface PlatformPolicyConfig {
   defaultRole: OperatorRole;
   defaultActor: string;
   approvalRole: OperatorRole;
   defaultScenarioId: string;
   defaultServiceId: string;
+  domainDefaults?: DomainDefaultsConfig;
   roles: RolePolicyConfig[];
   autonomyLevels: AutonomyLevelConfig[];
   severityLevels: SeverityLevelConfig[];

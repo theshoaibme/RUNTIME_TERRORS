@@ -1,4 +1,5 @@
 import type { Reasoning, ReasoningInput, ReasoningOutput } from '../../domain/ports';
+import { evaluateOutputGuardrail } from '../../domain/safety/guardrails';
 import type { RulesReasoningAdapter } from './rules-reasoning-adapter';
 
 export interface LlmAdapterConfig {
@@ -77,9 +78,48 @@ export class LlmReasoningAdapter implements Reasoning {
       };
       this.failures = 0;
       const content = json.choices?.[0]?.message?.content ?? '{}';
+      const validEvidenceIds = new Set<string>([
+        ...input.metrics.map((m) => m.id),
+        ...input.logs.map((l) => l.id),
+        ...input.spans.map((s) => s.id),
+        ...input.changes.map((c) => c.id),
+      ]);
+      const guardrail = evaluateOutputGuardrail({
+        rawJson: content,
+        validEvidenceIds,
+      });
+      const guardrailPassed = guardrail.decisions.every((d) => d.allowed);
       const rulesResult = await this.fallback.analyze(input);
+
+      if (!guardrailPassed) {
+        return {
+          ...rulesResult,
+          rawText: content,
+          tokensUsed: json.usage?.total_tokens ?? 250,
+          durationMs: Math.max(1, Date.now() - start),
+          adapterUsed: `${this.fallback.adapterName} (output-guardrail-fallback)`,
+          degraded: true,
+        };
+      }
+
+      const parsed = guardrail.parsed as {
+        object_kind?: string;
+        object_name?: string;
+        field?: string;
+        proposed_actions?: Array<{ action: string; target: string; reason: string }>;
+      } | null;
+
       return {
         ...rulesResult,
+        attribution: parsed?.object_kind && parsed?.object_name && parsed?.field
+          ? {
+              ...rulesResult.attribution,
+              objectKind: parsed.object_kind,
+              objectName: parsed.object_name,
+              field: parsed.field,
+            }
+          : rulesResult.attribution,
+        proposedActions: parsed?.proposed_actions ?? rulesResult.proposedActions,
         rawText: content,
         tokensUsed: json.usage?.total_tokens ?? 250,
         durationMs: Math.max(1, Date.now() - start),

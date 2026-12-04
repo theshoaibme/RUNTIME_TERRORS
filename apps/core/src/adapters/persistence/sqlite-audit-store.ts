@@ -310,20 +310,28 @@ export class SqliteAuditStore implements AuditStore {
     return rows.map((r) => JSON.parse(r.data_json) as OperatorCorrection);
   }
 
-  async getGlobalKillSwitch(): Promise<boolean> {
+  async getSystemFlag(key: string): Promise<string | null> {
     const row = this.db
-      .query("SELECT value FROM system_flags WHERE key = 'kill_switch'")
-      .get() as { value: string } | null;
-    return row?.value === 'true';
+      .query('SELECT value FROM system_flags WHERE key = ?')
+      .get(key) as { value: string } | null;
+    return row?.value ?? null;
+  }
+
+  async setSystemFlag(key: string, value: string): Promise<void> {
+    this.db
+      .query(
+        `INSERT INTO system_flags (key, value) VALUES (?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+      )
+      .run(key, value);
+  }
+
+  async getGlobalKillSwitch(): Promise<boolean> {
+    return (await this.getSystemFlag('kill_switch')) === 'true';
   }
 
   async setGlobalKillSwitch(active: boolean): Promise<void> {
-    this.db
-      .query(
-        `INSERT INTO system_flags (key, value) VALUES ('kill_switch', ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value`
-      )
-      .run(active ? 'true' : 'false');
+    await this.setSystemFlag('kill_switch', active ? 'true' : 'false');
   }
 
   async getVerification(incidentId: string): Promise<VerificationRecord | null> {

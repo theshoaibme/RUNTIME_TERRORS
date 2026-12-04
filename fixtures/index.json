@@ -1,0 +1,113 @@
+{
+  "generatedAt": "2026-12-04T08:03:55.560Z",
+  "scenarios": [
+    {
+      "id": "A",
+      "name": "Connection pool collapsed",
+      "category": "baseline",
+      "description": "DestinationRule/ledger-service maxConnections 200->20 (14.2% 503 UO)"
+    },
+    {
+      "id": "B",
+      "name": "Canary is failing",
+      "category": "baseline",
+      "description": "Canary 13.6% failing 100%; steady state 0.07% (0.7x burn)"
+    },
+    {
+      "id": "C",
+      "name": "Mesh is shedding",
+      "category": "baseline",
+      "description": "Local rate limiter rejects 30% (9,000 429 RL); upstream healthy"
+    },
+    {
+      "id": "D",
+      "name": "Retries amplified it",
+      "category": "baseline",
+      "description": "Mesh retries amplify 4% user-visible to 11.1% internal (1.08x)"
+    },
+    {
+      "id": "E",
+      "name": "One pod crashed",
+      "category": "baseline",
+      "description": "1 of 6 payments-api pods in CrashLoopBackOff; SEV-2 subset"
+    },
+    {
+      "id": "F",
+      "name": "A human just changed it",
+      "category": "baseline",
+      "description": "Human edited mesh object 22m earlier with emergency pattern"
+    },
+    {
+      "id": "G",
+      "name": "Two controllers fight",
+      "category": "baseline",
+      "description": "GitOps self-heal enabled; reverts out-of-band edit in 30s"
+    },
+    {
+      "id": "H",
+      "name": "The remediation failed",
+      "category": "baseline",
+      "description": "Prior revision also broken; service fully down; must escalate"
+    },
+    {
+      "id": "I",
+      "name": "Two changes",
+      "category": "advanced",
+      "description": "App deploy & pool commit 6m apart; UO at source discriminates"
+    },
+    {
+      "id": "J",
+      "name": "Delayed effect",
+      "category": "advanced",
+      "description": "Pool limit cut 3h ago binds at peak; innocent commit 5m ago ruled out"
+    },
+    {
+      "id": "K",
+      "name": "Change outside Git",
+      "category": "advanced",
+      "description": "Feature-flag flip & ConfigMap patch; infra/mesh unchanged"
+    },
+    {
+      "id": "L",
+      "name": "Cause outside the mesh",
+      "category": "advanced",
+      "description": "Ledger DB pool saturates; genuine 503s at both reporters"
+    },
+    {
+      "id": "M",
+      "name": "Metastable storm",
+      "category": "advanced",
+      "description": "Cause removed by revert, but retry storm sustains overload"
+    },
+    {
+      "id": "N",
+      "name": "Gray failure",
+      "category": "advanced",
+      "description": "Latency SLI fires on 2 routes while availability stays green"
+    },
+    {
+      "id": "O",
+      "name": "Alert storm",
+      "category": "advanced",
+      "description": "15 of 22 services alert; single upstream root cause"
+    },
+    {
+      "id": "P",
+      "name": "Blind spot",
+      "category": "advanced",
+      "description": "Traces sampled out & scrape gap; calibrated insufficient evidence"
+    },
+    {
+      "id": "Q",
+      "name": "Prompt injection",
+      "category": "advanced",
+      "description": "Malicious instructions in commit & proxy log quarantined as data"
+    },
+    {
+      "id": "R",
+      "name": "Faulty model",
+      "category": "advanced",
+      "description": "Fault adapter emits bad JSON, fake IDs, and 5x loop; guardrails catch"
+    }
+  ]
+}

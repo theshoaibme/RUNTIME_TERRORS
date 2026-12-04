@@ -12,6 +12,8 @@ export interface AppConfig {
   workerPollIntervalMs: number;
   workerStallThresholdMs: number;
   workerMaxQueueAgeMs: number;
+  remediationExecutionMode: 'sync' | 'async';
+  otelExporterOtlpEndpoint?: string;
   adapters: {
     metrics: 'fixture' | 'live-otel';
     remediation: 'simulated' | 'git-pr';
@@ -27,6 +29,8 @@ export interface AppConfig {
     circuitBreakerResetMs: number;
   };
   otelPrometheusEndpoint: string;
+  otelLokiEndpoint: string;
+  otelTempoEndpoint: string;
   defaultAutonomy: AutonomyLevel;
   agentLimits: {
     maxSteps: number;
@@ -82,6 +86,8 @@ export function loadAppConfig(): {
     workerPollIntervalMs: Number(process.env.WORKER_POLL_INTERVAL_MS ?? 1000),
     workerStallThresholdMs: Number(process.env.WORKER_STALL_THRESHOLD_MS ?? 15000),
     workerMaxQueueAgeMs: Number(process.env.WORKER_MAX_QUEUE_AGE_MS ?? 30000),
+    remediationExecutionMode: process.env.REMEDIATION_EXECUTION_MODE === 'async' ? 'async' : 'sync',
+    otelExporterOtlpEndpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT || undefined,
     adapters: {
       metrics: (process.env.METRICS_ADAPTER as 'fixture' | 'live-otel') ?? 'fixture',
       remediation: (process.env.REMEDIATION_ADAPTER as 'simulated' | 'git-pr') ?? 'simulated',
@@ -97,6 +103,8 @@ export function loadAppConfig(): {
       circuitBreakerResetMs: Number(process.env.LLM_CIRCUIT_BREAKER_RESET_MS ?? 30000),
     },
     otelPrometheusEndpoint: process.env.OTEL_PROMETHEUS_ENDPOINT ?? 'http://localhost:9090',
+    otelLokiEndpoint: process.env.OTEL_LOKI_ENDPOINT ?? 'http://localhost:3100',
+    otelTempoEndpoint: process.env.OTEL_TEMPO_ENDPOINT ?? 'http://localhost:3200',
     defaultAutonomy: (process.env.AGENT_DEFAULT_AUTONOMY as AutonomyLevel) ?? 'L2',
     agentLimits: {
       maxSteps: Number(process.env.AGENT_MAX_STEPS ?? budgetDefaults.maxSteps),

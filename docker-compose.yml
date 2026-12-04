@@ -8,12 +8,18 @@ services:
       - CORE_INSTANCE_ID=core-api-1
       - DATABASE_PATH=/app/data/cha-bagan.db
       - SLO_CONFIG_PATH=/app/config/slo.config.json
+      - PLATFORM_CONFIG_PATH=/app/config/platform.config.json
+      - REMEDIATION_EXECUTION_MODE=${REMEDIATION_EXECUTION_MODE:-async}
+      - REMEDIATION_ADAPTER=${REMEDIATION_ADAPTER:-simulated}
       - REASONING_ADAPTER=${REASONING_ADAPTER:-rules}
       - LLM_ENABLED=${LLM_ENABLED:-false}
       - LLM_BASE_URL=${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
       - LLM_API_KEY=${LLM_API_KEY:-placeholder-key}
       - LLM_MODEL=${LLM_MODEL:-qwen2.5-coder:7b}
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - OTEL_PROMETHEUS_ENDPOINT=http://prometheus:9090
+      - OTEL_LOKI_ENDPOINT=http://loki:3100
+      - OTEL_TEMPO_ENDPOINT=http://tempo:3200
     volumes:
       - shared-data:/app/data
     healthcheck:
@@ -31,12 +37,18 @@ services:
       - CORE_INSTANCE_ID=core-api-2
       - DATABASE_PATH=/app/data/cha-bagan.db
       - SLO_CONFIG_PATH=/app/config/slo.config.json
+      - PLATFORM_CONFIG_PATH=/app/config/platform.config.json
+      - REMEDIATION_EXECUTION_MODE=${REMEDIATION_EXECUTION_MODE:-async}
+      - REMEDIATION_ADAPTER=${REMEDIATION_ADAPTER:-simulated}
       - REASONING_ADAPTER=${REASONING_ADAPTER:-rules}
       - LLM_ENABLED=${LLM_ENABLED:-false}
       - LLM_BASE_URL=${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
       - LLM_API_KEY=${LLM_API_KEY:-placeholder-key}
       - LLM_MODEL=${LLM_MODEL:-qwen2.5-coder:7b}
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - OTEL_PROMETHEUS_ENDPOINT=http://prometheus:9090
+      - OTEL_LOKI_ENDPOINT=http://loki:3100
+      - OTEL_TEMPO_ENDPOINT=http://tempo:3200
     volumes:
       - shared-data:/app/data
     healthcheck:
@@ -54,11 +66,35 @@ services:
       - CORE_INSTANCE_ID=core-worker-1
       - DATABASE_PATH=/app/data/cha-bagan.db
       - SLO_CONFIG_PATH=/app/config/slo.config.json
+      - PLATFORM_CONFIG_PATH=/app/config/platform.config.json
+      - REMEDIATION_EXECUTION_MODE=${REMEDIATION_EXECUTION_MODE:-async}
+      - REMEDIATION_ADAPTER=${REMEDIATION_ADAPTER:-simulated}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
     volumes:
       - shared-data:/app/data
     depends_on:
       core-api-1:
         condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./otel/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  loki:
+    image: grafana/loki:3.3.2
+    ports:
+      - "3100:3100"
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./otel/tempo.yaml:/etc/tempo.yaml:ro
+    ports:
+      - "3200:3200"
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.114.0
@@ -68,6 +104,7 @@ services:
     ports:
       - "4317:4317"
       - "4318:4318"
+      - "8889:8889"
 
   web:
     build:
