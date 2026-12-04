@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react"
 import {
   ActivityIcon,
   AlertTriangleIcon,
@@ -54,12 +55,26 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar"
 import { Switch } from "@/components/ui/switch"
-import { OverviewPage } from "@/pages/OverviewPage"
-import { SliBudgetPage } from "@/pages/SliBudgetPage"
-import { AttributionPage } from "@/pages/AttributionPage"
-import { RecoveryPage } from "@/pages/RecoveryPage"
-import { AgentControlPage } from "@/pages/AgentControlPage"
-import { AlertsHistoryPage } from "@/pages/AlertsHistoryPage"
+import { Skeleton } from "@/components/ui/skeleton"
+
+const OverviewPage = lazy(() =>
+  import("@/pages/OverviewPage").then((m) => ({ default: m.OverviewPage }))
+)
+const SliBudgetPage = lazy(() =>
+  import("@/pages/SliBudgetPage").then((m) => ({ default: m.SliBudgetPage }))
+)
+const AttributionPage = lazy(() =>
+  import("@/pages/AttributionPage").then((m) => ({ default: m.AttributionPage }))
+)
+const RecoveryPage = lazy(() =>
+  import("@/pages/RecoveryPage").then((m) => ({ default: m.RecoveryPage }))
+)
+const AgentControlPage = lazy(() =>
+  import("@/pages/AgentControlPage").then((m) => ({ default: m.AgentControlPage }))
+)
+const AlertsHistoryPage = lazy(() =>
+  import("@/pages/AlertsHistoryPage").then((m) => ({ default: m.AlertsHistoryPage }))
+)
 
 const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof typeof UI_TEXT }[] = [
   { id: "overview", icon: LayoutDashboardIcon, labelKey: "navOverview" },
@@ -264,7 +279,20 @@ export function OpsShell() {
               <AlertDescription>{t(UI_TEXT.degradedBannerDesc)}</AlertDescription>
             </Alert>
           )}
-          {renderPage()}
+          <Suspense
+            fallback={
+              <div className="flex flex-col gap-4">
+                <Skeleton className="h-24 w-full" />
+                <div className="grid gap-4 md:grid-cols-3">
+                  <Skeleton className="h-36 w-full" />
+                  <Skeleton className="h-36 w-full" />
+                  <Skeleton className="h-36 w-full" />
+                </div>
+              </div>
+            }
+          >
+            {renderPage()}
+          </Suspense>
         </main>
       </SidebarInset>
     </SidebarProvider>
