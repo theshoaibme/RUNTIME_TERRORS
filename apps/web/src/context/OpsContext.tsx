@@ -11,6 +11,7 @@ import {
   markNotificationReadApi,
   postBackendAction,
   setActiveBackendRole,
+  toBackendRole,
 } from "@/lib/backend-sync"
 import {
   canRoleAccessNav,
@@ -87,6 +88,12 @@ interface OpsContextValue extends OpsState {
   setActiveNav: (nav: NavSection) => void
   loginWithCredentials: (email: string, password: string) => boolean
   loginAsDemoUser: (userId: string) => void
+  loginWithGitToken: (params: {
+    provider: "github" | "gitlab" | "gitea" | "bitbucket" | "custom"
+    baseUrl?: string
+    token: string
+    role?: RoleId
+  }) => Promise<{ ok: boolean; message?: string }>
   logout: () => void
   updateProfile: (patch: {
     nameBn: string
@@ -236,22 +243,6 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       if (!active) return
       setBackendConnected(ready)
       if (ready) {
-        try {
-          const cachedLlm = localStorage.getItem("chabagan-ops-llm-client")
-          if (cachedLlm) {
-            const parsed = JSON.parse(cachedLlm) as {
-              enabled?: boolean
-              baseUrl?: string
-              model?: string
-              apiKey?: string
-            }
-            if (parsed.baseUrl && parsed.model) {
-              await postBackendAction("/config/llm", "POST", parsed)
-            }
-          }
-        } catch {
-          // ignore client cache sync errors
-        }
         await syncFromBackend()
       }
     }
@@ -510,6 +501,52 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
       return next
     })
+  }
+
+  const loginWithGitToken = async (params: {
+    provider: "github" | "gitlab" | "gitea" | "bitbucket" | "custom"
+    baseUrl?: string
+    token: string
+    role?: RoleId
+  }): Promise<{ ok: boolean; message?: string }> => {
+    try {
+      const res = (await postBackendAction("/auth/git", "POST", {
+        provider: params.provider,
+        baseUrl: params.baseUrl?.trim() || undefined,
+        token: params.token.trim(),
+        role: params.role ? toBackendRole(params.role) : undefined,
+      })) as {
+        authenticated: boolean
+        user: { id: string; name: string; email: string; provider: string }
+      }
+      if (!res?.authenticated || !res.user) {
+        return { ok: false, message: "Git authentication failed" }
+      }
+      const assignedRole: RoleId = params.role ?? "platform"
+      const newUser: UserAccount = {
+        id: res.user.id,
+        name: { bn: res.user.name, en: res.user.name },
+        email: res.user.email,
+        password: "",
+        role: assignedRole,
+        team: `GIT-${res.user.provider.toUpperCase()}`,
+        phone: "",
+      }
+      localStorage.setItem(USER_STORAGE_KEY, newUser.id)
+      syncUrlPath(NAV_TO_PATH.overview)
+      setState((p) => {
+        const exists = p.users.some((u) => u.id === newUser.id)
+        const users = exists
+          ? p.users.map((u) => (u.id === newUser.id ? newUser : u))
+          : [newUser, ...p.users]
+        const next = { ...p, users, currentUserId: newUser.id, activeNav: "overview" as const }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+        return next
+      })
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : "Git authentication failed" }
+    }
   }
 
   const logout = () => {
@@ -1095,6 +1132,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         setActiveNav,
         loginWithCredentials,
         loginAsDemoUser,
+        loginWithGitToken,
         logout,
         updateProfile,
         setAutonomy,

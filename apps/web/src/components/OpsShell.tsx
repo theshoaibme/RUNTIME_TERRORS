@@ -4,12 +4,16 @@ import {
   AlertTriangleIcon,
   BellRingIcon,
   BotIcon,
+  ClipboardCheckIcon,
+  CpuIcon,
   FileSearchIcon,
+  HeartPulseIcon,
   LanguagesIcon,
   LayoutDashboardIcon,
   LogOutIcon,
   MoonIcon,
   RotateCcwIcon,
+  ScrollTextIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
   SunIcon,
@@ -64,6 +68,10 @@ import { SliBudgetPage } from "@/pages/SliBudgetPage"
 import { AttributionPage } from "@/pages/AttributionPage"
 import { RecoveryPage } from "@/pages/RecoveryPage"
 import { AgentControlPage } from "@/pages/AgentControlPage"
+import { WorkersPage } from "@/pages/WorkersPage"
+import { LogsPage } from "@/pages/LogsPage"
+import { ObservabilityPage } from "@/pages/ObservabilityPage"
+import { PirLearningPage } from "@/pages/PirLearningPage"
 import { AlertsHistoryPage } from "@/pages/AlertsHistoryPage"
 import { ProfilePage } from "@/pages/ProfilePage"
 
@@ -73,6 +81,10 @@ const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof ty
   { id: "attribution", icon: FileSearchIcon, labelKey: "navAttribution" },
   { id: "recovery", icon: ShieldCheckIcon, labelKey: "navRecovery" },
   { id: "agent", icon: BotIcon, labelKey: "navAgent" },
+  { id: "workers", icon: CpuIcon, labelKey: "navWorkers" },
+  { id: "logs", icon: ScrollTextIcon, labelKey: "navLogs" },
+  { id: "observability", icon: HeartPulseIcon, labelKey: "navObservability" },
+  { id: "pir", icon: ClipboardCheckIcon, labelKey: "navPir" },
   { id: "alerts", icon: BellRingIcon, labelKey: "navAlerts" },
   { id: "profile", icon: UserIcon, labelKey: "navProfile" },
 ]
@@ -93,13 +105,7 @@ export function OpsShell() {
     resetDemo,
   } = useOps()
 
-  const [guideOpen, setGuideOpen] = useState(() => {
-    try {
-      return localStorage.getItem(`chabagan_guide_skipped_${role}`) !== "1"
-    } catch {
-      return false
-    }
-  })
+  const [guideOpen, setGuideOpen] = useState(false)
   const [guideStep, setGuideStep] = useState(0)
   const [completedByRole, setCompletedByRole] = useState<Record<string, string[]>>(() => {
     try {
@@ -180,6 +186,14 @@ export function OpsShell() {
         return <RecoveryPage />
       case "agent":
         return <AgentControlPage />
+      case "workers":
+        return <WorkersPage />
+      case "logs":
+        return <LogsPage />
+      case "observability":
+        return <ObservabilityPage />
+      case "pir":
+        return <PirLearningPage />
       case "alerts":
         return <AlertsHistoryPage />
       case "profile":
@@ -369,7 +383,7 @@ export function OpsShell() {
         onStepChange={setGuideStep}
         onMarkStepDone={handleMarkStepDone}
         onSkipAll={handleSkipFullGuide}
-        onClose={() => setGuideOpen(false)}
+        onClose={handleSkipFullGuide}
         onNavigate={setActiveNav}
       />
     </SidebarProvider>

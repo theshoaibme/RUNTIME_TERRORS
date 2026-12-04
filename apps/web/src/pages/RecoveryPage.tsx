@@ -21,6 +21,13 @@ import {
   RecoveryTimeline,
   SafetyGatesTimeline,
 } from "@/components/ops/SafetyAndRecoveryTimelines"
+import {
+  StatProgressCard,
+  StatSegmentedCard,
+  StatSplitCard,
+  StatTrendCard,
+} from "@/components/ops/StatCards"
+import { GitHubConfigDialog } from "@/components/ops/GitHubConfigDialog"
 import { TourTarget } from "@/components/ui/tour"
 
 export function RecoveryPage() {
@@ -59,11 +66,21 @@ export function RecoveryPage() {
     setEditingId(null)
   }
 
+  const passedGates = activeScenario.safetyGates.filter((g) => g.passed).length
+  const blockedGates = activeScenario.safetyGates.length - passedGates
+  const executedActions = activeScenario.plan.filter((a) => a.status === "executed" || a.status === "replayed").length
+  const pendingActions = activeScenario.plan.filter((a) => a.status === "pending" || a.status === "approved").length
+  const refusedActions = activeScenario.plan.filter((a) => a.status === "refused").length
+  const ladderPct = activeScenario.plan.length > 0 ? Math.round((executedActions / activeScenario.plan.length) * 100) : 0
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.recoveryTitle)}</h1>
         <div className="flex items-center gap-2">
+          {(role === "sre" || role === "platform") && (
+            <GitHubConfigDialog disabled={degradedMode} />
+          )}
           <Badge variant="outline">{t(STATUS_LABELS[activeScenario.status])}</Badge>
           <Badge
             variant={activeScenario.verifiedRecovered ? "secondary" : "destructive"}
@@ -86,6 +103,57 @@ export function RecoveryPage() {
           </AlertTitle>
         </Alert>
       )}
+
+      {/* ReUI Recovery Stats Row */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatSegmentedCard
+          label={t(UI_TEXT.statGatesSummaryLabel)}
+          value={`${passedGates}/${activeScenario.safetyGates.length}`}
+          badge={{
+            label: blockedGates === 0 ? t(UI_TEXT.statPassedLabel) : t(UI_TEXT.statBlockedLabel),
+            variant: blockedGates === 0 ? "secondary" : "destructive",
+            className: blockedGates === 0 ? STAT_TONE.healthy : undefined,
+          }}
+          segments={[
+            { label: t(UI_TEXT.statPassedLabel), count: passedGates, colorClass: "bg-emerald-500" },
+            { label: t(UI_TEXT.statBlockedLabel), count: blockedGates, colorClass: "bg-rose-500" },
+          ]}
+        />
+        <StatProgressCard
+          label={t(UI_TEXT.statLadderCompletionLabel)}
+          value={`${ladderPct}%`}
+          percent={ladderPct}
+          captionLeft={`${t(UI_TEXT.statExecutedLabel)}: ${executedActions}/${activeScenario.plan.length}`}
+          captionRight={t(STATUS_LABELS[activeScenario.status])}
+          badge={{
+            label: `${executedActions}/${activeScenario.plan.length}`,
+            variant: "secondary",
+            className: ladderPct === 100 ? STAT_TONE.healthy : STAT_TONE.info,
+          }}
+        />
+        <StatSplitCard
+          label={t(UI_TEXT.statActionsBreakdownLabel)}
+          value={String(activeScenario.plan.length)}
+          badge={{ label: activeScenario.service, variant: "outline" }}
+          items={[
+            { label: t(UI_TEXT.statExecutedLabel), value: String(executedActions) },
+            { label: t(UI_TEXT.statPendingLabel), value: String(pendingActions) },
+            { label: t(UI_TEXT.statRefusedLabel), value: String(refusedActions) },
+            { label: t(UI_TEXT.statPassedLabel), value: String(passedGates) },
+          ]}
+        />
+        <StatTrendCard
+          label={t(UI_TEXT.verifiedLabel)}
+          value={activeScenario.verifiedRecovered ? t(UI_TEXT.verifiedLabel) : t(UI_TEXT.unverifiedLabel)}
+          footnote={`${t(STATUS_LABELS[activeScenario.status])} · ${activeScenario.severity}`}
+          badge={{
+            label: activeScenario.severity,
+            variant: activeScenario.verifiedRecovered ? "secondary" : "destructive",
+            className: activeScenario.verifiedRecovered ? STAT_TONE.healthy : undefined,
+            pulse: activeScenario.verifiedRecovered,
+          }}
+        />
+      </div>
 
       {/* Ordered Recovery Ladder Timeline */}
       <TourTarget tourId="recovery-ladder">

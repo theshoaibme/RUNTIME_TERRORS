@@ -316,3 +316,28 @@ export interface PostIncidentReview {
   generatedAt: string;
   generatedBy: string;
 }
+
+export type WorkerLogLevel = 'INFO' | 'WARN' | 'ERROR';
+
+export type WorkerLogEventType =
+  | 'heartbeat'
+  | 'outbox_claimed'
+  | 'action_executed'
+  | 'action_refused'
+  | 'self_heal_revert'
+  | 'incident_escalated'
+  | 'outbox_failed'
+  | 'outbox_retried';
+
+export interface WorkerLogEntry {
+  id: string;
+  workerId: string;
+  timestamp: string;
+  level: WorkerLogLevel;
+  eventType: WorkerLogEventType;
+  incidentId?: string;
+  actionId?: string;
+  outboxId?: string;
+  message: string;
+  details?: Record<string, unknown>;
+}

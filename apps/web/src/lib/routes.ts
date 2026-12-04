@@ -8,6 +8,10 @@ export const NAV_TO_PATH: Record<NavSection, string> = {
   attribution: "/attribution",
   recovery: "/recovery",
   agent: "/agent",
+  workers: "/workers",
+  logs: "/logs",
+  observability: "/observability",
+  pir: "/pir",
   alerts: "/alerts",
   profile: "/profile",
 }
@@ -19,15 +23,41 @@ const PATH_TO_NAV: Record<string, NavSection> = {
   "/attribution": "attribution",
   "/recovery": "recovery",
   "/agent": "agent",
+  "/workers": "workers",
+  "/logs": "logs",
+  "/observability": "observability",
+  "/pir": "pir",
   "/alerts": "alerts",
   "/profile": "profile",
 }
 
 export const ROLE_NAV: Record<RoleId, NavSection[]> = {
-  sre: ["overview", "sli", "attribution", "recovery", "agent", "alerts", "profile"],
-  platform: ["overview", "attribution", "recovery", "sli", "agent", "profile"],
-  owner: ["overview", "attribution", "recovery", "alerts", "profile"],
-  manager: ["overview", "sli", "alerts", "profile"],
+  sre: [
+    "overview",
+    "sli",
+    "attribution",
+    "recovery",
+    "agent",
+    "workers",
+    "logs",
+    "observability",
+    "pir",
+    "alerts",
+    "profile",
+  ],
+  platform: [
+    "overview",
+    "attribution",
+    "recovery",
+    "sli",
+    "agent",
+    "workers",
+    "logs",
+    "observability",
+    "profile",
+  ],
+  owner: ["overview", "attribution", "recovery", "logs", "pir", "alerts", "profile"],
+  manager: ["overview", "sli", "observability", "pir", "alerts", "profile"],
 }
 
 export function canRoleAccessNav(role: RoleId, nav: NavSection): boolean {

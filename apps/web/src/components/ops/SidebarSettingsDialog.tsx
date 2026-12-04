@@ -4,6 +4,7 @@ import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useTheme } from "@/components/theme-provider"
 import { apiFetch } from "@/lib/api"
+import { postBackendAction } from "@/lib/backend-sync"
 import { toast } from "@/components/ui/toast"
 import {
   THEME_COLORS,
@@ -39,16 +40,6 @@ type FontSizeKey = "sm" | "md" | "lg"
 
 const FONT_STORAGE_KEY = "chabagan-ops-font"
 const FONT_SIZE_STORAGE_KEY = "chabagan-ops-font-size"
-const LLM_CLIENT_STORAGE_KEY = "chabagan-ops-llm-client"
-
-function readCachedLlm(): { enabled?: boolean; baseUrl?: string; model?: string } {
-  try {
-    const cached = localStorage.getItem(LLM_CLIENT_STORAGE_KEY)
-    return cached ? (JSON.parse(cached) as { enabled?: boolean; baseUrl?: string; model?: string }) : {}
-  } catch {
-    return {}
-  }
-}
 
 const FONT_STACKS: Record<FontKey, string> = {
   inter: "'Inter Variable', sans-serif",
@@ -87,13 +78,18 @@ export function SidebarSettingsDialog({
     const saved = localStorage.getItem(FONT_SIZE_STORAGE_KEY)
     return saved === "sm" || saved === "md" || saved === "lg" ? saved : "md"
   })
-  const [llmEnabled, setLlmEnabled] = useState(() => Boolean(readCachedLlm().enabled))
-  const [llmBaseUrl, setLlmBaseUrl] = useState(() => readCachedLlm().baseUrl ?? "")
-  const [llmModel, setLlmModel] = useState(() => readCachedLlm().model ?? "")
+  const [llmEnabled, setLlmEnabled] = useState(false)
+  const [llmBaseUrl, setLlmBaseUrl] = useState("")
+  const [llmModel, setLlmModel] = useState("")
   const [llmApiKey, setLlmApiKey] = useState("")
   const [llmHasKey, setLlmHasKey] = useState(false)
 
   useEffect(() => {
+    try {
+      localStorage.removeItem("chabagan-ops-llm-client")
+    } catch {
+      // ignore
+    }
     void apiFetch<{ llm: { enabled: boolean; baseUrl: string; model: string; hasApiKey: boolean } }>(
       "/config/llm"
     )
@@ -106,38 +102,26 @@ export function SidebarSettingsDialog({
         }
       })
       .catch(() => {
-        // backend offline; keep client cache
+        // backend offline
       })
   }, [])
 
   const handleSaveLlm = async () => {
-    localStorage.setItem(
-      LLM_CLIENT_STORAGE_KEY,
-      JSON.stringify({
-        enabled: llmEnabled,
-        baseUrl: llmBaseUrl.trim(),
-        model: llmModel.trim(),
-        apiKey: llmApiKey.trim() || undefined,
-      })
-    )
     try {
-      const res = await apiFetch<{ llm: { enabled: boolean; baseUrl: string; model: string; hasApiKey: boolean } }>(
-        "/config/llm",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            enabled: llmEnabled,
-            baseUrl: llmBaseUrl.trim() || undefined,
-            model: llmModel.trim() || undefined,
-            apiKey: llmApiKey.trim() || undefined,
-          }),
-        }
-      )
+      const res = (await postBackendAction("/config/llm", "POST", {
+        enabled: llmEnabled,
+        baseUrl: llmBaseUrl.trim() || undefined,
+        model: llmModel.trim() || undefined,
+        apiKey: llmApiKey.trim() || undefined,
+      })) as { llm: { enabled: boolean; baseUrl: string; model: string; hasApiKey: boolean } }
       setLlmHasKey(res.llm.hasApiKey)
       setLlmApiKey("")
       toast.add({ title: t(UI_TEXT.llmSavedToast), type: "success" })
-    } catch {
-      toast.add({ title: t(UI_TEXT.llmSavedToast), type: "info" })
+    } catch (err) {
+      toast.add({
+        title: err instanceof Error ? err.message : t(UI_TEXT.aiTestFail),
+        type: "error",
+      })
     }
   }
 
