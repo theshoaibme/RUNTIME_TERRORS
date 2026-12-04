@@ -127,6 +127,7 @@ interface OpsContextValue extends OpsState {
   }) => void
   correctAttribution: (newObjectName: string, newField: string, note: string) => void
   answerClarification: (optionIndex: number) => void
+  refreshFromBackend: () => Promise<void>
   resetDemo: () => void
 }
 
@@ -983,11 +984,10 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       ),
     }))
     notifyKey("toastPlanEdited", "success")
+    const planId = activeScenario.planId ?? `PLAN-${activeScenario.id}`
     runBackendSync(() =>
-      postBackendAction(`/incidents/${activeScenario.id}/plans/PLAN-${activeScenario.id}`, "PATCH", {
-        actionId,
-        action: newTitle,
-        target: newTarget,
+      postBackendAction(`/incidents/${activeScenario.id}/plans/${planId}`, "PATCH", {
+        actions: [{ id: actionId, action: newTitle, target: newTarget }],
         actor: currentUser?.email ?? role,
       })
     )
@@ -1037,12 +1037,14 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       telemetryAdapter: patch.telemetryAdapter ?? p.telemetryAdapter,
     }))
     notifyKey("toastAdapterSwitched", "info")
+    const backendTelemetry =
+      patch.telemetryAdapter === "live" ? "live-otel" : patch.telemetryAdapter
     runBackendSync(() =>
       postBackendAction("/adapter-switch", "POST", {
         reasoning: patch.reasoningAdapter,
-        metrics: patch.telemetryAdapter,
-        logs: patch.telemetryAdapter,
-        traces: patch.telemetryAdapter,
+        metrics: backendTelemetry,
+        logs: backendTelemetry,
+        traces: backendTelemetry,
       })
     )
   }
@@ -1204,6 +1206,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         setAdapters,
         correctAttribution,
         answerClarification,
+        refreshFromBackend: () => syncFromBackend(),
         resetDemo,
       }}
     >

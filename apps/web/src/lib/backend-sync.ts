@@ -745,8 +745,9 @@ export async function fetchBackendState(): Promise<{
       : adpRes.adapters?.reasoning === "fault"
         ? "fault"
         : "llm"
+  const rawTelemetry = adpRes.adapters?.metrics ?? adpRes.adapters?.telemetry
   const telemetryAdapter: TelemetryAdapter =
-    (adpRes.adapters?.metrics ?? adpRes.adapters?.telemetry) === "live" ? "live" : "fixture"
+    rawTelemetry === "live" || rawTelemetry === "live-otel" ? "live" : "fixture"
 
   return { services, incidents, alerts, notifications, reasoningAdapter, telemetryAdapter }
 }

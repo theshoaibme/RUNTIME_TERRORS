@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { AlertTriangleIcon, CheckCircle2Icon, XCircleIcon } from "lucide-react"
+import { AlertTriangleIcon, XCircleIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
@@ -45,6 +45,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace"
+import { STAT_TONE } from "@/lib/status-styles"
 import {
   SparklineCapsuleBarsCard,
   SparklineDottedAreaCard,
@@ -127,7 +128,11 @@ export function AttributionPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.attrTitle)}</h1>
-        {canCorrect && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => setActiveNav("recovery")}>
+            {t(UI_TEXT.navRecovery)}
+          </Button>
+          {canCorrect && (
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger render={<Button variant="outline" size="sm" />}>
               {t(UI_TEXT.correctCauseBtn)}
@@ -172,6 +177,7 @@ export function AttributionPage() {
           </DialogContent>
         </Dialog>
         )}
+        </div>
       </div>
 
       {/* ReUI Sparkline Attribution Stats Row */}
@@ -239,7 +245,7 @@ export function AttributionPage() {
         </Alert>
       )}
 
-      {/* Main Cause Summary or Insufficient Evidence */}
+      {/* Main Cause Table or Insufficient Evidence */}
       <TourTarget tourId="attribution-cause">
       {!attr.hasCause ||
       activeScenario.status === "NEEDS_REVIEW" ||
@@ -247,38 +253,67 @@ export function AttributionPage() {
         <Alert variant="destructive">
           <AlertTriangleIcon />
           <AlertTitle>{t(UI_TEXT.insufficientEvidenceTitle)}</AlertTitle>
-          <AlertDescription className="flex flex-col gap-1">
-            <span>{t(attr.plainReason)}</span>
+          <AlertDescription className="flex flex-wrap gap-2 pt-1">
             {attr.missingEvidenceGaps?.map((gap, i) => (
-              <span key={i} className="text-xs font-mono">
-                • {gap}
-              </span>
+              <Badge key={i} variant="outline" className="font-mono text-xs">
+                {gap}
+              </Badge>
             ))}
           </AlertDescription>
         </Alert>
       ) : (
-        <Alert>
-          <CheckCircle2Icon />
-          <AlertTitle>
-            {attr.objectKind}/{attr.objectName} ({attr.field})
-          </AlertTitle>
-          <AlertDescription className="flex flex-col gap-2">
-            <span>{t(attr.plainReason)}</span>
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <Badge variant="outline">{attr.previousValue}</Badge>
-              <span>→</span>
-              <Badge variant="destructive">{attr.currentValue}</Badge>
-              <span className="text-muted-foreground">
-                • {attr.author} ({attr.committedAt})
-              </span>
-              {activeScenario.affectedRoutes.map((route) => (
-                <Badge key={route} variant="secondary">
-                  {route}
-                </Badge>
-              ))}
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="text-base">{t(UI_TEXT.attrTitle)}</CardTitle>
+              <Badge variant="secondary" className={STAT_TONE.healthy}>
+                {confidencePct}%
+              </Badge>
             </div>
-          </AlertDescription>
-        </Alert>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t(UI_TEXT.objectNameLabel)}</TableHead>
+                  <TableHead>{t(UI_TEXT.fieldLabel)}</TableHead>
+                  <TableHead>{t(UI_TEXT.revisionsFieldDiffLabel)}</TableHead>
+                  <TableHead>{t(UI_TEXT.tableWho)}</TableHead>
+                  <TableHead>{t(UI_TEXT.statRoutesLabel)}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow>
+                  <TableCell className="font-mono text-sm whitespace-nowrap">
+                    {attr.objectKind}/{attr.objectName}
+                  </TableCell>
+                  <TableCell className="font-mono text-sm">
+                    {attr.field}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant="outline">{attr.previousValue}</Badge>
+                      <span>→</span>
+                      <Badge variant="destructive">{attr.currentValue}</Badge>
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-sm whitespace-nowrap">
+                    {attr.author || t(UI_TEXT.systemActorLabel)} · {attr.committedAt || "—"}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1">
+                      {activeScenario.affectedRoutes.map((route) => (
+                        <Badge key={route} variant="secondary">
+                          {route}
+                        </Badge>
+                      ))}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       )}
       </TourTarget>
 
@@ -323,51 +358,95 @@ export function AttributionPage() {
           </CardHeader>
           <CardContent>
             <Tabs defaultValue="metric">
-              <TabsList>
-                <TabsTrigger value="metric">{t(UI_TEXT.tabMetric)}</TabsTrigger>
-                <TabsTrigger value="log">{t(UI_TEXT.tabLog)}</TabsTrigger>
-                <TabsTrigger value="trace">{t(UI_TEXT.tabTrace)}</TabsTrigger>
-                <TabsTrigger value="query">{t(UI_TEXT.tabQuery)}</TabsTrigger>
+              <TabsList className="h-auto flex-wrap gap-1 p-1">
+                <TabsTrigger value="metric" className="gap-1.5">
+                  <span>{t(UI_TEXT.tabMetric)}</span>
+                  <Badge variant="secondary" className="tabular-nums">
+                    {attr.evidenceMetric ? "✓" : "—"}
+                  </Badge>
+                </TabsTrigger>
+                <TabsTrigger value="log" className="gap-1.5">
+                  <span>{t(UI_TEXT.tabLog)}</span>
+                  <Badge variant="secondary" className="tabular-nums">
+                    {attr.evidenceLog ? "✓" : "—"}
+                  </Badge>
+                </TabsTrigger>
+                <TabsTrigger value="trace" className="gap-1.5">
+                  <span>{t(UI_TEXT.tabTrace)}</span>
+                  <Badge variant="secondary" className="tabular-nums">
+                    {attr.evidenceTrace ? "✓" : "—"}
+                  </Badge>
+                </TabsTrigger>
+                <TabsTrigger value="query" className="gap-1.5">
+                  <span>{t(UI_TEXT.tabQuery)}</span>
+                  <Badge variant="secondary" className="tabular-nums">
+                    {attr.evidenceQuery ? "✓" : "—"}
+                  </Badge>
+                </TabsTrigger>
               </TabsList>
               <TabsContent value="metric" className="flex flex-col gap-2">
-                <CodeBlock size="sm">
-                  <CodeBlockContent>
-                    <CodeBlockLine>{attr.evidenceMetric}</CodeBlockLine>
-                  </CodeBlockContent>
-                </CodeBlock>
+                {attr.evidenceMetric ? (
+                  <CodeBlock size="sm">
+                    <CodeBlockContent>
+                      <CodeBlockLine>{attr.evidenceMetric}</CodeBlockLine>
+                    </CodeBlockContent>
+                  </CodeBlock>
+                ) : (
+                  <p className="py-2 text-sm text-muted-foreground">
+                    {t(UI_TEXT.insufficientEvidenceTitle)}
+                  </p>
+                )}
                 <Button size="sm" variant="outline" className="w-fit" onClick={() => setActiveNav("observability")}>
                   {t(UI_TEXT.openObservabilityBtn)}
                 </Button>
               </TabsContent>
               <TabsContent value="log" className="flex flex-col gap-2">
-                <CodeBlock size="sm">
-                  <CodeBlockContent>
-                    <CodeBlockLine>{attr.evidenceLog}</CodeBlockLine>
-                  </CodeBlockContent>
-                </CodeBlock>
+                {attr.evidenceLog ? (
+                  <CodeBlock size="sm">
+                    <CodeBlockContent>
+                      <CodeBlockLine>{attr.evidenceLog}</CodeBlockLine>
+                    </CodeBlockContent>
+                  </CodeBlock>
+                ) : (
+                  <p className="py-2 text-sm text-muted-foreground">
+                    {t(UI_TEXT.insufficientEvidenceTitle)}
+                  </p>
+                )}
                 <Button size="sm" variant="outline" className="w-fit" onClick={() => setActiveNav("logs")}>
                   {t(UI_TEXT.openLogsBtn)}
                 </Button>
               </TabsContent>
               <TabsContent value="trace">
-                <Trace className="pt-2">
-                  <TraceLine status="error">
-                    <TraceTitle>{attr.evidenceTrace}</TraceTitle>
-                    <TraceDescription>{attr.commitSha}</TraceDescription>
-                  </TraceLine>
-                </Trace>
+                {attr.evidenceTrace ? (
+                  <Trace className="pt-2">
+                    <TraceLine status="error">
+                      <TraceTitle>{attr.evidenceTrace}</TraceTitle>
+                      <TraceDescription>{attr.commitSha}</TraceDescription>
+                    </TraceLine>
+                  </Trace>
+                ) : (
+                  <p className="py-2 text-sm text-muted-foreground">
+                    {t(UI_TEXT.insufficientEvidenceTitle)}
+                  </p>
+                )}
               </TabsContent>
               <TabsContent value="query">
-                <CodeBlock size="sm">
-                  <CodeBlockHeader>
-                    <CodeBlockActions>
-                      <CodeBlockCopyButton value={attr.evidenceQuery} />
-                    </CodeBlockActions>
-                  </CodeBlockHeader>
-                  <CodeBlockContent>
-                    <CodeBlockLine>{attr.evidenceQuery}</CodeBlockLine>
-                  </CodeBlockContent>
-                </CodeBlock>
+                {attr.evidenceQuery ? (
+                  <CodeBlock size="sm">
+                    <CodeBlockHeader>
+                      <CodeBlockActions>
+                        <CodeBlockCopyButton value={attr.evidenceQuery} />
+                      </CodeBlockActions>
+                    </CodeBlockHeader>
+                    <CodeBlockContent>
+                      <CodeBlockLine>{attr.evidenceQuery}</CodeBlockLine>
+                    </CodeBlockContent>
+                  </CodeBlock>
+                ) : (
+                  <p className="py-2 text-sm text-muted-foreground">
+                    {t(UI_TEXT.insufficientEvidenceTitle)}
+                  </p>
+                )}
               </TabsContent>
             </Tabs>
           </CardContent>
@@ -383,7 +462,7 @@ export function AttributionPage() {
           {displayRevisions.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t(UI_TEXT.revisionsEmptyLabel)}</p>
           ) : (
-            <Table className="w-full table-fixed">
+            <Table className="w-full">
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-36">{t(UI_TEXT.revisionsCommitLabel)}</TableHead>
@@ -396,22 +475,22 @@ export function AttributionPage() {
               <TableBody>
                 {displayRevisions.map((rev) => (
                   <TableRow key={rev.id}>
-                    <TableCell className="font-mono text-xs whitespace-nowrap">
+                    <TableCell className="font-mono text-sm whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         <Badge variant="outline">{rev.source}</Badge>
                         <span>{rev.commit_sha ? rev.commit_sha.slice(0, 8) : "—"}</span>
                       </div>
                     </TableCell>
-                    <TableCell className="truncate font-mono text-xs">
+                    <TableCell className="truncate font-mono text-sm">
                       {rev.object_kind}/{rev.object_name}
                     </TableCell>
-                    <TableCell className="whitespace-normal break-words font-mono text-xs">
+                    <TableCell className="whitespace-normal break-words font-mono text-sm">
                       {rev.field}: {rev.previous_value} → {rev.current_value}
                     </TableCell>
-                    <TableCell className="truncate text-xs">
+                    <TableCell className="truncate text-sm">
                       {rev.author || t(UI_TEXT.systemActorLabel)}
                     </TableCell>
-                    <TableCell className="truncate font-mono text-xs tabular-nums">
+                    <TableCell className="truncate font-mono text-sm tabular-nums">
                       {rev.committed_at}
                     </TableCell>
                   </TableRow>

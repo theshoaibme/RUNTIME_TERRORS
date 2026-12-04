@@ -366,7 +366,8 @@ export function createHttpApp(container: AppContainer): Hono {
       c.req.param('id'),
       container.platformConfig.defaultActor,
       role,
-      locale
+      locale,
+      false
     );
     return c.json({ pir });
   });

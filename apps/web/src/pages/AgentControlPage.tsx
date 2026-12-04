@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ShieldAlertIcon } from "lucide-react"
+import { CheckCircle2Icon, ShieldAlertIcon, XCircleIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { AUTONOMY_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
@@ -211,19 +211,33 @@ export function AgentControlPage() {
               }}
             >
               {LEVELS.map((lvl) => (
-                <ToggleGroupItem key={lvl} value={lvl}>
+                <ToggleGroupItem
+                  key={lvl}
+                  value={lvl}
+                  className={
+                    lvl === autonomy
+                      ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground"
+                      : undefined
+                  }
+                >
                   {lvl}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               {t(AUTONOMY_LABELS[autonomy].plain)}
             </p>
-            <ul className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+            <ul className="flex flex-col gap-2 text-sm">
               {AUTONOMY_LABELS[autonomy].features.map((feat) => (
-                <li key={feat.en} className="flex items-start gap-2">
-                  <span aria-hidden="true" className="text-foreground">•</span>
-                  <span>{t(feat)}</span>
+                <li key={feat.label.en} className="flex items-center gap-2">
+                  {feat.enabled ? (
+                    <CheckCircle2Icon className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <XCircleIcon className="size-4 shrink-0 text-muted-foreground" />
+                  )}
+                  <span className={feat.enabled ? undefined : "text-muted-foreground"}>
+                    {t(feat.label)}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -235,9 +249,20 @@ export function AgentControlPage() {
         <TourTarget tourId="agent-adapters">
         <Card className="h-full">
           <CardHeader>
-            <CardTitle className="text-base">{t(UI_TEXT.adaptersTitle)}</CardTitle>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="text-base">{t(UI_TEXT.adaptersTitle)}</CardTitle>
+              <div className="flex items-center gap-1.5">
+                <Badge
+                  variant={reasoningAdapter === "fault" ? "destructive" : "secondary"}
+                  className={reasoningAdapter !== "fault" ? STAT_TONE.healthy : undefined}
+                >
+                  {reasoningAdapter}
+                </Badge>
+                <Badge variant="outline">{telemetryAdapter}</Badge>
+              </div>
+            </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-col gap-4">
             <FieldGroup className="grid gap-4 sm:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="adp-reason">{t(UI_TEXT.reasoningLabel)}</FieldLabel>
@@ -266,7 +291,11 @@ export function AgentControlPage() {
                   onValueChange={(v) => setAdapters({ telemetryAdapter: v as TelemetryAdapter })}
                 >
                   <SelectTrigger id="adp-tel">
-                    <SelectValue />
+                    <SelectValue>
+                      {telemetryAdapter === "live"
+                        ? t(UI_TEXT.adapterLiveOtel)
+                        : t(UI_TEXT.adapterFixture)}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
@@ -277,6 +306,32 @@ export function AgentControlPage() {
                 </Select>
               </Field>
             </FieldGroup>
+            <ul className="flex flex-col gap-2 text-sm">
+              <li className="flex items-center gap-2">
+                <CheckCircle2Icon
+                  className={
+                    reasoningAdapter === "fault"
+                      ? "size-4 shrink-0 text-rose-500"
+                      : "size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                  }
+                />
+                <span className="text-muted-foreground">
+                  {reasoningAdapter === "llm"
+                    ? t(UI_TEXT.adapterLlmDesc)
+                    : reasoningAdapter === "fault"
+                      ? t(UI_TEXT.adapterFaultDesc)
+                      : t(UI_TEXT.adapterRulesDesc)}
+                </span>
+              </li>
+              <li className="flex items-center gap-2">
+                <CheckCircle2Icon className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span className="text-muted-foreground">
+                  {telemetryAdapter === "live"
+                    ? t(UI_TEXT.adapterLiveOtelDesc)
+                    : t(UI_TEXT.adapterFixtureDesc)}
+                </span>
+              </li>
+            </ul>
           </CardContent>
         </Card>
         </TourTarget>
@@ -307,9 +362,14 @@ export function AgentControlPage() {
       {/* 5 External Guardrail Layers (R16) */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">{t(UI_TEXT.guardrailsTitle)}</CardTitle>
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle className="text-base">{t(UI_TEXT.guardrailsTitle)}</CardTitle>
+            <Badge variant="secondary" className={STAT_TONE.healthy}>
+              5/5
+            </Badge>
+          </div>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
+        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {[
             UI_TEXT.guardrailInputLabel,
             UI_TEXT.guardrailToolLabel,
@@ -317,9 +377,16 @@ export function AgentControlPage() {
             UI_TEXT.guardrailPolicyLabel,
             UI_TEXT.guardrailBudgetLabel,
           ].map((label, idx) => (
-            <Badge key={idx} variant="secondary" className={STAT_TONE.healthy}>
-              {t(label)}
-            </Badge>
+            <div
+              key={idx}
+              className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2.5"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="font-mono text-xs text-muted-foreground">#{idx + 1}</span>
+                <span className="truncate text-sm font-medium">{t(label)}</span>
+              </div>
+              <CheckCircle2Icon className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            </div>
           ))}
         </CardContent>
       </Card>

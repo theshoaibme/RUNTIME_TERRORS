@@ -7,7 +7,7 @@ import { postBackendAction } from "@/lib/backend-sync"
 import { STAT_TONE } from "@/lib/status-styles"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Table,
   TableBody,
@@ -20,6 +20,7 @@ import { TourTarget } from "@/components/ui/tour"
 import { toast } from "@/components/ui/toast"
 
 interface PirRecord {
+  id?: string
   incidentId: string
   serviceId: string
   severity: string
@@ -27,6 +28,7 @@ interface PirRecord {
   impactSummary: string
   actionItems: string[]
   generatedAt: string
+  generatedBy?: string
 }
 
 interface CalibrationResponse {
@@ -48,7 +50,7 @@ interface CalibrationResponse {
 
 export function PirLearningPage() {
   const { lang, t } = useLanguage()
-  const { activeScenario, backendConnected, degradedMode } = useOps()
+  const { activeScenario, backendConnected, degradedMode, currentUser, refreshFromBackend } = useOps()
   const [pir, setPir] = useState<PirRecord | null>(null)
   const [calibration, setCalibration] = useState<CalibrationResponse | null>(null)
   const [generating, setGenerating] = useState(false)
@@ -72,15 +74,32 @@ export function PirLearningPage() {
       })
   }, [activeScenario.id, backendConnected, lang])
 
+  const buildLocalPir = (): PirRecord => ({
+    id: `PIR-${activeScenario.id}`,
+    incidentId: activeScenario.id,
+    serviceId: activeScenario.service,
+    severity: activeScenario.severity,
+    rootCause: `${activeScenario.attribution.objectKind}/${activeScenario.attribution.objectName}.${activeScenario.attribution.field}`,
+    impactSummary: t(activeScenario.plainSummary),
+    actionItems: activeScenario.plan.map((p) => t(p.actionName)),
+    generatedAt: new Date().toISOString(),
+    generatedBy: currentUser?.email ?? "operator",
+  })
+
   const handleGeneratePir = async () => {
     setGenerating(true)
     try {
-      const res = (await postBackendAction(
-        `/incidents/${activeScenario.id}/pir?lang=${lang}`,
-        "POST",
-        {}
-      )) as { pir: PirRecord }
-      if (res?.pir) setPir(res.pir)
+      if (backendConnected) {
+        const res = (await postBackendAction(
+          `/incidents/${activeScenario.id}/pir?lang=${lang}`,
+          "POST",
+          { actor: currentUser?.email }
+        )) as { pir: PirRecord }
+        if (res?.pir) setPir(res.pir)
+        await refreshFromBackend()
+      } else {
+        setPir(buildLocalPir())
+      }
       toast.add({ title: t(UI_TEXT.pirGenerateBtn), type: "success" })
     } catch (err) {
       toast.add({
@@ -92,30 +111,63 @@ export function PirLearningPage() {
     }
   }
 
+  const handleDownloadPir = () => {
+    const activePir = pir ?? buildLocalPir()
+    const md = [
+      `# ${activePir.id ?? `PIR-${activeScenario.id}`} (${activePir.serviceId})`,
+      `- **Severity:** ${activePir.severity}`,
+      `- **Generated:** ${activePir.generatedAt}`,
+      `- **Root Cause:** ${activePir.rootCause}`,
+      `- **Impact:** ${activePir.impactSummary}`,
+      "",
+      "## Action Items",
+      ...activePir.actionItems.map((item) => `- ${item}`),
+    ].join("\n")
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `${activePir.id ?? `PIR-${activeScenario.id}`}.md`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.pirPageTitle)}</h1>
-        <Button
-          size="sm"
-          disabled={degradedMode || generating}
-          onClick={() => void handleGeneratePir()}
-        >
-          {t(UI_TEXT.pirGenerateBtn)}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleDownloadPir}
+          >
+            {t(UI_TEXT.pirDownloadBtn)}
+          </Button>
+          <Button
+            size="sm"
+            disabled={degradedMode || generating}
+            onClick={() => void handleGeneratePir()}
+          >
+            {t(UI_TEXT.pirGenerateBtn)}
+          </Button>
+        </div>
       </div>
 
       {/* PIR Summary Card */}
       <TourTarget tourId="pir-summary">
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="text-base">
                 {activeScenario.id} — {activeScenario.service}
               </CardTitle>
-              <Badge variant={activeScenario.severity === "SEV-1" ? "destructive" : "secondary"}>
-                {pir?.severity ?? activeScenario.severity}
-              </Badge>
+              <div className="flex items-center gap-2">
+                {pir?.id && <Badge variant="outline">{pir.id}</Badge>}
+                <Badge variant={activeScenario.severity === "SEV-1" ? "destructive" : "secondary"}>
+                  {pir?.severity ?? activeScenario.severity}
+                </Badge>
+              </div>
             </div>
           </CardHeader>
           <CardContent className="flex flex-col gap-3 text-sm">
@@ -143,6 +195,14 @@ export function PirLearningPage() {
               </div>
             )}
           </CardContent>
+          {pir?.generatedAt && (
+            <CardFooter className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
+              <span>{t(UI_TEXT.pirGeneratedAtLabel)}:</span>
+              <Badge variant="outline" className="font-mono text-xs">
+                {pir.generatedAt}
+              </Badge>
+            </CardFooter>
+          )}
         </Card>
       </TourTarget>
 
@@ -165,6 +225,14 @@ export function PirLearningPage() {
             </div>
           </CardContent>
         </Card>
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle className="text-base">{t(UI_TEXT.pirCorrectionsTitle)}</CardTitle>
+          </CardHeader>
+          <CardContent className="text-2xl font-semibold tabular-nums">
+            {calibration?.corrections.length ?? 0}
+          </CardContent>
+        </Card>
       </div>
 
       {/* Operator Corrections Table */}
@@ -176,21 +244,23 @@ export function PirLearningPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Incident</TableHead>
+                <TableHead>{t(UI_TEXT.tableIncident)}</TableHead>
                 <TableHead>{t(UI_TEXT.tableService)}</TableHead>
                 <TableHead>AI</TableHead>
-                <TableHead>Operator</TableHead>
+                <TableHead>{t(UI_TEXT.tableWho)}</TableHead>
                 <TableHead>{t(UI_TEXT.noteLabel)}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(calibration?.corrections ?? []).map((corr) => (
-                <TableRow key={corr.id}>
-                  <TableCell className="font-mono text-xs">{corr.incidentId}</TableCell>
-                  <TableCell>{corr.serviceId}</TableCell>
-                  <TableCell className="font-mono text-xs">{corr.predictedObject}</TableCell>
-                  <TableCell className="font-mono text-xs">{corr.correctedObject}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{corr.note}</TableCell>
+              {(calibration?.corrections ?? []).map((c) => (
+                <TableRow key={c.id}>
+                  <TableCell className="font-mono text-xs">{c.incidentId}</TableCell>
+                  <TableCell>{c.serviceId}</TableCell>
+                  <TableCell className="font-mono text-xs text-muted-foreground">
+                    {c.predictedObject}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs">{c.correctedObject}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{c.note}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
