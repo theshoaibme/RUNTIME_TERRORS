@@ -2,7 +2,7 @@ node_modules/
 dist/
 .turbo/
 .env
-data/
+/data/
 *.db
 *.db-wal
 *.db-shm
