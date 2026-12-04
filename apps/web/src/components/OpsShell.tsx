@@ -24,6 +24,7 @@ import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
 import type { NavSection, RoleId } from "@/types/ops"
+import { BrandLogo } from "@/components/ops/BrandLogo"
 import { SidebarSettingsDialog } from "@/components/ops/SidebarSettingsDialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -168,13 +169,7 @@ export function OpsShell() {
     <SidebarProvider className="w-full">
       <Sidebar>
         <SidebarHeader className="p-4">
-          <div className="flex items-center gap-3">
-            <img
-              src="/logo.png"
-              alt={t(UI_TEXT.appTitle)}
-              className="size-10 shrink-0 rounded-md object-cover"
-            />
-          </div>
+          <BrandLogo />
         </SidebarHeader>
         <Separator />
         <SidebarContent>
