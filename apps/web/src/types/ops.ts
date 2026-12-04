@@ -84,7 +84,9 @@ export interface RecoveryAction {
 export interface AgentTrajectoryStep {
   step: number
   tool: string
+  arguments: string
   summary: LocalizedText
+  guardrailCategory: "Input" | "Tool" | "Output" | "Policy" | "Budget"
   guardrail: LocalizedText
   guardrailStatus: "pass" | "blocked" | "warn"
   durationMs: number

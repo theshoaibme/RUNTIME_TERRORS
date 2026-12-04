@@ -25,6 +25,9 @@ interface ComputedSli {
   removedCanary: number
   removedRateLimited: number
   removedRetries: number
+  sliWithoutCanaryPct: number
+  sliWithoutRateLimitPct: number
+  sliWithoutRetriesPct: number
   burnRate: number
   sliSuccessPct: number
   isBurningAboveTarget: boolean
@@ -177,6 +180,12 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     const errorBudgetAllowedPct = Math.max(0.01, 100 - state.exclusions.sloObjective)
     const burnRate = Number((userVisibleErrorRatePct / errorBudgetAllowedPct).toFixed(1))
 
+    const calcSliWithout = (addReq: number, addFail: number) => {
+      const reqs = Math.max(1, effectiveRequests + addReq)
+      const fails = Math.max(0, effectiveFailures + addFail)
+      return Number(Math.max(0, 100 - (fails / reqs) * 100).toFixed(2))
+    }
+
     return {
       rawErrorRatePct: Number(rawErrorRatePct.toFixed(2)),
       userVisibleErrorRatePct: Number(userVisibleErrorRatePct.toFixed(2)),
@@ -185,6 +194,18 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       removedCanary,
       removedRateLimited,
       removedRetries,
+      sliWithoutCanaryPct: calcSliWithout(
+        state.exclusions.excludeCanary ? b.canaryRequests : 0,
+        state.exclusions.excludeCanary ? b.canaryFailedRequests : 0
+      ),
+      sliWithoutRateLimitPct: calcSliWithout(
+        state.exclusions.excludeRateLimited ? b.rateLimitedRequests : 0,
+        state.exclusions.excludeRateLimited ? b.rateLimitedRequests : 0
+      ),
+      sliWithoutRetriesPct: calcSliWithout(
+        state.exclusions.excludeRetries ? b.duplicateRetryRequests : 0,
+        state.exclusions.excludeRetries ? b.duplicateRetryRequests : 0
+      ),
       burnRate,
       sliSuccessPct: Number(sliSuccessPct.toFixed(2)),
       isBurningAboveTarget: burnRate >= 14.4,
