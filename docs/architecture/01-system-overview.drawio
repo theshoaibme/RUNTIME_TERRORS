@@ -1,0 +1,100 @@
+<mxGraphModel adaptiveColors="auto" dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1240" pageHeight="760" math="0" shadow="0">
+  <root>
+    <mxCell id="0"/>
+    <mxCell id="1" parent="0"/>
+
+    <mxCell id="t1" value="CHA-BAGAN OPS AI — System Overview" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=18;fontStyle=1;fontColor=#1E293B;" vertex="1" parent="1">
+      <mxGeometry x="40" y="20" width="600" height="30" as="geometry"/>
+    </mxCell>
+    <mxCell id="t2" value="Layered Stack: Presentation → Multi-Instance Serving (R17) → Hexagonal Core → Telemetry &amp; External Systems" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=12;fontColor=#64748B;" vertex="1" parent="1">
+      <mxGeometry x="40" y="50" width="800" height="20" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="l_ui" value="1. Presentation Layer" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#F0F9FF;strokeColor=#0284C7;fontStyle=1;fontSize=12;fontColor=#0C4A6E;rounded=1;" vertex="1" parent="1">
+      <mxGeometry x="40" y="90" width="1160" height="100" as="geometry"/>
+    </mxCell>
+    <mxCell id="ui_box" value="Operator UI (Next.js + shadcn/ui · en / bn)&#xa;4 Roles · Live SLO &amp; Attribution · Agent Controls (L0–L3, Kill Switch)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0284C7;fontSize=12;fontColor=#0F172A;" vertex="1" parent="l_ui">
+      <mxGeometry x="330" y="38" width="500" height="48" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="l_srv" value="2. Multi-Instance Serving &amp; Storage (R17)" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#FFFBEB;strokeColor=#D97706;fontStyle=1;fontSize=12;fontColor=#78350F;rounded=1;" vertex="1" parent="1">
+      <mxGeometry x="40" y="220" width="1160" height="140" as="geometry"/>
+    </mxCell>
+    <mxCell id="lb" value="Load Balancer&#xa;(nginx / Envoy)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEF3C7;strokeColor=#D97706;fontSize=12;fontStyle=1;fontColor=#78350F;" vertex="1" parent="l_srv">
+      <mxGeometry x="60" y="50" width="170" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="api1" value="Platform API #1&#xa;/health · /ready" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D97706;fontSize=12;fontColor=#0F172A;" vertex="1" parent="l_srv">
+      <mxGeometry x="300" y="38" width="170" height="42" as="geometry"/>
+    </mxCell>
+    <mxCell id="api2" value="Platform API #2&#xa;/health · /ready" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D97706;fontSize=12;fontColor=#0F172A;" vertex="1" parent="l_srv">
+      <mxGeometry x="300" y="88" width="170" height="42" as="geometry"/>
+    </mxCell>
+    <mxCell id="store" value="Shared Store&#xa;Incidents · Outbox · Idempotency" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#FFFFFF;strokeColor=#475569;fontSize=12;fontColor=#0F172A;" vertex="1" parent="l_srv">
+      <mxGeometry x="560" y="42" width="240" height="76" as="geometry"/>
+    </mxCell>
+    <mxCell id="worker" value="Background Worker&#xa;Async Analysis &amp; Saga" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ECFDF5;strokeColor=#059669;fontSize=12;fontStyle=1;fontColor=#064E3B;" vertex="1" parent="l_srv">
+      <mxGeometry x="890" y="50" width="210" height="60" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="e_lb1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#D97706;exitX=1;exitY=0.3;entryX=0;entryY=0.5;" edge="1" parent="l_srv" source="lb" target="api1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_lb2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#D97706;exitX=1;exitY=0.7;entryX=0;entryY=0.5;" edge="1" parent="l_srv" source="lb" target="api2">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_a1s" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;exitX=1;exitY=0.5;entryX=0;entryY=0.3;" edge="1" parent="l_srv" source="api1" target="store">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_a2s" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;exitX=1;exitY=0.5;entryX=0;entryY=0.7;" edge="1" parent="l_srv" source="api2" target="store">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_ws" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#059669;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="l_srv" source="worker" target="store">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="l_core" value="3. Domain Core (Hexagonal — Zero External Imports)" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#F0FDF4;strokeColor=#16A34A;fontStyle=1;fontSize=12;fontColor=#14532D;rounded=1;" vertex="1" parent="1">
+      <mxGeometry x="40" y="395" width="1160" height="125" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_slo" value="SLO &amp; Burn Rate&#xa;(R1, R8)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#16A34A;fontSize=12;fontColor=#0F172A;" vertex="1" parent="l_core">
+      <mxGeometry x="40" y="45" width="190" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_attr" value="Attribution &amp; Blast&#xa;(R2, R3, R9, R10)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#16A34A;fontSize=12;fontColor=#0F172A;" vertex="1" parent="l_core">
+      <mxGeometry x="260" y="45" width="190" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_fsm" value="10-State Lifecycle&#xa;&amp; Audit (R5, R6)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#16A34A;fontSize=12;fontColor=#0F172A;" vertex="1" parent="l_core">
+      <mxGeometry x="480" y="45" width="190" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_safe" value="Safety Chain &amp; Saga&#xa;(R4, R11, R12)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#16A34A;fontSize=12;fontColor=#0F172A;" vertex="1" parent="l_core">
+      <mxGeometry x="700" y="45" width="190" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_ai" value="Bounded Agent&#xa;&amp; Guardrails (R15–16)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#16A34A;fontSize=12;fontColor=#0F172A;" vertex="1" parent="l_core">
+      <mxGeometry x="920" y="45" width="200" height="60" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="l_ext" value="4. Adapters &amp; External Systems (Swappable by Config)" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#F8FAFC;strokeColor=#64748B;fontStyle=1;fontSize=12;fontColor=#1E293B;rounded=1;" vertex="1" parent="1">
+      <mxGeometry x="40" y="555" width="1160" height="165" as="geometry"/>
+    </mxCell>
+    <mxCell id="ext_otel" value="OTel Collector (R7)&#xa;→ Signal Backends&#xa;(+ Appendix A Fixtures)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EEF2FF;strokeColor=#6366F1;fontSize=12;fontColor=#312E81;" vertex="1" parent="l_ext">
+      <mxGeometry x="40" y="48" width="240" height="90" as="geometry"/>
+    </mxCell>
+    <mxCell id="ext_chg" value="4 Change Sources (R10)&#xa;Git · GitOps · K8s Audit&#xa;Feature Flags" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFBEB;strokeColor=#D97706;fontSize=12;fontColor=#78350F;" vertex="1" parent="l_ext">
+      <mxGeometry x="320" y="48" width="240" height="90" as="geometry"/>
+    </mxCell>
+    <mxCell id="ext_rem" value="Remediation Targets&#xa;Git Revert PR (R11)&#xa;or Simulated Cluster" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF7ED;strokeColor=#EA580C;fontSize=12;fontColor=#7C2D12;" vertex="1" parent="l_ext">
+      <mxGeometry x="600" y="48" width="240" height="90" as="geometry"/>
+    </mxCell>
+    <mxCell id="ext_llm" value="AI &amp; Alerts (R13, R15)&#xa;LLM + Rules Fallback&#xa;3 Required 14B Alerts" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FAF5FF;strokeColor=#9333EA;fontSize=12;fontColor=#581C87;" vertex="1" parent="l_ext">
+      <mxGeometry x="880" y="48" width="240" height="90" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="e_ui_lb" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#0284C7;strokeWidth=2;exitX=0.2;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="ui_box" target="lb">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_srv_core" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#16A34A;strokeWidth=2;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="l_srv" target="l_core">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_core_ext" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#64748B;strokeWidth=2;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="l_core" target="l_ext">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+  </root>
+</mxGraphModel>
