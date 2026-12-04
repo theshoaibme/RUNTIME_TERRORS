@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react"
 import { AlertTriangleIcon, RotateCcwIcon } from "lucide-react"
+import { UI_TEXT } from "@/i18n/translations"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 
@@ -36,17 +37,21 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
+      const savedLang =
+        typeof window !== "undefined" ? localStorage.getItem("chabagan-ops-lang") : null
+      const lang = savedLang === "en" || savedLang === "bn" ? savedLang : "bn"
+
       return (
         <div className="flex min-h-svh items-center justify-center p-6">
           <div className="flex max-w-md flex-col gap-4">
             <Alert variant="destructive">
               <AlertTriangleIcon />
-              <AlertTitle>কিছু একটা সমস্যা হয়েছে / Something went wrong</AlertTitle>
+              <AlertTitle>{UI_TEXT.errorBoundaryTitle[lang]}</AlertTitle>
               <AlertDescription>{this.state.message}</AlertDescription>
             </Alert>
             <Button onClick={this.handleReload}>
               <RotateCcwIcon data-icon="inline-start" />
-              পুনরায় লোড করুন / Reload App
+              {UI_TEXT.errorBoundaryReload[lang]}
             </Button>
           </div>
         </div>

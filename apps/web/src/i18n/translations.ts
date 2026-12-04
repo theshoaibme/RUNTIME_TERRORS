@@ -177,6 +177,14 @@ export const UI_TEXT = {
     bn: "অপঠিত",
     en: "Unread",
   },
+  errorBoundaryTitle: {
+    bn: "কিছু একটা সমস্যা হয়েছে",
+    en: "Something went wrong",
+  },
+  errorBoundaryReload: {
+    bn: "পুনরায় লোড করুন",
+    en: "Reload App",
+  },
   // Overview 3 core questions
   q1Title: {
     bn: "১. গ্রাহকরা কি সমস্যায় আছেন?",
