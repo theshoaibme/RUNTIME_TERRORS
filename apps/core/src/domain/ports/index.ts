@@ -1,0 +1,259 @@
+import type {
+  AgentTrajectoryStep,
+  AttributionRecord,
+  CalibrationRecord,
+  HistoryEvent,
+  Incident,
+  OperatorCorrection,
+  OutboxEntry,
+  RemediationAction,
+  RemediationPlan,
+  VerificationRecord,
+} from '../types/incident';
+import type { AutonomyLevel, OperatorRole, Severity, SloSystemConfig } from '../types/services';
+import type {
+  ChangeEventRecord,
+  LogLine,
+  MetricSeries,
+  RequestObservation,
+  TelemetryBundle,
+  TraceSpan,
+} from '../types/telemetry';
+
+// 1. Driving Port: IncidentCommand
+export interface IncidentCommand {
+  listIncidents(filter?: { severity?: Severity; status?: string; service?: string }): Promise<Incident[]>;
+  getIncident(id: string): Promise<Incident>;
+  replayScenario(scenarioId: string, configOverride?: Partial<SloSystemConfig>): Promise<Incident[]>;
+  submitAttribution(
+    incidentId: string,
+    payload: {
+      object_kind: string;
+      object_name: string;
+      field: string;
+      previous_value: string;
+      current_value: string;
+      change_event: string;
+      actor: string;
+      role?: OperatorRole;
+      ruled_out: string[];
+      decline?: boolean;
+      decline_reason?: string;
+    }
+  ): Promise<Incident>;
+  updateIncident(
+    incidentId: string,
+    payload: {
+      severity?: Severity;
+      severity_reason?: string;
+      request_review?: boolean;
+      actor: string;
+      role?: OperatorRole;
+    }
+  ): Promise<Incident>;
+  proposePlan(incidentId: string, actor: string): Promise<RemediationPlan>;
+  handleApproval(
+    incidentId: string,
+    payload: {
+      plan_id: string;
+      action_id?: string;
+      decision: 'approve' | 'reject' | 'escalate';
+      actor: string;
+      role?: OperatorRole;
+      reason?: string;
+    }
+  ): Promise<Incident>;
+  executeAction(
+    incidentId: string,
+    payload: {
+      plan_id: string;
+      action_id: string;
+      action: string;
+      target: string;
+      actor: string;
+      role?: OperatorRole;
+      idempotency_key: string;
+      dry_run?: boolean;
+    }
+  ): Promise<{ incident: Incident; replayed: boolean; action: RemediationAction }>;
+  recordVerification(
+    incidentId: string,
+    payload: {
+      cause_removed: boolean;
+      symptom_resolved: boolean;
+      hold_period_seconds?: number;
+      actor: string;
+      note: string;
+    }
+  ): Promise<Incident>;
+  closeIncident(
+    incidentId: string,
+    payload: {
+      actor: string;
+      recovery_summary: string;
+    }
+  ): Promise<Incident>;
+  reopenIncident(
+    incidentId: string,
+    payload: {
+      actor: string;
+      reason: string;
+    }
+  ): Promise<Incident>;
+}
+
+// 2. Driven Port: MetricsQuery
+export interface MetricsQuery {
+  readonly adapterName: string;
+  queryMetrics(params: {
+    scenarioId?: string;
+    service?: string;
+    metricName?: string;
+    promql?: string;
+    limit?: number;
+  }): Promise<{ series: MetricSeries[]; degraded?: boolean; error?: string }>;
+  queryRequests(params: {
+    scenarioId?: string;
+    service?: string;
+    limit?: number;
+  }): Promise<{ requests: RequestObservation[]; degraded?: boolean; error?: string }>;
+}
+
+// 3. Driven Port: LogQuery
+export interface LogQuery {
+  readonly adapterName: string;
+  queryLogs(params: {
+    scenarioId?: string;
+    service?: string;
+    traceId?: string;
+    logql?: string;
+    limit?: number;
+  }): Promise<{ logs: LogLine[]; degraded?: boolean; error?: string }>;
+}
+
+// 4. Driven Port: TraceQuery
+export interface TraceQuery {
+  readonly adapterName: string;
+  queryTraces(params: {
+    scenarioId?: string;
+    service?: string;
+    traceId?: string;
+    traceql?: string;
+    limit?: number;
+  }): Promise<{ spans: TraceSpan[]; degraded?: boolean; error?: string }>;
+}
+
+// 5. Driven Port: ChangeEvent
+export interface ChangeEvent {
+  readonly adapterName: string;
+  listChanges(params: {
+    scenarioId?: string;
+    repository?: string;
+    path?: string;
+    objectName?: string;
+  }): Promise<{ changes: ChangeEventRecord[]; sourcesSearched: string[]; degraded?: boolean }>;
+}
+
+// 6. Driven Port: Remediation
+export interface RemediationResult {
+  executed: boolean;
+  revertedBySelfHeal: boolean;
+  prNumber?: string;
+  prStatus?: 'open' | 'merged' | 'closed' | 'conflict';
+  message: string;
+  beforeValue?: string;
+  afterValue?: string;
+}
+
+export interface Remediation {
+  readonly adapterName: string;
+  execute(params: {
+    action: RemediationAction;
+    dryRun?: boolean;
+    selfHealEnabled?: boolean;
+  }): Promise<RemediationResult>;
+  compensate(params: {
+    action: RemediationAction;
+    previousResult: RemediationResult;
+  }): Promise<{ compensated: boolean; message: string }>;
+}
+
+// 7. Driven Port: Reasoning
+export interface ReasoningInput {
+  incidentId: string;
+  serviceId: string;
+  summary: string;
+  metrics: MetricSeries[];
+  logs: LogLine[];
+  spans: TraceSpan[];
+  changes: ChangeEventRecord[];
+  priorCorrections: OperatorCorrection[];
+}
+
+export interface ReasoningOutput {
+  rawText?: string;
+  attribution?: Partial<AttributionRecord>;
+  proposedActions?: Array<{
+    action: string;
+    target: string;
+    reason: string;
+  }>;
+  uncertaintyNote?: string;
+  tokensUsed: number;
+  durationMs: number;
+  adapterUsed: string;
+  degraded?: boolean;
+}
+
+export interface Reasoning {
+  readonly adapterName: string;
+  analyze(input: ReasoningInput): Promise<ReasoningOutput>;
+}
+
+// 8. Driven Port: Notification
+export interface Notification {
+  readonly adapterName: string;
+  notify(event: {
+    incidentId: string;
+    severity: Severity;
+    title: string;
+    message: string;
+    timestamp: string;
+  }): Promise<void>;
+}
+
+// 9. Driven Port: AuditStore
+export interface AuditStore {
+  isHealthy(): Promise<boolean>;
+  saveTelemetryBundle(bundle: TelemetryBundle): Promise<void>;
+  getTelemetryBundle(scenarioId: string): Promise<TelemetryBundle | null>;
+  saveIncident(incident: Incident): Promise<void>;
+  getIncident(id: string): Promise<Incident | null>;
+  listIncidents(filter?: { severity?: Severity; status?: string; service?: string }): Promise<Incident[]>;
+  appendHistory(event: HistoryEvent): Promise<void>;
+  getHistory(entityId: string): Promise<HistoryEvent[]>;
+  getIdempotencyRecord(key: string): Promise<{ statusCode: number; responseJson: string } | null>;
+  saveIdempotencyRecord(key: string, statusCode: number, responseJson: string, createdAt: string): Promise<void>;
+  enqueueOutbox(entry: OutboxEntry): Promise<void>;
+  claimNextOutbox(workerId: string): Promise<OutboxEntry | null>;
+  completeOutbox(id: string, status: 'completed' | 'failed'): Promise<void>;
+  listOutbox(): Promise<OutboxEntry[]>;
+  appendTrajectoryStep(step: AgentTrajectoryStep): Promise<void>;
+  getTrajectory(incidentId: string): Promise<AgentTrajectoryStep[]>;
+  saveCalibration(record: CalibrationRecord): Promise<void>;
+  listCalibrations(): Promise<CalibrationRecord[]>;
+  saveCorrection(correction: OperatorCorrection): Promise<void>;
+  listCorrections(serviceId?: string): Promise<OperatorCorrection[]>;
+  getGlobalKillSwitch(): Promise<boolean>;
+  setGlobalKillSwitch(active: boolean): Promise<void>;
+  getVerification(incidentId: string): Promise<VerificationRecord | null>;
+  resetAll(): Promise<void>;
+}
+
+// 10. Driven Port: Clock
+export interface Clock {
+  now(): Date;
+  nowIso(): string;
+}
+
+export type { AutonomyLevel };

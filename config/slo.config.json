@@ -1,0 +1,147 @@
+{
+  "timezone": "Asia/Dhaka",
+  "utcOffsetMinutes": 360,
+  "defaultWindowDays": 30,
+  "lowTrafficMinRequests": 100,
+  "humanRecencyMinutes": 30,
+  "gitopsSyncWindowSeconds": 30,
+  "emergencyPatterns": [
+    "emergency",
+    "hotfix",
+    "sev-1",
+    "incident-override",
+    "breakglass"
+  ],
+  "burnRateTiers": [
+    {
+      "tier": 1,
+      "name": "tier1_page_fast",
+      "longWindowMinutes": 60,
+      "shortWindowMinutes": 5,
+      "burnRateThreshold": 14.4,
+      "budgetExhaustionDays": 2,
+      "severity": "page"
+    },
+    {
+      "tier": 2,
+      "name": "tier2_page_slow",
+      "longWindowMinutes": 360,
+      "shortWindowMinutes": 30,
+      "burnRateThreshold": 6.0,
+      "budgetExhaustionDays": 5,
+      "severity": "page"
+    },
+    {
+      "tier": 3,
+      "name": "tier3_ticket_fast",
+      "longWindowMinutes": 1440,
+      "shortWindowMinutes": 120,
+      "burnRateThreshold": 3.0,
+      "budgetExhaustionDays": 10,
+      "severity": "ticket"
+    },
+    {
+      "tier": 4,
+      "name": "tier4_ticket_slow",
+      "longWindowMinutes": 4320,
+      "shortWindowMinutes": 360,
+      "burnRateThreshold": 1.0,
+      "budgetExhaustionDays": 30,
+      "severity": "ticket"
+    }
+  ],
+  "exclusions": [
+    {
+      "id": "excl-canary",
+      "name": "canary_route",
+      "enabled": true,
+      "descriptionKey": "sli.exclusion.canary"
+    },
+    {
+      "id": "excl-mesh-ratelimit",
+      "name": "mesh_local_ratelimit",
+      "enabled": true,
+      "descriptionKey": "sli.exclusion.ratelimit"
+    },
+    {
+      "id": "excl-retry-dedup",
+      "name": "retry_deduplication",
+      "enabled": true,
+      "descriptionKey": "sli.exclusion.retry"
+    }
+  ],
+  "services": [
+    {
+      "id": "gateway-edge",
+      "name": "Edge Gateway",
+      "ownerTeam": "TEAM-PLATFORM",
+      "onEdgePath": true,
+      "objective": 0.999,
+      "latencyThresholdMs": 500,
+      "windowDays": 30
+    },
+    {
+      "id": "payments-api",
+      "name": "Payments API",
+      "ownerTeam": "TEAM-PAYMENTS",
+      "onEdgePath": true,
+      "objective": 0.999,
+      "latencyThresholdMs": 450,
+      "windowDays": 30
+    },
+    {
+      "id": "ledger-service",
+      "name": "Ledger Core",
+      "ownerTeam": "TEAM-LEDGER",
+      "onEdgePath": true,
+      "objective": 0.999,
+      "latencyThresholdMs": 400,
+      "windowDays": 30
+    },
+    {
+      "id": "kyc-service",
+      "name": "Identity and KYC",
+      "ownerTeam": "TEAM-RISK",
+      "onEdgePath": true,
+      "objective": 0.999,
+      "latencyThresholdMs": 600,
+      "windowDays": 30
+    },
+    {
+      "id": "fx-rates-service",
+      "name": "FX Rates",
+      "ownerTeam": "TEAM-PLATFORM",
+      "onEdgePath": true,
+      "objective": 0.999,
+      "latencyThresholdMs": 300,
+      "windowDays": 30
+    },
+    {
+      "id": "fx-rates-cache",
+      "name": "FX Rates Cache",
+      "ownerTeam": "TEAM-PLATFORM",
+      "onEdgePath": false,
+      "objective": 0.995,
+      "latencyThresholdMs": 100,
+      "windowDays": 30
+    },
+    {
+      "id": "settlement-service",
+      "name": "Settlement",
+      "ownerTeam": "TEAM-SETTLEMENT",
+      "onEdgePath": false,
+      "objective": 0.995,
+      "latencyThresholdMs": 2000,
+      "windowDays": 30
+    },
+    {
+      "id": "notification-service",
+      "name": "Notifications",
+      "ownerTeam": "TEAM-PLATFORM",
+      "onEdgePath": false,
+      "objective": 0.99,
+      "latencyThresholdMs": 1500,
+      "windowDays": 30
+    }
+  ]
+}

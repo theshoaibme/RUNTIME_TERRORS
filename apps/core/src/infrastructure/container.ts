@@ -1,0 +1,122 @@
+import { MultiSourceChangeEventAdapter } from '../adapters/change-events/multi-source-adapter';
+import { SystemClock } from '../adapters/clock/system-clock';
+import { ConsoleWebhookNotificationAdapter } from '../adapters/notification/console-webhook-adapter';
+import { SqliteAuditStore } from '../adapters/persistence/sqlite-audit-store';
+import { FaultReasoningAdapter } from '../adapters/reasoning/fault-reasoning-adapter';
+import { LlmReasoningAdapter } from '../adapters/reasoning/llm-reasoning-adapter';
+import { RulesReasoningAdapter } from '../adapters/reasoning/rules-reasoning-adapter';
+import { GitPrRemediationAdapter } from '../adapters/remediation/git-pr-adapter';
+import { SimulatedClusterRemediationAdapter } from '../adapters/remediation/simulated-cluster-adapter';
+import { FixtureTelemetryAdapter } from '../adapters/telemetry/fixture-telemetry-adapter';
+import { LiveOtelTelemetryAdapter } from '../adapters/telemetry/live-otel-adapter';
+import { IncidentService } from '../application/incident-service';
+import { SelfTelemetryService } from '../application/self-telemetry';
+import { WorkerService } from '../application/worker-service';
+import type { Reasoning, Remediation } from '../domain/ports';
+import type { AppConfig } from './config/env';
+import type { SloSystemConfig } from '../domain/types/services';
+
+export interface AppContainer {
+  env: AppConfig;
+  store: SqliteAuditStore;
+  selfTelemetry: SelfTelemetryService;
+  incidentService: IncidentService;
+  workerService: WorkerService;
+  switchAdapters: (next: Partial<AppConfig['adapters']>) => AppConfig['adapters'];
+  getActiveAdapters: () => AppConfig['adapters'];
+}
+
+export function createContainer(env: AppConfig, sloConfig: SloSystemConfig): AppContainer {
+  const store = new SqliteAuditStore(env.databasePath);
+  const clock = new SystemClock();
+  const selfTelemetry = new SelfTelemetryService();
+  const notification = new ConsoleWebhookNotificationAdapter();
+
+  const fixtureTelemetry = new FixtureTelemetryAdapter(store, env.fixturesDir);
+  const liveOtelTelemetry = new LiveOtelTelemetryAdapter(
+    env.otelPrometheusEndpoint,
+    fixtureTelemetry
+  );
+  const changeEvents = new MultiSourceChangeEventAdapter(store, env.fixturesDir);
+
+  const simulatedRemediation = new SimulatedClusterRemediationAdapter();
+  const gitPrRemediation = new GitPrRemediationAdapter();
+
+  const rulesReasoning = new RulesReasoningAdapter();
+  const llmReasoning = new LlmReasoningAdapter(env.llm, rulesReasoning);
+  const faultReasoning = new FaultReasoningAdapter();
+
+  const activeAdapters = { ...env.adapters };
+
+  // Dynamic proxy wrappers so judges can swap adapters at runtime by configuration
+  const dynamicReasoning: Reasoning = {
+    get adapterName() {
+      return activeAdapters.reasoning;
+    },
+    analyze(input) {
+      if (activeAdapters.reasoning === 'fault') return faultReasoning.analyze(input);
+      if (activeAdapters.reasoning === 'llm') return llmReasoning.analyze(input);
+      return rulesReasoning.analyze(input);
+    },
+  };
+
+  const dynamicRemediation: Remediation = {
+    get adapterName() {
+      return activeAdapters.remediation;
+    },
+    execute(params) {
+      return activeAdapters.remediation === 'git-pr'
+        ? gitPrRemediation.execute(params)
+        : simulatedRemediation.execute(params);
+    },
+    compensate(params) {
+      return activeAdapters.remediation === 'git-pr'
+        ? gitPrRemediation.compensate(params)
+        : simulatedRemediation.compensate(params);
+    },
+  };
+
+  const telemetry =
+    activeAdapters.metrics === 'live-otel' ? liveOtelTelemetry : fixtureTelemetry;
+
+  const incidentService = new IncidentService({
+    store,
+    metrics: telemetry,
+    logs: telemetry,
+    traces: telemetry,
+    changes: changeEvents,
+    remediation: dynamicRemediation,
+    reasoning: dynamicReasoning,
+    notification,
+    clock,
+    selfTelemetry,
+    sloConfig,
+    agentLimits: env.agentLimits,
+    defaultAutonomy: env.defaultAutonomy,
+  });
+
+  const workerService = new WorkerService(
+    store,
+    dynamicRemediation,
+    clock,
+    selfTelemetry,
+    `worker-${env.instanceId}`
+  );
+
+  return {
+    env,
+    store,
+    selfTelemetry,
+    incidentService,
+    workerService,
+    switchAdapters(next) {
+      if (next.metrics) activeAdapters.metrics = next.metrics;
+      if (next.remediation) activeAdapters.remediation = next.remediation;
+      if (next.reasoning) activeAdapters.reasoning = next.reasoning;
+      return { ...activeAdapters };
+    },
+    getActiveAdapters() {
+      return { ...activeAdapters };
+    },
+  };
+}
