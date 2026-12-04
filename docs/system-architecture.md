@@ -123,9 +123,41 @@ Each stage produces a typed `StageResult<T>` (`stage`, `continueChain`, `stopRea
 
 ---
 
-## 4. Incident Lifecycle & Safety Architecture
+## 4. End-to-End Request & Async Outbox Execution Flow
 
-### 4.1 Incident State Machine (`apps/core/src/domain/lifecycle/state-machine.ts`)
+```mermaid
+sequenceDiagram
+  autonumber
+  participant UI as "apps/web (OpsContext)"
+  participant API as "core-api (server.ts / IncidentService)"
+  participant Gate as "SafetyChain & Guardrails"
+  participant DB as "AuditStore (SQLite / PostgreSQL)"
+  participant Wrk as "core-worker (WorkerService)"
+  participant Rem as "Remediation Adapter"
+  participant SSE as "LogStreamBus (SSE)"
+
+  UI->>API: "POST /incidents/:id/approvals (X-Actor-Role + toBackendRole)"
+  API->>DB: "Persist approval + transition EXECUTING + history_events"
+  API-->>UI: "200 OK (updated incident)"
+
+  UI->>API: "POST /incidents/:id/actions (idempotency_key)"
+  API->>Gate: "Evaluate SafetyChain (HumanRecency, KillSwitch, SyncWindow, Idempotency)"
+  Gate-->>API: "Allowed"
+  API->>DB: "Enqueue outbox entry + record idempotency_key"
+  API-->>UI: "200 OK (queued)"
+
+  Wrk->>DB: "claimNextOutbox(workerId) + heartbeat"
+  Wrk->>Rem: "Execute remediation (SimulatedCluster or GitPr)"
+  Rem-->>Wrk: "RemediationResult (executed / compensated)"
+  Wrk->>DB: "completeOutbox + appendWorkerLog + transition VERIFYING"
+  Wrk->>SSE: "publishWorkerLog(entry) -> live /workers/logs/stream"
+```
+
+---
+
+## 5. Incident Lifecycle & Safety Architecture
+
+### 5.1 Incident State Machine (`apps/core/src/domain/lifecycle/state-machine.ts`)
 
 ```mermaid
 stateDiagram-v2
@@ -157,9 +189,9 @@ stateDiagram-v2
   ESCALATED --> ATTRIBUTING
 ```
 
-### 4.2 Safety Chain & Five Guardrail Layers
+### 5.2 Safety Chain & Five Guardrail Layers
 
-- **Safety Chain (`src/domain/safety/safety-chain.ts`):** Evaluates remediation actions through ordered `SafetyGuard` checks (starting with `HumanRecencyGuard`, emergency patterns, self-heal ownership, GitOps sync window, idempotency replay detection, blast radius, autonomy level, and approval state) before execution.
+- **Safety Chain (`src/domain/safety/safety-chain.ts`):** Evaluates remediation actions through ordered `SafetyGuard` checks (`HumanRecencyGuard`, emergency patterns, self-heal ownership, GitOps sync window, idempotency replay detection, blast radius, autonomy level, and approval state) before execution.
 - **Guardrails (`src/domain/safety/guardrails.ts`):**
   1. **Input Guardrail (`evaluateInputGuardrail`):** Scans untrusted telemetry/log text against configured `injectionPatterns` and quarantines matches.
   2. **Tool Guardrail (`evaluateToolGuardrail`):** Enforces `allowlistedTools` and requires valid `idempotency_key` arguments on `writeTools`.
@@ -168,7 +200,33 @@ stateDiagram-v2
 
 ---
 
-## 5. HTTP API & Streaming Endpoints (`apps/core/src/infrastructure/http/server.ts`)
+## 6. Persistence & Configuration Architecture
+
+### 6.1 Shared `AuditStore` Schema (`sqlite-audit-store.ts` / `postgres-audit-store.ts`)
+
+Both `SqliteAuditStore` (`DATABASE_PATH`) and `PostgresAuditStore` (`DATABASE_URL`) maintain the same domain persistence model:
+
+| Table | Purpose |
+| :--- | :--- |
+| `incidents` | Current incident snapshots, attribution, plans, and lifecycle state |
+| `telemetry_bundles` | Recorded telemetry evidence bundles per incident |
+| `history_events` | Append-only event stream for audit, replay, and projections |
+| `idempotency_keys` | Deduplication keys preventing duplicate remediation side effects |
+| `outbox` | Transactional outbox queue claimed and completed by `WorkerService` |
+| `worker_logs` | Structured worker execution, heartbeat, and retry logs |
+| `trajectories` | Bounded agent step-by-step reasoning and tool-call trajectories |
+| `calibrations` | Attribution confidence calibration records |
+| `corrections` | Human-in-the-loop attribution corrections |
+| `system_flags` | Runtime flags (`worker_last_heartbeat_ms`, persisted LLM & Git configs) |
+
+### 6.2 Externalized Configuration (`apps/core/src/infrastructure/config/env.ts`)
+
+- **Policy & SLO Files:** `config/platform.config.json` (roles, permissions, autonomy levels, guardrail limits) and `config/slo.config.json` (service objectives, exclusion rules, burn-rate thresholds).
+- **Environment Controls:** `CORE_PORT` (`4001`), `CORE_INSTANCE_ID`, `DATABASE_PATH` / `DATABASE_URL`, `REMEDIATION_EXECUTION_MODE` (`sync` | `async`), `REMEDIATION_ADAPTER` (`simulated` | `git-pr`), `REASONING_ADAPTER` (`rules` | `llm` | `fault`), `LLM_*`, `WORKER_*`, and `OTEL_*`.
+
+---
+
+## 7. HTTP API & Streaming Endpoints (`apps/core/src/infrastructure/http/server.ts`)
 
 | Group | Endpoints |
 | :--- | :--- |
@@ -182,15 +240,15 @@ stateDiagram-v2
 
 ---
 
-## 6. Frontend Architecture (`apps/web`)
+## 8. Frontend Architecture (`apps/web`)
 
-### 6.1 State Management, Sync & RBAC
+### 8.1 State Management, Sync & RBAC
 - **Central Store (`src/context/OpsContext.tsx`):** Manages authentication state, active incident scenario, live telemetry polling, worker/log streams, notifications, and optimistic UI updates synchronized with `apps/core` via `src/lib/api.ts` and `src/lib/backend-sync.ts`.
 - **Role Mapping (`src/lib/routes.ts` & `src/lib/backend-sync.ts`):**
   - Frontend roles (`sre`, `platform`, `owner`, `manager`) govern both sidebar visibility (`ROLE_NAV`) and UI action permissions (`ROLE_PERMISSIONS_MAP` / `hasPermission`).
   - `toBackendRole` translates frontend role IDs to backend `platform.config.json` role IDs (`sre-on-call`, `platform-engineer`, `service-owner`, `engineering-manager`) in both `X-Actor-Role` headers and action request bodies.
 
-### 6.2 Application Views & Components
+### 8.2 Application Views & Components
 - **Shell & Navigation (`src/components/OpsShell.tsx`):** Collapsible sidebar, role-filtered navigation, optional breadcrumb, backend/safety status indicators, role guide tour (`RoleGuideTour.tsx`), notification drawer (`NotificationBellDrawer.tsx` with `Mark all read`, `Clear all`, and `Notifications`/`Alerts` tabs), and bottom profile menu (`SidebarUserMenu.tsx` with language toggle and tabbed `SidebarSettingsDialog.tsx`).
 - **Operator Pages (`src/pages/`):**
   - `OverviewPage`, `SliBudgetPage`, `AttributionPage`, `RecoveryPage`, `AgentControlPage`, `WorkersPage`, `LogsPage`, `ObservabilityPage`, `PirLearningPage`, `AlertsHistoryPage`, `ProfilePage`, plus public `LandingPage` and `LoginPage`.
@@ -200,7 +258,7 @@ stateDiagram-v2
 
 ---
 
-## 7. Verification & Related Diagrams
+## 9. Verification & Related Diagrams
 
 - **Core Tests (`apps/core/tests/`):** `architecture.test.ts`, `contracts.test.ts`, `safety-and-guardrails.test.ts`, `replay-and-scenarios.test.ts`, `chaos.test.ts`, `postgres-store.test.ts`, `workers-and-logs.test.ts`, `full-stack-workstreams.test.ts`, `workstreams-verification.test.ts`.
 - **Web & i18n Tests:** `apps/web/tests/web-ui.test.ts` (enforces `en`/`bn` parity, flat `shadcn/ui` styling rules, and RBAC route coverage) and `packages/i18n/tests/i18n-parity.test.ts`.
