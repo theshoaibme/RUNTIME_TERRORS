@@ -25,7 +25,7 @@ import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
 import type { NavSection, RoleId } from "@/types/ops"
 import { BrandLogo } from "@/components/ops/BrandLogo"
-import { ProfileSheetDrawer } from "@/components/ops/ProfileSheetDrawer"
+import { ProfileDropdownMenu } from "@/components/ops/ProfileDropdownMenu"
 import { SidebarSettingsDialog } from "@/components/ops/SidebarSettingsDialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -341,8 +341,8 @@ export function OpsShell() {
               {t(UI_TEXT.langToggleLabel)}
             </Button>
 
-            {/* Redesigned shadcn Sheet Profile Drawer */}
-            <ProfileSheetDrawer />
+            {/* Redesigned shadcn Profile Dropdown Menu */}
+            <ProfileDropdownMenu />
           </div>
         </header>
 
