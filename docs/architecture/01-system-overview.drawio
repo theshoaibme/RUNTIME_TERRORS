@@ -10,14 +10,14 @@
       <mxGeometry x="40" y="50" width="800" height="20" as="geometry"/>
     </mxCell>
 
-    <mxCell id="l_ui" value="1. Presentation Layer" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#F0F9FF;strokeColor=#0284C7;fontStyle=1;fontSize=12;fontColor=#0C4A6E;rounded=1;" vertex="1" parent="1">
+    <mxCell id="l_ui" value="1. Presentation Layer" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#F0F9FF;strokeColor=#0284C7;dashed=1;dashPattern=6 4;fontStyle=1;fontSize=12;fontColor=#0C4A6E;rounded=1;" vertex="1" parent="1">
       <mxGeometry x="40" y="90" width="1160" height="100" as="geometry"/>
     </mxCell>
     <mxCell id="ui_box" value="Operator UI (Next.js + shadcn/ui · en / bn)&#xa;4 Roles · Live SLO &amp; Attribution · Agent Controls (L0–L3, Kill Switch)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0284C7;fontSize=12;fontColor=#0F172A;" vertex="1" parent="l_ui">
       <mxGeometry x="330" y="38" width="500" height="48" as="geometry"/>
     </mxCell>
 
-    <mxCell id="l_srv" value="2. Multi-Instance Serving &amp; Storage (R17)" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#FFFBEB;strokeColor=#D97706;fontStyle=1;fontSize=12;fontColor=#78350F;rounded=1;" vertex="1" parent="1">
+    <mxCell id="l_srv" value="2. Multi-Instance Serving &amp; Storage (R17)" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#FFFBEB;strokeColor=#D97706;dashed=1;dashPattern=6 4;fontStyle=1;fontSize=12;fontColor=#78350F;rounded=1;" vertex="1" parent="1">
       <mxGeometry x="40" y="220" width="1160" height="140" as="geometry"/>
     </mxCell>
     <mxCell id="lb" value="Load Balancer&#xa;(nginx / Envoy)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEF3C7;strokeColor=#D97706;fontSize=12;fontStyle=1;fontColor=#78350F;" vertex="1" parent="l_srv">
@@ -52,7 +52,7 @@
       <mxGeometry relative="1" as="geometry"/>
     </mxCell>
 
-    <mxCell id="l_core" value="3. Domain Core (Hexagonal — Zero External Imports)" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#F0FDF4;strokeColor=#16A34A;fontStyle=1;fontSize=12;fontColor=#14532D;rounded=1;" vertex="1" parent="1">
+    <mxCell id="l_core" value="3. Domain Core (Hexagonal — Zero External Imports)" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#F0FDF4;strokeColor=#16A34A;dashed=1;dashPattern=6 4;fontStyle=1;fontSize=12;fontColor=#14532D;rounded=1;" vertex="1" parent="1">
       <mxGeometry x="40" y="395" width="1160" height="125" as="geometry"/>
     </mxCell>
     <mxCell id="c_slo" value="SLO &amp; Burn Rate&#xa;(R1, R8)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#16A34A;fontSize=12;fontColor=#0F172A;" vertex="1" parent="l_core">
@@ -71,7 +71,7 @@
       <mxGeometry x="920" y="45" width="200" height="60" as="geometry"/>
     </mxCell>
 
-    <mxCell id="l_ext" value="4. Adapters &amp; External Systems (Swappable by Config)" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#F8FAFC;strokeColor=#64748B;fontStyle=1;fontSize=12;fontColor=#1E293B;rounded=1;" vertex="1" parent="1">
+    <mxCell id="l_ext" value="4. Adapters &amp; External Systems (Swappable by Config)" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#F8FAFC;strokeColor=#64748B;dashed=1;dashPattern=6 4;fontStyle=1;fontSize=12;fontColor=#1E293B;rounded=1;" vertex="1" parent="1">
       <mxGeometry x="40" y="555" width="1160" height="165" as="geometry"/>
     </mxCell>
     <mxCell id="ext_otel" value="OTel Collector (R7)&#xa;→ Signal Backends&#xa;(+ Appendix A Fixtures)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EEF2FF;strokeColor=#6366F1;fontSize=12;fontColor=#312E81;" vertex="1" parent="l_ext">

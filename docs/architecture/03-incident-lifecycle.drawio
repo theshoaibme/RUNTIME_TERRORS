@@ -10,6 +10,10 @@
       <mxGeometry x="40" y="50" width="800" height="20" as="geometry"/>
     </mxCell>
 
+    <mxCell id="fsm_frame" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#64748B;dashed=1;dashPattern=6 4;" vertex="1" parent="1">
+      <mxGeometry x="25" y="85" width="1310" height="355" as="geometry"/>
+    </mxCell>
+
     <mxCell id="s_det" value="DETECTED" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EFF6FF;strokeColor=#3B82F6;fontSize=12;fontStyle=1;fontColor=#1E3A8A;" vertex="1" parent="1">
       <mxGeometry x="40" y="140" width="130" height="52" as="geometry"/>
     </mxCell>

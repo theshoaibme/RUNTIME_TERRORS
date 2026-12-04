@@ -10,7 +10,7 @@
       <mxGeometry x="40" y="50" width="800" height="20" as="geometry"/>
     </mxCell>
 
-    <mxCell id="g_agent" value="1. Bounded Agent &amp; 5 Guardrail Layers (Code Outside Model)" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#FAF5FF;strokeColor=#9333EA;fontStyle=1;fontSize=12;fontColor=#581C87;rounded=1;" vertex="1" parent="1">
+    <mxCell id="g_agent" value="1. Bounded Agent &amp; 5 Guardrail Layers (Code Outside Model)" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#FAF5FF;strokeColor=#9333EA;dashed=1;dashPattern=6 4;fontStyle=1;fontSize=12;fontColor=#581C87;rounded=1;" vertex="1" parent="1">
       <mxGeometry x="40" y="90" width="580" height="450" as="geometry"/>
     </mxCell>
     <mxCell id="a_in" value="Untrusted Data (Logs, Commits, Spans)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEF2F2;strokeColor=#DC2626;fontSize=11;fontColor=#7F1D1D;" vertex="1" parent="g_agent">
@@ -64,7 +64,7 @@
       <mxGeometry relative="1" as="geometry"/>
     </mxCell>
 
-    <mxCell id="g_safe" value="2. Safety Chain &amp; Compensable GitOps Saga (R4, R11, R12)" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#FFFBEB;strokeColor=#D97706;fontStyle=1;fontSize=12;fontColor=#78350F;rounded=1;" vertex="1" parent="1">
+    <mxCell id="g_safe" value="2. Safety Chain &amp; Compensable GitOps Saga (R4, R11, R12)" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#FFFBEB;strokeColor=#D97706;dashed=1;dashPattern=6 4;fontStyle=1;fontSize=12;fontColor=#78350F;rounded=1;" vertex="1" parent="1">
       <mxGeometry x="660" y="90" width="580" height="450" as="geometry"/>
     </mxCell>
 
