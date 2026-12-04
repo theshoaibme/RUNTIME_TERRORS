@@ -22,7 +22,6 @@ import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
 import type { NavSection } from "@/types/ops"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -30,6 +29,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -115,10 +115,6 @@ export function OpsShell() {
   }
 
   const firingCount = alerts.filter((a) => a.firing).length
-  const initials = currentUser.name.en
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
 
   const renderPage = () => {
     switch (activeNav) {
@@ -265,18 +261,29 @@ export function OpsShell() {
               {lang === "bn" ? "English" : "বাংলা"}
             </Button>
 
-            {/* Logged-in User Menu */}
+            {/* Logged-in User Menu (icon only in header, name inside menu) */}
             <DropdownMenu>
               <DropdownMenuTrigger
-                render={<Button variant="outline" size="sm" />}
+                render={
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label={t(UI_TEXT.navProfile)}
+                  />
+                }
               >
-                <Avatar className="size-5">
-                  <AvatarFallback className="text-[10px]">{initials}</AvatarFallback>
-                </Avatar>
-                <span className="hidden sm:inline">{t(currentUser.name)}</span>
-                <Badge variant="secondary">{t(ROLE_LABELS[role].label)}</Badge>
+                <UserIcon />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">{t(currentUser.name)}</span>
+                    <Badge variant="secondary" className="w-fit">
+                      {t(ROLE_LABELS[role].label)}
+                    </Badge>
+                  </DropdownMenuLabel>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
                 <DropdownMenuGroup>
                   <DropdownMenuItem onClick={() => setActiveNav("profile")}>
                     <UserIcon />
