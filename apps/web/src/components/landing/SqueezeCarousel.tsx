@@ -110,11 +110,11 @@ export function SqueezeCarousel({
   const ms = reduced ? 0 : duration
 
   const ids = useId()
-  const seed = useRef(0)
+  const seed = useRef(visible)
 
   const window0 = () =>
     Array.from({ length: visible }, (_, p) => ({
-      key: seed.current++,
+      key: p,
       slide: wrap(defaultIndex + p),
     }))
 

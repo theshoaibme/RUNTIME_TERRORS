@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useMemo, useRef, useState } from "react"
 import { CheckCircle2Icon, WrenchIcon, XCircleIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { STAT_TONE } from "@/lib/status-styles"
@@ -71,11 +71,13 @@ export function TrajectoryViewer({
   const [hasMore, setHasMore] = useState(true)
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
-  useEffect(() => {
+  const [prevIncidentId, setPrevIncidentId] = useState(incidentId)
+  if (prevIncidentId !== incidentId) {
+    setPrevIncidentId(incidentId)
     setExtraSteps([])
     setHasMore(true)
     setExpandedStep(null)
-  }, [incidentId])
+  }
 
   const mergedSteps = useMemo(() => {
     const byStep = new Map<number, AgentTrajectoryStep>()
