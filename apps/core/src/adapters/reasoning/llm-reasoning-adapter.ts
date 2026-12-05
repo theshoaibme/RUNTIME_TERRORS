@@ -168,7 +168,7 @@ export class LlmReasoningAdapter implements Reasoning {
             {
               role: 'system',
               content:
-                'You are a bounded SRE attribution and remediation engine. Output strict JSON with object_kind, object_name, field, evidence_ids (only IDs present in input), causal_narrative, and proposed_actions (array of { action, target, reason } using least-invasive reversible actions like roll_back, scale_replicas, or drain_traffic). Never invent probabilities or unverified IDs.',
+                'You are a bounded SRE attribution and remediation engine. Output strict JSON with object_kind, object_name, field, evidence_ids (only IDs present in input), causal_narrative, proposed_diff (concise unified diff or config patch string), and proposed_actions (array of { action, target, reason } using least-invasive reversible actions like roll_back, scale_replicas, or drain_traffic). Never invent probabilities or unverified IDs.',
             },
             {
               role: 'user',

@@ -2057,6 +2057,11 @@ export class IncidentService implements IncidentCommand {
       tool?: string;
       planSignature?: string;
       repeatCount?: number;
+      proposed_diff?: string;
+      causal_narrative?: string;
+      object_kind?: string;
+      object_name?: string;
+      field?: string;
     } | null = null;
     if (reasoning.rawText) {
       try {
@@ -2064,6 +2069,11 @@ export class IncidentService implements IncidentCommand {
           tool?: string;
           planSignature?: string;
           repeatCount?: number;
+          proposed_diff?: string;
+          causal_narrative?: string;
+          object_kind?: string;
+          object_name?: string;
+          field?: string;
         };
       } catch {
         // Malformed JSON caught by OutputGuardrail
@@ -2094,6 +2104,12 @@ export class IncidentService implements IncidentCommand {
       let tool = toolSequence[Math.min(i, toolSequence.length - 1)] ?? 'propose_attribution';
       const args: Record<string, unknown> = { idempotency_key: `agent-${incident.id}-${startStep + i}` };
       if (parsedReasoningMeta) {
+        if (tool === 'propose_plan' && typeof parsedReasoningMeta.proposed_diff === 'string' && parsedReasoningMeta.proposed_diff.trim()) {
+          args['proposed_diff'] = parsedReasoningMeta.proposed_diff.trim();
+        }
+        if (tool === 'propose_attribution' && typeof parsedReasoningMeta.causal_narrative === 'string' && parsedReasoningMeta.causal_narrative.trim()) {
+          args['causal_narrative'] = parsedReasoningMeta.causal_narrative.trim();
+        }
         const repeatCount =
           typeof parsedReasoningMeta.repeatCount === 'number' && Number.isFinite(parsedReasoningMeta.repeatCount)
             ? parsedReasoningMeta.repeatCount

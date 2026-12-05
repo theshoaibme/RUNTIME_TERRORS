@@ -106,29 +106,33 @@ export function AgentAiWorkspace() {
   const isDegradedAi = reasoningAdapter === "fault" || degradedMode
   const hasIncident = activeScenario.id !== "NONE"
 
-  const patchLines = useMemo(() => {
-    if (!hasIncident) return []
-    const topAction = activeScenario.plan[0]
-    const target =
-      topAction?.target ||
-      `${activeScenario.attribution.objectKind}/${activeScenario.attribution.objectName}` ||
-      activeScenario.service
-    const field = activeScenario.attribution.field || "spec.replicas"
-    const valueDiff = `${activeScenario.attribution.currentValue || "?"} -> ${activeScenario.attribution.previousValue || "safe_baseline"}`
-    return [
-      `# Target: ${target}`,
-      `# Action: ${topAction ? t(topAction.actionName) : "Revert configuration change"}`,
-      `apiVersion: ops.chabagan.io/v1`,
-      `kind: RemediationPatch`,
-      `metadata:`,
-      `  incidentId: ${activeScenario.id}`,
-      `  service: ${activeScenario.service}`,
-      `spec:`,
-      `  field: ${field}`,
-      `  change: "${valueDiff}"`,
-      `  idempotencyClass: ${topAction?.idempotencyClass ?? "non-idempotent"}`,
-    ]
-  }, [activeScenario, hasIncident, t])
+  const { llmPatchLines, llmNarrative } = useMemo(() => {
+    let diff = ""
+    let narrative = ""
+    for (const step of activeScenario.trajectory) {
+      if (!step.arguments) continue
+      try {
+        const parsed = JSON.parse(step.arguments) as {
+          proposed_diff?: unknown
+          causal_narrative?: unknown
+        }
+        if (typeof parsed.proposed_diff === "string" && parsed.proposed_diff.trim()) {
+          diff = parsed.proposed_diff.trim()
+        }
+        if (typeof parsed.causal_narrative === "string" && parsed.causal_narrative.trim()) {
+          narrative = parsed.causal_narrative.trim()
+        }
+      } catch {
+        // ignore non-JSON step arguments
+      }
+    }
+    return {
+      llmPatchLines: diff ? diff.split("\n") : [],
+      llmNarrative: narrative,
+    }
+  }, [activeScenario.trajectory])
+
+  const hasAgentRun = activeScenario.trajectory.length > 0
 
   const traceStatus = agentBusy ? "running" : isDegradedAi ? "error" : undefined
   const sliPct = activeScenario.backendSli?.sliSuccessPct
@@ -202,8 +206,13 @@ export function AgentAiWorkspace() {
                 </MessageHeader>
 
                 <Bubble align="start" variant="ghost" className="w-full min-w-0">
-                  <div className="flex w-full min-w-0 flex-col gap-3 rounded-xl bg-muted/35 p-3.5">
-                    <Trace>
+                  {!hasAgentRun ? (
+                    <div className="w-full rounded-xl bg-muted/35 p-3.5 text-sm text-muted-foreground">
+                      {t(UI_TEXT.trajectoryEmptyHint)}
+                    </div>
+                  ) : (
+                    <div className="flex w-full min-w-0 flex-col gap-3 rounded-xl bg-muted/35 p-3.5">
+                      <Trace>
                       <TraceCollapsible defaultOpen>
                         <TraceCollapsibleTrigger>
                           <TraceLine status={traceStatus} className="flex-wrap gap-y-1">
@@ -269,28 +278,30 @@ export function AgentAiWorkspace() {
                           </TraceLine>
                         </TraceCollapsibleTrigger>
                         <TraceCollapsibleContent className="break-words">
-                          {t(activeScenario.attribution.plainReason)}
+                          {llmNarrative || t(activeScenario.attribution.plainReason)}
                         </TraceCollapsibleContent>
                       </TraceCollapsible>
                     </Trace>
 
-                    {/* Proposed Code / Config Fix Patch */}
-                    <CodeBlock size="sm" className="w-full min-w-0 overflow-hidden">
-                      <CodeBlockHeader>
-                        <CodeBlockTitle>
-                          <FileCode2Icon className="size-3.5" />
-                          {t(UI_TEXT.agentProposedDiffTitle)}
-                        </CodeBlockTitle>
-                        <CodeBlockActions>
-                          <CodeBlockCopyButton value={patchLines.join("\n")} />
-                        </CodeBlockActions>
-                      </CodeBlockHeader>
-                      <CodeBlockContent className="overflow-x-auto">
-                        {patchLines.map((line, i) => (
-                          <CodeBlockLine key={i}>{renderHighlightedYamlLine(line)}</CodeBlockLine>
-                        ))}
-                      </CodeBlockContent>
-                    </CodeBlock>
+                    {/* Real LLM Proposed Code / Config Fix Patch */}
+                    {llmPatchLines.length > 0 && (
+                      <CodeBlock size="sm" className="w-full min-w-0 overflow-hidden">
+                        <CodeBlockHeader>
+                          <CodeBlockTitle>
+                            <FileCode2Icon className="size-3.5" />
+                            {t(UI_TEXT.agentProposedDiffTitle)}
+                          </CodeBlockTitle>
+                          <CodeBlockActions>
+                            <CodeBlockCopyButton value={llmPatchLines.join("\n")} />
+                          </CodeBlockActions>
+                        </CodeBlockHeader>
+                        <CodeBlockContent className="overflow-x-auto">
+                          {llmPatchLines.map((line, i) => (
+                            <CodeBlockLine key={i}>{renderHighlightedYamlLine(line)}</CodeBlockLine>
+                          ))}
+                        </CodeBlockContent>
+                      </CodeBlock>
+                    )}
 
                     {/* Worker Task Execution Status (Outbox Hits) */}
                     {workerOutbox.length > 0 && (
@@ -314,6 +325,7 @@ export function AgentAiWorkspace() {
                       </div>
                     )}
                   </div>
+                  )}
                 </Bubble>
               </MessageContent>
             </Message>
