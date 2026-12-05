@@ -37,11 +37,14 @@ function FullViewBody({ view }: { view: ArchitectureView }) {
     originY: 0,
   })
 
-  useEffect(() => {
+  // Reset the viewport when the view changes (adjust state during render, not in an effect).
+  const [viewId, setViewId] = useState(view.id)
+  if (viewId !== view.id) {
+    setViewId(view.id)
     setZoom(1)
     setPan({ x: 0, y: 0 })
     setDragging(false)
-  }, [view.id])
+  }
 
   useEffect(() => {
     const el = viewportRef.current

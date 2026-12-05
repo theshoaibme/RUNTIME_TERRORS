@@ -1,3 +1,5 @@
+import type { MetricFamilies } from '../slo/metric-path';
+
 export type Severity = string;
 
 export type AutonomyLevel = 'L0' | 'L1' | 'L2' | 'L3';
@@ -91,6 +93,8 @@ export interface SloSystemConfig {
   emergencyPatterns: string[];
   burnRateTiers: BurnRateTierConfig[];
   exclusions: ExclusionRuleConfig[];
+  /** Optional metric-name overrides for the metric SLI path; defaults follow Appendix A / Appendix B. */
+  metricFamilies?: Partial<MetricFamilies>;
   services: ServiceDefinition[];
 }
 

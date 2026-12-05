@@ -88,7 +88,8 @@ export interface SliReport {
   latencySli?: {
     thresholdMs: number;
     p99Ms: number;
-    goodRatio: number;
+    /** Omitted when the source cannot derive it (e.g. metric path without latency counters). */
+    goodRatio?: number;
     firing: boolean;
     affectedRoutes: string[];
   };

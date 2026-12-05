@@ -1,5 +1,6 @@
 import type { LocalizedMessage } from '../types/incident';
 import type { LogLine, MetricSeries, ResponseFlag, SpanReporter, TraceSpan } from '../types/telemetry';
+import { isCanarySeries } from '../slo/metric-path';
 
 export type MeshFailureMode =
   | 'connection_pool_overflow'
@@ -77,7 +78,7 @@ export function classifyFailureMode(
   const hasPodCrash = metrics.some((m) => m.name === 'kube_pod_status_ready' && m.value === 0);
   const hasCanaryFailure =
     spans.some((s) => s.attributes['canary'] === true && s.status_code >= 500) ||
-    (metrics.some((m) => m.name === 'canary_requests_total' && m.value > 0) &&
+    (metrics.some((m) => isCanarySeries(m.labels) && m.value > 0) &&
       logs.some((l) => l.message.toLowerCase().includes('canary')));
   const hasLatencyGrayFailure =
     metrics.some((m) => m.name.includes('duration_ms_p99') && m.value > latencyThresholdMs) ||

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isMeshRateLimited, isSuccessOutcome } from '../../domain/slo/outcome';
 import type {
   ChangeEventRecord,
   LogLine,
@@ -8,6 +9,7 @@ import type {
   TelemetryBundle,
   TraceSpan,
 } from '../../domain/types/telemetry';
+import { decodeAppendixAFixture, deriveRequestId, isAppendixAFixture } from './appendix-a-format';
 
 export interface CompactColumnarRequests {
   window: { start: string; end: string };
@@ -79,23 +81,28 @@ export function expandCompactRequests(compact: CompactColumnarRequests): Request
   const cols = compact.columns;
   const idx = (name: string) => cols.indexOf(name);
 
-  return compact.rows.map((row, i) => {
-    const offsetSec = Number(row[idx('ts_offset')] ?? 0);
-    return {
-      id: `REQ-${String(i + 1).padStart(5, '0')}`,
-      timestamp: new Date(startMs + offsetSec * 1000).toISOString(),
-      route: String(row[idx('route')] ?? '/v1/payments/authorize'),
-      service: String(row[idx('service')] ?? 'payments-api'),
-      outcome: String(row[idx('outcome')] ?? '200') as RequestObservation['outcome'],
-      attempt_number: Number(row[idx('attempt_number')] ?? 1),
-      is_canary: Boolean(row[idx('is_canary')] ?? false),
-      mesh_rejected: Boolean(row[idx('mesh_rejected')] ?? false),
-      latency_ms: Number(row[idx('latency_ms')] ?? 45),
-      merchant_id: idx('merchant_id') >= 0 ? String(row[idx('merchant_id')]) : undefined,
-    };
-  });
+  return compact.rows.map((row, i) => ({
+    id: deriveRequestId(i + 1),
+    timestamp: new Date(startMs + Number(row[idx('timestamp')] ?? 0) * 1000).toISOString(),
+    route: String(row[idx('route')]),
+    service: String(row[idx('service')]),
+    outcome: String(row[idx('outcome')]) as RequestObservation['outcome'],
+    attempt_number: Number(row[idx('attempt_number')]),
+    is_canary: row[idx('is_canary')] === true,
+    mesh_rejected: row[idx('mesh_rejected')] === true,
+    latency_ms: Number(row[idx('latency_ms')]),
+    merchant_id: idx('merchant_id') >= 0 ? String(row[idx('merchant_id')]) : undefined,
+  }));
 }
 
+const FIXTURE_WINDOW_SECONDS = 300;
+
+/**
+ * Builds columnar request observations for one scenario.
+ * Rows [0, total − retryCount) are first attempts; the trailing `retryCount`
+ * rows are retries of the first `failCount` failed requests, numbered 2, 3, …
+ * (one block per retry round). Retries fail when `retriesFail` is set.
+ */
 function buildCompactRequests(params: {
   windowStart: string;
   total: number;
@@ -105,11 +112,12 @@ function buildCompactRequests(params: {
   canaryFailCount?: number;
   ratelimitCount?: number;
   retryCount?: number;
+  retriesFail?: boolean;
   slowCount?: number;
   merchantFail?: { id: string; count: number };
 }): CompactColumnarRequests {
   const columns = [
-    'ts_offset',
+    'timestamp',
     'route',
     'service',
     'outcome',
@@ -127,88 +135,172 @@ function buildCompactRequests(params: {
   const retryCount = params.retryCount ?? 0;
   const slowCount = params.slowCount ?? 0;
   const failOutcome = params.failOutcome ?? '503';
+  const firstRetryRow = params.total - retryCount;
+  const failStart = canaryCount + ratelimitCount;
 
   for (let i = 0; i < params.total; i++) {
-    const tsOffset = Math.floor((i / params.total) * 300);
-    const isCanary = i < canaryCount;
-    const isRatelimit = !isCanary && i < canaryCount + ratelimitCount;
-    const isRetry = i >= params.total - retryCount;
-    const isFail = isCanary
-      ? i < canaryFailCount
-      : !isRatelimit && i >= canaryCount + ratelimitCount && i < canaryCount + ratelimitCount + params.failCount;
+    const tsOffset = Math.floor((i / params.total) * FIXTURE_WINDOW_SECONDS);
+    const isRetry = i >= firstRetryRow;
+    const retryIndex = i - firstRetryRow;
+    const isCanary = !isRetry && i < canaryCount;
+    const isRatelimit = !isRetry && !isCanary && i < failStart;
+    const isMerchantFail = !isRetry && params.merchantFail !== undefined && i < params.merchantFail.count;
+    const isFail = isRetry
+      ? params.retriesFail === true
+      : isCanary
+        ? i < canaryFailCount
+        : !isRatelimit && i >= failStart && i < failStart + params.failCount;
     const isSlow = i < slowCount;
     const route = isSlow && i % 2 === 0 ? '/v1/ledger/post' : '/v1/payments/authorize';
-    const outcome = isRatelimit ? '429' : isFail ? failOutcome : '200';
-    const latency = isSlow ? 850 : isFail ? 12 : 42;
-    const merchant =
-      params.merchantFail && i < params.merchantFail.count ? params.merchantFail.id : 'M-1001';
+    const outcome = isRatelimit ? '429' : isFail || isMerchantFail ? failOutcome : '200';
+    const attempt = isRetry ? 2 + Math.floor(retryIndex / Math.max(1, params.failCount)) : 1;
 
     rows.push([
       tsOffset,
       route,
       'payments-api',
-      isRatelimit ? '429' : params.merchantFail && i < params.merchantFail.count ? '503' : outcome,
-      isRetry ? 2 : 1,
+      outcome,
+      attempt,
       isCanary,
       isRatelimit,
-      latency,
-      merchant,
+      isSlow ? 850 : isFail ? 12 : 42,
+      isMerchantFail && params.merchantFail ? params.merchantFail.id : 'M-1001',
     ]);
   }
 
+  const windowEnd = new Date(new Date(params.windowStart).getTime() + FIXTURE_WINDOW_SECONDS * 1000).toISOString();
+  return { window: { start: params.windowStart, end: windowEnd }, columns, rows };
+}
+
+/**
+ * Derives the Appendix A metric path from the request rows, so both paths
+ * describe the same traffic: edge counters per rollout (and status), the local
+ * limiter counter, and upstream attempt counters when retries exist.
+ * Series a scenario already declares are left untouched.
+ */
+function deriveMetricSeries(bundle: TelemetryBundle): MetricSeries[] {
+  const derived: MetricSeries[] = [];
+  const declared = new Set(bundle.metrics.map((m) => m.name));
+  const add = (name: string, labels: Record<string, string>, value: number) => {
+    if (declared.has(name) || value <= 0) return;
+    derived.push({
+      id: `MET-${bundle.scenarioId}-D${derived.length + 1}`,
+      name,
+      labels,
+      window_start: bundle.windowStart,
+      window_end: bundle.windowEnd,
+      value,
+    });
+  };
+
+  const edge = new Map<string, number>();
+  const edgeErrors = new Map<string, number>();
+  let rateLimited = 0;
+  let attemptsFailed = 0;
+  let retries = 0;
+  for (const r of bundle.requests) {
+    const failed = !isSuccessOutcome(r.outcome);
+    if (failed) attemptsFailed++;
+    if (r.attempt_number > 1) {
+      retries++;
+      continue;
+    }
+    const key = `${r.service}|${r.is_canary ? 'canary' : 'stable'}`;
+    edge.set(key, (edge.get(key) ?? 0) + 1);
+    if (failed) {
+      const errorKey = `${key}|${r.outcome}`;
+      edgeErrors.set(errorKey, (edgeErrors.get(errorKey) ?? 0) + 1);
+    }
+    if (isMeshRateLimited(r)) rateLimited++;
+  }
+
+  for (const [key, value] of edge) {
+    const [service, rollout] = key.split('|');
+    add('http_requests_total', { service, rollout }, value);
+  }
+  for (const [key, value] of edgeErrors) {
+    const [service, rollout, status] = key.split('|');
+    add('http_requests_errors_total', { service, rollout, status }, value);
+  }
+  const service = bundle.requests[0]?.service ?? 'payments-api';
+  add('envoy_http_local_rate_limited', { service }, rateLimited);
+  if (retries > 0) {
+    add('upstream_rq_total', { service }, bundle.requests.length);
+    add('upstream_rq_retry', { service }, retries);
+    add('upstream_rq_5xx', { service }, attemptsFailed);
+  }
+  return derived;
+}
+
+/**
+ * Generates one scenario bundle, metric path derived from its request rows.
+ * `windowEndMs` anchors the five-minute window; it defaults to now.
+ */
+export function generateScenario(scenarioId: string, windowEndMs = Date.now()): TelemetryBundle {
+  const bundle = buildScenarioBundle(scenarioId.toUpperCase(), windowEndMs);
+  return { ...bundle, metrics: [...bundle.metrics, ...deriveMetricSeries(bundle)] };
+}
+
+const FIXTURE_SUBDIRECTORIES = ['', 'advanced', 'agentic', 'corrected'];
+
+function fixtureCandidates(fixturesDir: string, id: string): string[] {
+  return FIXTURE_SUBDIRECTORIES.flatMap((sub) => [
+    join(fixturesDir, sub, `scenario-${id}.compact.json`),
+    join(fixturesDir, sub, `scenario-${id}.json`),
+  ]);
+}
+
+/** Accepts the Appendix A form and the platform's named-field bundle form. */
+function decodeFixtureFile(filePath: string): TelemetryBundle {
+  const raw = JSON.parse(readFileSync(filePath, 'utf-8')) as unknown;
+  if (isAppendixAFixture(raw)) return decodeAppendixAFixture(raw);
+  const bundle = raw as TelemetryBundle & { compact_requests?: CompactColumnarRequests };
+  if (bundle.compact_requests && !bundle.requests?.length) {
+    bundle.requests = expandCompactRequests(bundle.compact_requests);
+  }
+  return bundle;
+}
+
+/**
+ * Replays a fixture into the present: every timestamp moves by the same offset,
+ * so relative timing (commit age, merge/sync gaps, request offsets) is kept and
+ * wall-clock guards behave as they would live. The original window is kept in
+ * metadata so the stated fixture window stays auditable.
+ */
+function rebaseToNow(bundle: TelemetryBundle): TelemetryBundle {
+  const anchorMs = new Date(bundle.windowEnd).getTime();
+  if (!Number.isFinite(anchorMs)) return bundle;
+  const offsetMs = Date.now() - anchorMs;
+  const shift = (iso: string) => new Date(new Date(iso).getTime() + offsetMs).toISOString();
+  const shiftOptional = (iso?: string) => (iso ? shift(iso) : undefined);
   return {
-    window: { start: params.windowStart, end: '2026-12-03T02:05:00+06:00' },
-    columns,
-    rows,
+    ...bundle,
+    windowStart: shift(bundle.windowStart),
+    windowEnd: shift(bundle.windowEnd),
+    requests: bundle.requests.map((r) => ({ ...r, timestamp: shift(r.timestamp) })),
+    metrics: bundle.metrics.map((m) => ({ ...m, window_start: shift(m.window_start), window_end: shift(m.window_end) })),
+    logs: bundle.logs.map((l) => ({ ...l, timestamp: shift(l.timestamp) })),
+    changes: bundle.changes.map((c) => ({
+      ...c,
+      committed_at: shift(c.committed_at),
+      merged_at: shiftOptional(c.merged_at),
+      synced_at: shiftOptional(c.synced_at),
+    })),
+    metadata: {
+      ...bundle.metadata,
+      fixtureWindow: { start: bundle.windowStart, end: bundle.windowEnd },
+    },
   };
 }
 
+/** Loads a scenario from `fixturesDir` when a file exists, otherwise generates it. */
 export function loadOrGenerateScenario(scenarioId: string, fixturesDir?: string): TelemetryBundle {
   const id = scenarioId.toUpperCase();
+  const filePath = fixturesDir ? fixtureCandidates(fixturesDir, id).find((path) => existsSync(path)) : undefined;
+  return filePath ? rebaseToNow(decodeFixtureFile(filePath)) : generateScenario(id);
+}
 
-  // Check if external fixtures exist on disk first
-  if (fixturesDir) {
-    const candidates = [
-      join(fixturesDir, `scenario-${id}.compact.json`),
-      join(fixturesDir, `scenario-${id}.json`),
-      join(fixturesDir, 'advanced', `scenario-${id}.compact.json`),
-      join(fixturesDir, 'advanced', `scenario-${id}.json`),
-      join(fixturesDir, 'agentic', `scenario-${id}.compact.json`),
-      join(fixturesDir, 'agentic', `scenario-${id}.json`),
-      join(fixturesDir, 'corrected', `scenario-${id}.compact.json`),
-      join(fixturesDir, 'corrected', `scenario-${id}.json`),
-    ];
-    for (const filePath of candidates) {
-      if (existsSync(filePath)) {
-        const raw = JSON.parse(readFileSync(filePath, 'utf-8')) as TelemetryBundle & {
-          compact_requests?: CompactColumnarRequests;
-        };
-        if (raw.compact_requests && !raw.requests?.length) {
-          raw.requests = expandCompactRequests(raw.compact_requests);
-        }
-        // Rebase relative fixture timestamps to current wall clock so time-window guards
-        // (e.g. humanRecencyMinutes=30 vs 22m-ago commit) remain invariant over time.
-        const anchorMs = new Date(raw.windowEnd).getTime();
-        if (Number.isFinite(anchorMs)) {
-          const offsetMs = Date.now() - anchorMs;
-          const shiftIso = (iso: string) => new Date(new Date(iso).getTime() + offsetMs).toISOString();
-          raw.windowStart = shiftIso(raw.windowStart);
-          raw.windowEnd = shiftIso(raw.windowEnd);
-          raw.requests = raw.requests.map((r) => ({ ...r, timestamp: shiftIso(r.timestamp) }));
-          raw.metrics = raw.metrics.map((m) => ({
-            ...m,
-            window_start: shiftIso(m.window_start),
-            window_end: shiftIso(m.window_end),
-          }));
-          raw.logs = raw.logs.map((l) => ({ ...l, timestamp: shiftIso(l.timestamp) }));
-          raw.changes = raw.changes.map((c) => ({ ...c, committed_at: shiftIso(c.committed_at) }));
-        }
-        return raw;
-      }
-    }
-  }
-
-  const nowMs = Date.now();
+function buildScenarioBundle(id: string, nowMs: number): TelemetryBundle {
   const windowStart = new Date(nowMs - 5 * 60 * 1000).toISOString();
   const windowEnd = new Date(nowMs).toISOString();
   const commitTime22mAgo = new Date(nowMs - 22 * 60 * 1000).toISOString();
@@ -251,8 +343,6 @@ export function loadOrGenerateScenario(scenarioId: string, fixturesDir?: string)
         windowEnd,
         requests: expandCompactRequests(compact),
         metrics: [
-          { id: 'MET-B-1', name: 'edge_requests_total', labels: { service: 'payments-api' }, window_start: windowStart, window_end: windowEnd, value: 30000 },
-          { id: 'MET-B-2', name: 'canary_requests_total', labels: { service: 'payments-api', canary: 'true' }, window_start: windowStart, window_end: windowEnd, value: 4242 },
         ],
         logs: [
           { id: 'LOG-B-1', timestamp: windowStart, service: 'payments-api', level: 'ERROR', message: 'canary rollout v2 returning 503', trace_id: 'tr-b-1', response_flags: 'NONE', reporter: 'destination' },
@@ -295,7 +385,6 @@ export function loadOrGenerateScenario(scenarioId: string, fixturesDir?: string)
         windowEnd,
         requests: expandCompactRequests(compact),
         metrics: [
-          { id: 'MET-C-1', name: 'mesh_ratelimited_total', labels: { service: 'payments-api' }, window_start: windowStart, window_end: windowEnd, value: 9000 },
         ],
         logs: [
           { id: 'LOG-C-1', timestamp: windowStart, service: 'payments-api', level: 'WARN', message: '429 local_rate_limited x-envoy-ratelimited', trace_id: 'tr-c-1', response_flags: 'RL', reporter: 'source' },
@@ -331,6 +420,7 @@ export function loadOrGenerateScenario(scenarioId: string, fixturesDir?: string)
         total: 32400,
         failCount: 1200,
         retryCount: 2400,
+        retriesFail: true,
       });
       return {
         scenarioId: 'D',
@@ -338,8 +428,6 @@ export function loadOrGenerateScenario(scenarioId: string, fixturesDir?: string)
         windowEnd,
         requests: expandCompactRequests(compact),
         metrics: [
-          { id: 'MET-D-1', name: 'upstream_rq_total', labels: { service: 'payments-api' }, window_start: windowStart, window_end: windowEnd, value: 32400 },
-          { id: 'MET-D-2', name: 'upstream_rq_retry', labels: { service: 'payments-api' }, window_start: windowStart, window_end: windowEnd, value: 2400 },
           { id: 'MET-D-3', name: 'upstream_rq_pending_overflow', labels: { service: 'ledger-service' }, window_start: windowStart, window_end: windowEnd, value: 3600 },
         ],
         logs: [
@@ -645,7 +733,6 @@ export function loadOrGenerateScenario(scenarioId: string, fixturesDir?: string)
         windowEnd,
         requests: expandCompactRequests(compact),
         metrics: [
-          { id: 'MET-M-1', name: 'upstream_rq_retry', labels: { service: 'payments-api' }, window_start: windowStart, window_end: windowEnd, value: 6000 },
           { id: 'MET-M-2', name: 'upstream_rq_retry_overflow', labels: { service: 'ledger-service' }, window_start: windowStart, window_end: windowEnd, value: 1200 },
         ],
         logs: [
