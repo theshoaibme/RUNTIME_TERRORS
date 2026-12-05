@@ -1,18 +1,20 @@
-# CHA-BAGAN OPS AI — Complete System Architecture
+# CHA-BAGAN OPS AI — Complete System Architecture & Technical Reference
 
-This document describes the **as-built system architecture** of **CHA-BAGAN OPS AI**, a service-mesh SLO monitoring, root-cause attribution, and bounded AI remediation platform implemented as a Bun + Turborepo monorepo.
+This document is the **complete as-built system architecture** of **CHA-BAGAN OPS AI** — a service-mesh SLO monitoring, root-cause attribution, and bounded AI remediation platform built as a Bun + Turborepo monorepo with a pure TypeScript hexagonal core, an optional native Rust FFI SLO acceleration crate, a decoupled outbox worker, and a bilingual (`en` / `bn`) React operator console.
 
 ---
 
 ## 1. Monorepo & Workspace Topology
 
-| Workspace | Package | Stack | Responsibility |
+| Workspace / Directory | Package / Role | Tech Stack | Primary Responsibilities |
 | :--- | :--- | :--- | :--- |
-| `apps/core` | `@cha-bagan/core` | Bun, Hono `^4.6.14`, Zod, SQLite / `postgres` | Hexagonal domain core, HTTP/SSE API server (`:4001`), background worker (`src/worker.ts`), and all port adapters |
-| `apps/web` | `@cha-bagan/web` | React 19, Vite 8, Tailwind CSS v4, shadcn/ui + Base UI, Recharts | Operator console SPA (`:5173`), RBAC navigation, bilingual `en`/`bn` UI, live SSE log/worker streaming, theme customization |
-| `packages/i18n` | `@cha-bagan/i18n` | TypeScript, JSON dictionaries | Shared bilingual localization (`src/en.json`, `src/bn.json`) and parity verification tests |
-| `config/` | — | JSON | Externalized policy & SLO definitions (`platform.config.json`, `slo.config.json`) |
-| `otel/`, `nginx/` | — | OTel Collector, Prometheus, Loki, Tempo, Nginx | Local observability pipeline and reverse-proxy load balancing across core API replicas |
+| `apps/core` | `@cha-bagan/core` | Bun, Hono `^4.6.14`, Zod, SQLite / `postgres`, `bun:ffi` | Hexagonal domain core, HTTP/SSE API server (`:4001`), standalone background worker (`src/worker.ts`), and all port adapters |
+| `apps/web` | `@cha-bagan/web` | React 19, Vite 8, Tailwind CSS v4, shadcn/ui + Base UI, Recharts | Operator console SPA (`:5173`), RBAC navigation, bilingual `en`/`bn` UI, live SSE log/worker streaming, dynamic theme customization |
+| `packages/i18n` | `@cha-bagan/i18n` | TypeScript, JSON dictionaries | Shared bilingual localization (`src/en.json`, `src/bn.json`) with automated 100% key-parity verification |
+| `crates/slo-engine` | `slo-engine` | Rust (`cdylib`, LTO, `opt-level = 3`) | High-throughput native FFI library (`compute_sli_metrics`, `aggregate_requests_sli`, `eval_counter_series`) bridged via `rust-slo-bridge.ts` |
+| `config/` | Policy & SLO Config | JSON | Externalized policy & SLO definitions (`platform.config.json`, `slo.config.json`) |
+| `fixtures/` | Scenario Fixtures | JSON (`A`–`R` + corrected `A`) | Compact Appendix-A-conformant telemetry, change-event, and agentic fault fixtures |
+| `otel/`, `nginx/` | Local Infra | OTel Collector, Prometheus, Loki, Tempo, Nginx | Local telemetry collection/storage stack and reverse-proxy load balancing across core API replicas |
 
 ---
 
@@ -29,7 +31,8 @@ flowchart LR
   Api2 <--> Store
   Worker["core-worker (src/worker.ts)"] <--> Store
 
-  Api1 -->|"Metrics / Logs / Traces"| OTel["TelemetryPathRouter + QueryBudget<br/>Prometheus → Collector exporter"]
+  Api1 -.->|"bun:ffi (or ts-fallback)"| Rust["crates/slo-engine (cdylib)"]
+  Api1 -->|"Metrics / Logs / Traces"| OTel["LiveOtelTelemetryAdapter"]
   OTel --> Prom["Prometheus (:9090)"]
   OTel --> Loki["Loki (:3100)"]
   OTel --> Tempo["Tempo (:3200)"]
@@ -41,14 +44,16 @@ flowchart LR
   Worker -->|"Optional Git PR Remediation"| Git["GitHub / GitLab / Gitea / Bitbucket"]
 ```
 
-- **Multi-Instance Serving (`docker-compose.yml`):** `nginx` load-balances `/api/*` across `core-api-1` and `core-api-2`, both sharing a persistent `AuditStore` (`SqliteAuditStore` on `shared-data:/app/data/cha-bagan.db` or `PostgresAuditStore` when `DATABASE_URL` is configured).
-- **Decoupled Worker (`apps/core/src/worker.ts`):** Executes queued outbox remediation actions and periodic background ticks independently from HTTP request handlers via `WorkerService`.
+### Why This Topology Works
+- **Active-Active API Replicas (`docker-compose.yml`):** `nginx` (`:8080`) load-balances `/api/*` across `core-api-1` and `core-api-2`. Both instances share the same persistent `AuditStore` (`SqliteAuditStore` on `shared-data:/app/data/cha-bagan.db` or `PostgresAuditStore` via `DATABASE_URL`), so any instance can serve reads and enqueue idempotent actions.
+- **Decoupled Worker Process (`apps/core/src/worker.ts`):** `core-worker` runs `WorkerService` independently of HTTP request handlers. If the worker pauses or restarts, the API remains responsive and queued outbox items resume without duplicating side effects.
+- **Native Rust Acceleration with Safe Fallback:** `apps/core/src/adapters/slo/rust-slo-bridge.ts` loads `crates/slo-engine` via `bun:ffi` when compiled (`engine: "rust-ffi"`), and transparently falls back to pure TypeScript (`engine: "ts-fallback"`) if the native library is unavailable.
 
 ---
 
 ## 3. Backend Hexagonal Architecture (`apps/core`)
 
-`apps/core` enforces strict **Ports & Adapters** separation, verified by `apps/core/tests/architecture.test.ts` (the `domain/` directory must not import frameworks, database drivers, HTTP clients, LLM SDKs, Git, or Kubernetes libraries).
+`apps/core` strictly separates business logic from I/O, enforced by `apps/core/tests/architecture.test.ts` (which fails if `src/domain/` imports any adapter, framework, database driver, HTTP client, LLM SDK, or Node built-in).
 
 ```mermaid
 flowchart TB
@@ -65,9 +70,9 @@ flowchart TB
   end
 
   subgraph Domain["Domain Core (src/domain/) — Pure TypeScript"]
-    Ports["Ports (ports/index.ts)"]
+    Ports["10 Ports (ports/index.ts)"]
     Pipeline["8-Stage Workflow & DomainEventBus (pipeline/workflow.ts)"]
-    SLO["SLI Calculator & Burn Rate (slo/)"]
+    SLO["SLI, Burn Rate, Outcome & Counters (slo/)"]
     Attr["Classifier & Correlator (attribution/)"]
     State["Incident State Machine (lifecycle/state-machine.ts)"]
     Safety["SafetyChain & 5 Guardrails (safety/)"]
@@ -75,7 +80,8 @@ flowchart TB
   end
 
   subgraph Adapters["Driven Adapters (src/adapters/)"]
-    TelAdp["FixtureTelemetryAdapter / TelemetryPathRouter (QueryBudget)"]
+    TelAdp["FixtureTelemetryAdapter / LiveOtelTelemetryAdapter"]
+    SloAdp["rust-slo-bridge.ts (crates/slo-engine FFI)"]
     ChgAdp["MultiSourceChangeEventAdapter"]
     ReasAdp["Rules / LLM / Fault Reasoning Adapters"]
     RemAdp["SimulatedCluster / GitPr Remediation Adapters"]
@@ -94,14 +100,22 @@ flowchart TB
   Adapters -.->|"implements"| Ports
 ```
 
-### 3.1 Domain Ports & Implemented Adapters
+### 3.1 Domain Modules (`apps/core/src/domain/`)
+- **SLO Engine (`slo/`):** `sli-calculator.ts`, `burn-rate.ts`, `exclusion-names.ts`, `metric-path.ts`, `outcome.ts`, and `request-counters.ts` — computes user-visible SLI, internal error rate, retry amplification factor, multi-window burn rates, error budget consumption, and Appendix-A-conformant exclusions (`canary_route`, `mesh_local_ratelimit`, `retry_deduplication`).
+- **Attribution (`attribution/`):** `classifier.ts` and `correlator.ts` — correlates metrics, logs, spans, and change events (`trace_id`, `request_id`, labels), detects scrape gaps, and produces primary attribution with ruled-out alternatives.
+- **Pipeline (`pipeline/workflow.ts`):** Implements the 8-stage chain (`Collect → Observe → Correlate → Attribute → Decide → Remediate → Verify → Learn`) and `DomainEventBus` (`stage_completed`, `state_changed`, `human_decision`, `guardrail_triggered`).
+- **Lifecycle (`lifecycle/state-machine.ts`):** Enforces valid incident state transitions by construction (`InvalidStateTransitionError`).
+- **Safety (`safety/safety-chain.ts`, `safety/guardrails.ts`):** Evaluates ordered `SafetyGuard` rules and Input/Tool/Output/Policy/Budget guardrails outside the LLM.
+- **Bounded Agent (`agent/bounded-agent.ts`):** Runs step-, tool-, token-, and wall-time-bounded reasoning loops with loop detection and kill-switch support.
+
+### 3.2 Domain Ports & Concrete Adapters
 
 | Direction | Port (`src/domain/ports/index.ts`) | Concrete Implementations (`src/adapters/`) |
 | :--- | :--- | :--- |
 | **Driving** | `IncidentCommand` | `IncidentService` invoked by Hono routes (`server.ts`) and `WorkerService` |
-| **Driven** | `MetricsQuery` | `FixtureTelemetryAdapter`, `TelemetryPathRouter` (wrapped by `QueryBudget`) |
-| **Driven** | `LogQuery` | `FixtureTelemetryAdapter`, `TelemetryPathRouter` (wrapped by `QueryBudget`) |
-| **Driven** | `TraceQuery` | `FixtureTelemetryAdapter`, `TelemetryPathRouter` (wrapped by `QueryBudget`) |
+| **Driven** | `MetricsQuery` | `FixtureTelemetryAdapter`, `LiveOtelTelemetryAdapter` |
+| **Driven** | `LogQuery` | `FixtureTelemetryAdapter`, `LiveOtelTelemetryAdapter` |
+| **Driven** | `TraceQuery` | `FixtureTelemetryAdapter`, `LiveOtelTelemetryAdapter` |
 | **Driven** | `ChangeEvent` | `MultiSourceChangeEventAdapter` |
 | **Driven** | `Remediation` | `SimulatedClusterRemediationAdapter`, `GitPrRemediationAdapter` |
 | **Driven** | `Reasoning` | `RulesReasoningAdapter`, `LlmReasoningAdapter`, `FaultReasoningAdapter` |
@@ -109,17 +123,7 @@ flowchart TB
 | **Driven** | `AuditStore` | `SqliteAuditStore`, `PostgresAuditStore` |
 | **Driven** | `Clock` | `SystemClock` |
 
-Adapters can be inspected and hot-swapped at runtime via `AppContainer.switchAdapters` (`POST /adapter-switch`) and persisted configuration endpoints (`/config/llm`, `/config/git`, `/config/github`).
-
-### 3.2 Eight-Stage Workflow & Domain Events
-
-Implemented in `apps/core/src/domain/pipeline/workflow.ts`:
-
-```
-Collect → Observe → Correlate → Attribute → Decide → Remediate → Verify → Learn
-```
-
-Each stage produces a typed `StageResult<T>` (`stage`, `continueChain`, `stopReason?`, `output`) and emits events (`stage_completed`, `state_changed`, `human_decision`, `guardrail_triggered`) onto `DomainEventBus`.
+Adapters can be inspected and hot-swapped at runtime via `AppContainer.switchAdapters` (`POST /adapter-switch`) and persisted config endpoints (`/config/llm`, `/config/git`, `/config/github`).
 
 ---
 
@@ -190,13 +194,12 @@ stateDiagram-v2
 ```
 
 ### 5.2 Safety Chain & Five Guardrail Layers
-
 - **Safety Chain (`src/domain/safety/safety-chain.ts`):** Evaluates remediation actions through ordered `SafetyGuard` checks (`HumanRecencyGuard`, emergency patterns, self-heal ownership, GitOps sync window, idempotency replay detection, blast radius, autonomy level, and approval state) before execution.
 - **Guardrails (`src/domain/safety/guardrails.ts`):**
-  1. **Input Guardrail (`evaluateInputGuardrail`):** Scans untrusted telemetry/log text against configured `injectionPatterns` and quarantines matches.
+  1. **Input Guardrail (`evaluateInputGuardrail`):** Scans untrusted telemetry/log text against `injectionPatterns` and quarantines matches.
   2. **Tool Guardrail (`evaluateToolGuardrail`):** Enforces `allowlistedTools` and requires valid `idempotency_key` arguments on `writeTools`.
-  3. **Output Guardrail (`evaluateOutputGuardrail`):** Validates JSON schema and verifies all referenced evidence IDs exist in `validEvidenceIds`.
-  4. **Policy & Budget Guardrails:** Enforces role permissions (`config/platform.config.json`), autonomy bounds (`L0`–`L3`), and kill-switch locks.
+  3. **Output Guardrail (`evaluateOutputGuardrail`):** Validates JSON schema and ensures all referenced evidence IDs exist in `validEvidenceIds`.
+  4. **Policy & Budget Guardrails:** Enforces RBAC permissions (`config/platform.config.json`), autonomy bounds (`L0`–`L3`), and kill-switch locks.
 
 ---
 
@@ -204,7 +207,7 @@ stateDiagram-v2
 
 ### 6.1 Shared `AuditStore` Schema (`sqlite-audit-store.ts` / `postgres-audit-store.ts`)
 
-Both `SqliteAuditStore` (`DATABASE_PATH`) and `PostgresAuditStore` (`DATABASE_URL`) maintain the same domain persistence model:
+Both `SqliteAuditStore` (`DATABASE_PATH`) and `PostgresAuditStore` (`DATABASE_URL`) maintain the same 10-table persistence model:
 
 | Table | Purpose |
 | :--- | :--- |
@@ -220,7 +223,6 @@ Both `SqliteAuditStore` (`DATABASE_PATH`) and `PostgresAuditStore` (`DATABASE_UR
 | `system_flags` | Runtime flags (`worker_last_heartbeat_ms`, persisted LLM & Git configs) |
 
 ### 6.2 Externalized Configuration (`apps/core/src/infrastructure/config/env.ts`)
-
 - **Policy & SLO Files:** `config/platform.config.json` (roles, permissions, autonomy levels, guardrail limits) and `config/slo.config.json` (service objectives, exclusion rules, burn-rate thresholds).
 - **Environment Controls:** `CORE_PORT` (`4001`), `CORE_INSTANCE_ID`, `DATABASE_PATH` / `DATABASE_URL`, `REMEDIATION_EXECUTION_MODE` (`sync` | `async`), `REMEDIATION_ADAPTER` (`simulated` | `git-pr`), `REASONING_ADAPTER` (`rules` | `llm` | `fault`), `LLM_*`, `WORKER_*`, and `OTEL_*`.
 
@@ -243,28 +245,26 @@ Both `SqliteAuditStore` (`DATABASE_PATH`) and `PostgresAuditStore` (`DATABASE_UR
 ## 8. Frontend Architecture (`apps/web`)
 
 ### 8.1 State Management, Sync & RBAC
-- **Central Store (`src/context/OpsContext.tsx`):** Manages authentication state, active incident scenario, live telemetry polling, worker/log streams, notifications, and optimistic UI updates synchronized with `apps/core` via `src/lib/api.ts` and `src/lib/backend-sync.ts`.
+- **Central Store (`src/context/OpsContext.tsx`):** Manages authentication state, active incident scenario, live telemetry polling, worker/log streams, notifications (`markNotificationRead`, `markAllNotificationsRead`, `clearNotifications`), and optimistic UI updates synchronized with `apps/core` via `src/lib/api.ts` and `src/lib/backend-sync.ts`.
 - **Role Mapping (`src/lib/routes.ts` & `src/lib/backend-sync.ts`):**
   - Frontend roles (`sre`, `platform`, `owner`, `manager`) govern both sidebar visibility (`ROLE_NAV`) and UI action permissions (`ROLE_PERMISSIONS_MAP` / `hasPermission`).
   - `toBackendRole` translates frontend role IDs to backend `platform.config.json` role IDs (`sre-on-call`, `platform-engineer`, `service-owner`, `engineering-manager`) in both `X-Actor-Role` headers and action request bodies.
 
-### 8.2 Application Views & Components
-- **Shell & Navigation (`src/components/OpsShell.tsx`):** Collapsible sidebar, role-filtered navigation, optional breadcrumb, backend/safety status indicators, role guide tour (`RoleGuideTour.tsx`), notification drawer (`NotificationBellDrawer.tsx` with `Mark all read`, `Clear all`, and `Notifications`/`Alerts` tabs), and bottom profile menu (`SidebarUserMenu.tsx` with language toggle and tabbed `SidebarSettingsDialog.tsx`).
-- **Operator Pages (`src/pages/`):**
-  - `OverviewPage`, `SliBudgetPage`, `AttributionPage`, `RecoveryPage`, `AgentControlPage`, `WorkersPage`, `LogsPage`, `ObservabilityPage`, `PirLearningPage`, `AlertsHistoryPage`, `ProfilePage`, plus public `LandingPage` and `LoginPage`.
-- **Theming & i18n:**
-  - Dynamic CSS token theming (`src/config/theme-presets.ts` + `src/index.css`) supporting theme presets, primary color overrides (`--primary`, `--sidebar-primary`, `--ring`), light/dark/system modes, font family, and font size.
-  - 100% bilingual `en` + `bn` UI coverage via `src/i18n/translations.ts` and `packages/i18n`.
+### 8.2 Application Shell, Pages & Design System
+- **Shell & Navigation (`src/components/OpsShell.tsx`):** Collapsible sidebar, role-filtered navigation, toggleable header breadcrumb (hidden by default), backend/safety status indicators, role guide tour (`RoleGuideTour.tsx`), notification drawer (`NotificationBellDrawer.tsx` with sticky top `Mark all read` / `Clear all` actions and `Notifications` / `Alerts` tabs), and bottom profile menu (`SidebarUserMenu.tsx` with language toggle and tabbed `SidebarSettingsDialog.tsx`).
+- **Operator Pages (`src/pages/`):** `OverviewPage`, `SliBudgetPage`, `AttributionPage`, `RecoveryPage`, `AgentControlPage`, `WorkersPage`, `LogsPage` (with tab-aware radial distribution), `ObservabilityPage`, `PirLearningPage`, `AlertsHistoryPage`, `ProfilePage`, plus public `LandingPage` (with interactive Draw.io architecture diagrams) and `LoginPage`.
+- **Theming & i18n:** Dynamic CSS token theming (`src/config/theme-presets.ts` + `src/index.css`) propagating `--primary`, `--sidebar-primary`, and `--ring` across the shell, plus 100% bilingual `en` + `bn` UI coverage via `src/i18n/translations.ts` and `packages/i18n`.
 
 ---
 
-## 9. Verification & Related Diagrams
+## 9. Verification & Visual Architecture Diagrams
 
-- **Core Tests (`apps/core/tests/`):** `architecture.test.ts`, `contracts.test.ts`, `safety-and-guardrails.test.ts`, `replay-and-scenarios.test.ts`, `chaos.test.ts`, `postgres-store.test.ts`, `workers-and-logs.test.ts`, `full-stack-workstreams.test.ts`, `workstreams-verification.test.ts`.
+- **Core Tests (`apps/core/tests/`):** `architecture.test.ts`, `appendix-conformance.test.ts`, `contracts.test.ts`, `safety-and-guardrails.test.ts`, `replay-and-scenarios.test.ts`, `chaos.test.ts`, `postgres-store.test.ts`, `workers-and-logs.test.ts`, `full-stack-workstreams.test.ts`, `workstreams-verification.test.ts`, `e2e-full-pipeline.test.ts`.
 - **Web & i18n Tests:** `apps/web/tests/web-ui.test.ts` (enforces `en`/`bn` parity, flat `shadcn/ui` styling rules, and RBAC route coverage) and `packages/i18n/tests/i18n-parity.test.ts`.
+- **Architecture Decision Records (`docs/adr/`):** `ADR-001` through `ADR-005`.
 - **Draw.io Visual Diagrams (`docs/architecture/`):**
-  - [system-architecture.drawio](./architecture/system-architecture.drawio) ([PNG](./architecture/png/system-architecture.png))
   - [01-system-overview.drawio](./architecture/01-system-overview.drawio)
   - [02-hexagonal-ports.drawio](./architecture/02-hexagonal-ports.drawio)
   - [03-incident-lifecycle.drawio](./architecture/03-incident-lifecycle.drawio)
   - [04-agent-safety-guardrails.drawio](./architecture/04-agent-safety-guardrails.drawio)
+  - [system-architecture.drawio](./architecture/system-architecture.drawio)
