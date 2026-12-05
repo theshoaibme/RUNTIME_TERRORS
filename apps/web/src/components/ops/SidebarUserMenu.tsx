@@ -124,7 +124,7 @@ export function SidebarUserMenu({
 
       <SidebarSettingsDialog
         degradedMode={degradedMode}
-        degradedModeLocked={serverDegraded}
+        degradedModeLocked={false}
         onDegradedModeChange={setDegradedMode}
         canConfigureSystem={canConfigureSystem}
         showBreadcrumb={showBreadcrumb}

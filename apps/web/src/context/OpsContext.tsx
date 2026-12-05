@@ -277,6 +277,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   const [strictLiveMode, setStrictLiveMode] = useState(false)
   const [killSwitchActive, setKillSwitchActive] = useState(false)
   const [serverDegraded, setServerDegraded] = useState(false)
+  const [serverDegradedDismissed, setServerDegradedDismissed] = useState(false)
   const [degradedReasons, setDegradedReasons] = useState<ServerDegradedReason[]>([])
   const [agentBusy, setAgentBusy] = useState(false)
   const [liveSamples, setLiveSamples] = useState<LiveSample[]>([])
@@ -751,6 +752,15 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
 
   const setDegradedMode = (degradedMode: boolean) => {
     setState((p) => ({ ...p, degradedMode }))
+    setServerDegradedDismissed(!degradedMode)
+    if (!degradedMode && serverDegraded && backendConnected) {
+      void postBackendAction("/adapter-switch", "POST", {
+        telemetry: "fixture",
+        metrics: "fixture",
+      })
+        .then(() => syncFromBackend())
+        .catch(() => {})
+    }
     notifyKey(degradedMode ? "toastDegradedOn" : "toastDegradedOff", degradedMode ? "error" : "success")
   }
 
@@ -1366,12 +1376,14 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     void markAllNotificationsReadApi().catch(() => {})
   }
 
+  const effectiveServerDegraded = serverDegraded && !serverDegradedDismissed
+
   return (
     <OpsContext.Provider
       value={{
         ...state,
-        degradedMode: state.degradedMode || serverDegraded,
-        serverDegraded,
+        degradedMode: state.degradedMode || effectiveServerDegraded,
+        serverDegraded: effectiveServerDegraded,
         degradedReasons,
         unreadNotificationCount,
         markNotificationRead,
