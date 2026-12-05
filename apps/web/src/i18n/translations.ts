@@ -2344,6 +2344,22 @@ export const UI_TEXT = {
     bn: "বিচ্ছিন্ন",
     en: "Disconnected",
   },
+  dailyTrendTitle: {
+    bn: "দৈনিক প্রবণতা",
+    en: "Daily Trends",
+  },
+  dailySliLineLabel: {
+    bn: "এজ SLI (%)",
+    en: "Edge SLI (%)",
+  },
+  dailyBudgetLineLabel: {
+    bn: "বাজেট বাকি (%)",
+    en: "Budget Left (%)",
+  },
+  dailyBurnLineLabel: {
+    bn: "বার্ন রেট (×)",
+    en: "Burn Rate (×)",
+  },
 }
 
 export const SCENARIO_LABELS: Record<string, LocalizedText> = {

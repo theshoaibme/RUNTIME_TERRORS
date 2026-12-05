@@ -1,53 +1,64 @@
-import { useLanguage } from "@/i18n/context"
-import { UI_TEXT } from "@/i18n/translations"
-
 interface BrandLogoProps {
   compact?: boolean
 }
 
 export function BrandLogo({ compact = false }: BrandLogoProps) {
-  const { t } = useLanguage()
-
   return (
-    <div className="flex items-center gap-2.5 select-none">
+    <div className="flex items-center gap-2 select-none">
+      {/* Real Cha-Pata (Tea Leaf Shoot) SVG */}
       <svg
         viewBox="0 0 36 36"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="size-8 shrink-0 text-primary dark:text-[color-mix(in_oklch,var(--primary)_72%,white)]"
+        className={
+          compact
+            ? "size-7 shrink-0 text-emerald-600 dark:text-emerald-400"
+            : "size-8 shrink-0 text-emerald-600 dark:text-emerald-400"
+        }
         aria-hidden="true"
       >
+        {/* Main tea leaf */}
         <path
-          d="M8 28C8 15 16 7 29 7C29 20 21 28 8 28Z"
+          d="M11 27C10.5 16.5 17 8.5 29 7C28.5 19.5 21.5 26.5 11 27Z"
           fill="currentColor"
           fillOpacity="0.16"
           stroke="currentColor"
-          strokeWidth="2"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M7 22H13L16 14L20 23L23 17H28"
-          stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="1.8"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
+        {/* Secondary tender tea bud leaf */}
+        <path
+          d="M10.5 27C6.5 22.5 6 16.5 9.5 12C13 15.5 13.5 21.5 10.5 27Z"
+          fill="currentColor"
+          fillOpacity="0.24"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {/* Stem & central leaf midrib + veins */}
+        <path
+          d="M7 30.5C9.5 28 14 23 23.5 12.5"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+        />
+        <path
+          d="M15.5 21L21 20M18.5 17.5L23.5 16.5"
+          stroke="currentColor"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+        />
       </svg>
 
-      <div className="flex flex-col leading-none">
-        <div className="flex items-baseline gap-1.5">
-          <span className="text-sm font-bold tracking-tight text-foreground">
-            CHA-BAGAN
-          </span>
-          <span className="text-xs font-semibold tracking-wider text-primary dark:text-[color-mix(in_oklch,var(--primary)_72%,white)]">
-            OPS AI
-          </span>
-        </div>
-        {!compact && (
-          <span className="mt-1 text-[11px] font-medium text-muted-foreground">
-            {t(UI_TEXT.appSubtitle)}
-          </span>
-        )}
+      <div className="flex items-baseline gap-1.5 leading-none">
+        <span className="text-sm font-extrabold tracking-tight text-foreground">
+          CHA-BAGAN
+        </span>
+        <span className="font-serif text-xs font-semibold italic tracking-wider text-emerald-600 dark:text-emerald-400">
+          OPS AI
+        </span>
       </div>
     </div>
   )

@@ -55,8 +55,8 @@ export function SidebarUserMenu({
                 />
               }
             >
-              <Avatar className="size-8 shrink-0 rounded-md">
-                <AvatarFallback className="rounded-md bg-primary/15 text-xs font-semibold text-primary dark:bg-primary/20 dark:text-[color-mix(in_oklch,var(--primary)_72%,white)]">
+              <Avatar className="size-8 shrink-0 rounded-full">
+                <AvatarFallback className="rounded-full bg-primary/15 text-xs font-semibold text-primary dark:bg-primary/20 dark:text-[color-mix(in_oklch,var(--primary)_72%,white)]">
                   {initials}
                 </AvatarFallback>
               </Avatar>
@@ -73,8 +73,8 @@ export function SidebarUserMenu({
             <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-60">
               <DropdownMenuGroup>
                 <DropdownMenuLabel className="flex items-center gap-2.5 py-2">
-                  <Avatar className="size-8 shrink-0 rounded-md">
-                    <AvatarFallback className="rounded-md bg-muted text-xs font-semibold text-foreground">
+                  <Avatar className="size-8 shrink-0 rounded-full">
+                    <AvatarFallback className="rounded-full bg-muted text-xs font-semibold text-foreground">
                       {initials}
                     </AvatarFallback>
                   </Avatar>

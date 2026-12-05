@@ -27,7 +27,8 @@ export interface ClassificationResult {
 export function classifyFailureMode(
   logs: LogLine[],
   spans: TraceSpan[],
-  metrics: MetricSeries[]
+  metrics: MetricSeries[],
+  latencyThresholdMs = 500
 ): ClassificationResult {
   const errorLogs = logs.filter((l) => l.level === 'ERROR' || l.level === 'WARN');
   const flagCounts = new Map<ResponseFlag, number>();
@@ -79,8 +80,8 @@ export function classifyFailureMode(
     (metrics.some((m) => m.name === 'canary_requests_total' && m.value > 0) &&
       logs.some((l) => l.message.toLowerCase().includes('canary')));
   const hasLatencyGrayFailure =
-    metrics.some((m) => m.name.includes('duration_ms_p99') && m.value > 500) ||
-    spans.some((s) => s.duration_ms > 500 && s.status_code < 500);
+    metrics.some((m) => m.name.includes('duration_ms_p99') && m.value > latencyThresholdMs) ||
+    spans.some((s) => s.duration_ms > latencyThresholdMs && s.status_code < 500);
 
   if (dominantFlag === 'UO' || hasRqPendingOverflow || hasCxOverflow) {
     return {

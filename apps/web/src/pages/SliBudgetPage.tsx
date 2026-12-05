@@ -62,8 +62,7 @@ import { TourTarget } from "@/components/ui/tour"
 
 export function SliBudgetPage() {
   const { t } = useLanguage()
-  const { activeScenario, computedSli, exclusions, updateExclusions, services, role, degradedMode, liveSamples, backendConnected } = useOps()
-  const canConfigureSlo = role === "platform"
+  const { activeScenario, computedSli, exclusions, updateExclusions, services, degradedMode, liveSamples, backendConnected } = useOps()
   const [exportOpen, setExportOpen] = useState(false)
   const [exportFormat, setExportFormat] = useState<"openslo" | "prometheus">("openslo")
   const [exportYaml, setExportYaml] = useState("")
@@ -254,7 +253,7 @@ export function SliBudgetPage() {
           label={t(UI_TEXT.userVisibleErrorRate)}
           value={`${computedSli.userVisibleErrorRatePct}%`}
           calloutLeft={`${t(UI_TEXT.dashboardErrorRate)}: ${computedSli.rawErrorRatePct}%`}
-          calloutRight={`${services.length} svc`}
+          calloutRight={`${services.length} ${t(UI_TEXT.tableService)}`}
           color={computedSli.userVisibleErrorRatePct > 1 ? "oklch(0.62 0.22 25)" : "oklch(0.646 0.222 142.495)"}
           points={serviceErrPoints}
           badge={{
@@ -266,6 +265,7 @@ export function SliBudgetPage() {
           id="sli-burn"
           label={t(UI_TEXT.kpiBurnRate)}
           value={`${computedSli.burnRate}×`}
+          footnote={`${t(UI_TEXT.statTargetLabel)}: ≤14.4×`}
           threshold={14.4}
           color={computedSli.isBurningAboveTarget ? "oklch(0.62 0.22 25)" : "oklch(0.646 0.222 142.495)"}
           data={burnSeries}
@@ -309,7 +309,7 @@ export function SliBudgetPage() {
                 <FieldLabel htmlFor="slo-select">{t(UI_TEXT.sloTargetLabel)}</FieldLabel>
                 <Select
                   value={String(exclusions.sloObjective)}
-                  disabled={!canConfigureSlo || degradedMode}
+                  disabled={degradedMode}
                   onValueChange={(val) => updateExclusions({ sloObjective: Number(val) })}
                 >
                   <SelectTrigger id="slo-select">
@@ -332,7 +332,7 @@ export function SliBudgetPage() {
                 <Switch
                   id="ex-canary"
                   checked={exclusions.excludeCanary}
-                  disabled={!canConfigureSlo || degradedMode}
+                  disabled={degradedMode}
                   onCheckedChange={(checked) => updateExclusions({ excludeCanary: checked })}
                 />
               </Field>
@@ -344,7 +344,7 @@ export function SliBudgetPage() {
                 <Switch
                   id="ex-rl"
                   checked={exclusions.excludeRateLimited}
-                  disabled={!canConfigureSlo || degradedMode}
+                  disabled={degradedMode}
                   onCheckedChange={(checked) => updateExclusions({ excludeRateLimited: checked })}
                 />
               </Field>
@@ -356,7 +356,7 @@ export function SliBudgetPage() {
                 <Switch
                   id="ex-retry"
                   checked={exclusions.excludeRetries}
-                  disabled={!canConfigureSlo || degradedMode}
+                  disabled={degradedMode}
                   onCheckedChange={(checked) => updateExclusions({ excludeRetries: checked })}
                 />
               </Field>

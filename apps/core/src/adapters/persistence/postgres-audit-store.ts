@@ -179,13 +179,13 @@ export class PostgresAuditStore implements AuditStore {
     service?: string;
   }): Promise<Incident[]> {
     const rows = await this.sql<Array<{ data_json: string }>>`
-      SELECT data_json FROM incidents ORDER BY updated_at DESC
+      SELECT data_json FROM incidents
+      WHERE (${filter?.severity ?? null}::text IS NULL OR severity = ${filter?.severity ?? null})
+        AND (${filter?.status ?? null}::text IS NULL OR status = ${filter?.status ?? null})
+        AND (${filter?.service ?? null}::text IS NULL OR service_id = ${filter?.service ?? null})
+      ORDER BY updated_at DESC
     `;
-    let items = rows.map((r) => JSON.parse(r.data_json) as Incident);
-    if (filter?.severity) items = items.filter((i) => i.severity === filter.severity);
-    if (filter?.status) items = items.filter((i) => i.status === filter.status);
-    if (filter?.service) items = items.filter((i) => i.serviceId === filter.service);
-    return items;
+    return rows.map((r) => JSON.parse(r.data_json) as Incident);
   }
 
   async appendHistory(event: HistoryEvent): Promise<void> {
@@ -235,6 +235,7 @@ export class PostgresAuditStore implements AuditStore {
       INSERT INTO outbox (id, incident_id, action_id, plan_id, idempotency_key, status, attempts, created_at, updated_at, data_json)
       VALUES (${entry.id}, ${entry.incidentId}, ${entry.actionId}, ${entry.planId}, ${entry.idempotencyKey}, ${entry.status}, ${entry.attempts}, ${entry.createdAt}, ${entry.updatedAt}, ${json})
     `;
+    await this.publishNotification('chabagan_outbox_enqueued', entry.id);
   }
 
   async claimNextOutbox(_workerId: string): Promise<OutboxEntry | null> {
@@ -263,41 +264,51 @@ export class PostgresAuditStore implements AuditStore {
   }
 
   async completeOutbox(id: string, status: 'completed' | 'failed'): Promise<void> {
-    const rows = await this.sql<Array<{ data_json: string }>>`
-      SELECT data_json FROM outbox WHERE id = ${id} LIMIT 1
-    `;
-    if (!rows[0]) return;
-    const entry = JSON.parse(rows[0].data_json) as OutboxEntry;
-    entry.status = status;
-    entry.updatedAt = new Date().toISOString();
-    const json = JSON.stringify(entry);
-    await this.sql`
-      UPDATE outbox SET status = ${status}, updated_at = ${entry.updatedAt}, data_json = ${json}
-      WHERE id = ${id}
-    `;
+    await this.sql.begin(async (tx) => {
+      const txSql = tx as unknown as Sql;
+      const rows = await txSql<Array<{ data_json: string }>>`
+        SELECT data_json FROM outbox WHERE id = ${id} LIMIT 1 FOR UPDATE
+      `;
+      if (!rows[0]) return;
+      const entry = JSON.parse(rows[0].data_json) as OutboxEntry;
+      entry.status = status;
+      entry.updatedAt = new Date().toISOString();
+      const json = JSON.stringify(entry);
+      await txSql`
+        UPDATE outbox SET status = ${status}, updated_at = ${entry.updatedAt}, data_json = ${json}
+        WHERE id = ${id}
+      `;
+    });
   }
 
   async listOutbox(): Promise<OutboxEntry[]> {
     const rows = await this.sql<Array<{ data_json: string }>>`
-      SELECT data_json FROM outbox ORDER BY created_at DESC
+      SELECT data_json FROM outbox ORDER BY created_at DESC LIMIT 200
     `;
     return rows.map((r) => JSON.parse(r.data_json) as OutboxEntry);
   }
 
   async retryOutbox(id: string): Promise<OutboxEntry | null> {
-    const rows = await this.sql<Array<{ data_json: string }>>`
-      SELECT data_json FROM outbox WHERE id = ${id} LIMIT 1
-    `;
-    if (!rows[0]) return null;
-    const entry = JSON.parse(rows[0].data_json) as OutboxEntry;
-    entry.status = 'queued';
-    entry.updatedAt = new Date().toISOString();
-    const json = JSON.stringify(entry);
-    await this.sql`
-      UPDATE outbox SET status = ${entry.status}, updated_at = ${entry.updatedAt}, data_json = ${json}
-      WHERE id = ${id}
-    `;
-    return entry;
+    const updated = await this.sql.begin(async (tx) => {
+      const txSql = tx as unknown as Sql;
+      const rows = await txSql<Array<{ data_json: string }>>`
+        SELECT data_json FROM outbox WHERE id = ${id} LIMIT 1 FOR UPDATE
+      `;
+      if (!rows[0]) return null;
+      const entry = JSON.parse(rows[0].data_json) as OutboxEntry;
+      entry.status = 'queued';
+      entry.updatedAt = new Date().toISOString();
+      const json = JSON.stringify(entry);
+      await txSql`
+        UPDATE outbox SET status = ${entry.status}, updated_at = ${entry.updatedAt}, data_json = ${json}
+        WHERE id = ${id}
+      `;
+      return entry;
+    });
+    if (updated) {
+      await this.publishNotification('chabagan_outbox_enqueued', updated.id);
+    }
+    return updated;
   }
 
   async appendWorkerLog(entry: WorkerLogEntry): Promise<void> {
@@ -317,33 +328,20 @@ export class PostgresAuditStore implements AuditStore {
     limit?: number;
   }): Promise<WorkerLogEntry[]> {
     const limit = Math.min(Math.max(filters?.limit ?? 200, 1), 500);
+    const level = filters?.level && filters.level !== 'ALL' ? filters.level : null;
+    const eventType = filters?.eventType && filters.eventType !== 'ALL' ? filters.eventType : null;
+    const incidentId = filters?.incidentId ?? null;
+    const needle = filters?.q?.trim() ? `%${filters.q.trim().toLowerCase()}%` : null;
     const rows = await this.sql<Array<{ data_json: string }>>`
-      SELECT data_json FROM worker_logs ORDER BY timestamp DESC LIMIT 500
+      SELECT data_json FROM worker_logs
+      WHERE (${level}::text IS NULL OR level = ${level})
+        AND (${eventType}::text IS NULL OR event_type = ${eventType})
+        AND (${incidentId}::text IS NULL OR incident_id = ${incidentId})
+        AND (${needle}::text IS NULL OR LOWER(data_json) LIKE ${needle})
+      ORDER BY timestamp DESC
+      LIMIT ${limit}
     `;
-    let items = rows.map((r) => JSON.parse(r.data_json) as WorkerLogEntry);
-    if (filters?.level && filters.level !== 'ALL') {
-      items = items.filter((item) => item.level === filters.level);
-    }
-    if (filters?.eventType && filters.eventType !== 'ALL') {
-      items = items.filter((item) => item.eventType === filters.eventType);
-    }
-    if (filters?.incidentId) {
-      items = items.filter((item) => item.incidentId === filters.incidentId);
-    }
-    if (filters?.q) {
-      const needle = filters.q.trim().toLowerCase();
-      if (needle) {
-        items = items.filter(
-          (item) =>
-            item.message.toLowerCase().includes(needle) ||
-            item.eventType.toLowerCase().includes(needle) ||
-            (item.incidentId?.toLowerCase().includes(needle) ?? false) ||
-            (item.actionId?.toLowerCase().includes(needle) ?? false) ||
-            item.workerId.toLowerCase().includes(needle)
-        );
-      }
-    }
-    return items.slice(0, limit);
+    return rows.map((r) => JSON.parse(r.data_json) as WorkerLogEntry);
   }
 
   async listAllHistory(limit = 200): Promise<HistoryEvent[]> {

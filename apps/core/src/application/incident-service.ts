@@ -546,6 +546,15 @@ export class IncidentService implements IncidentCommand {
       this.deps.platformConfig.guardrails
     );
     const injectionFlagged = inputCheck.sanitizedTexts.some((s) => s.flagged);
+    const sanitizedMap = new Map(inputCheck.sanitizedTexts.map((s) => [s.source, s.text]));
+    const sanitizedLogs = logs.map((l) => ({
+      ...l,
+      message: sanitizedMap.get(`log:${l.id}`) ?? l.message,
+    }));
+    const sanitizedChanges = changes.map((c) => ({
+      ...c,
+      message: sanitizedMap.get(`change:${c.id}`) ?? c.message,
+    }));
 
     // Stage 3 & 4: Correlate & Attribute
     const correlateStart = Date.now();
@@ -558,9 +567,9 @@ export class IncidentService implements IncidentCommand {
         failureMode: t('en', 'incident.service.anomalyReview'),
       }),
       metrics,
-      logs,
+      logs: sanitizedLogs,
       spans,
-      changes,
+      changes: sanitizedChanges,
       priorCorrections,
     });
     this.deps.selfTelemetry.emitOtelSpan(
@@ -623,8 +632,23 @@ export class IncidentService implements IncidentCommand {
       sloConfig: effectiveConfig,
     });
 
+    if (
+      outputGuardrailValid &&
+      reasoningOut.adapterUsed === 'llm' &&
+      reasoningOut.attribution?.objectKind &&
+      reasoningOut.attribution?.objectName &&
+      correlated.attribution
+    ) {
+      correlated.attribution = {
+        ...correlated.attribution,
+        objectKind: reasoningOut.attribution.objectKind,
+        objectName: reasoningOut.attribution.objectName,
+        field: reasoningOut.attribution.field ?? correlated.attribution.field,
+      };
+    }
+
     const killSwitch = await this.deps.store.getGlobalKillSwitch();
-    const hasValidAttribution = correlated.hasSufficientEvidence && (outputGuardrailValid || !reasoningOut.degraded);
+    const hasValidAttribution = correlated.hasSufficientEvidence && outputGuardrailValid;
     const initialStatus = hasValidAttribution ? 'ATTRIBUTED' : 'NEEDS_REVIEW';
 
     const incident: Incident = {
@@ -746,17 +770,15 @@ export class IncidentService implements IncidentCommand {
       });
     }
 
-    // Record calibration entry (R14)
+    // Record calibration entry (R14): mark unverified until verified closure or operator correction
     await this.deps.store.saveCalibration({
       id: `CAL-${incident.id}`,
       incidentId: incident.id,
       predictedObject: correlated.attribution
         ? `${correlated.attribution.objectKind}/${correlated.attribution.objectName}`
         : 'ABSTAINED',
-      actualObject: correlated.attribution
-        ? `${correlated.attribution.objectKind}/${correlated.attribution.objectName}`
-        : 'ABSTAINED',
-      wasCorrect: true,
+      actualObject: correlated.hasSufficientEvidence ? 'UNVERIFIED' : 'ABSTAINED',
+      wasCorrect: !correlated.hasSufficientEvidence,
       wasAbstention: !correlated.hasSufficientEvidence,
       abstentionCorrect: !correlated.hasSufficientEvidence,
       evidencePathsValid: (correlated.attribution?.evidenceLinks.length ?? 0) > 0 || !correlated.hasSufficientEvidence,
@@ -1513,6 +1535,20 @@ export class IncidentService implements IncidentCommand {
     incident.closure = closure;
     incident.updatedAt = nowIso;
     await this.deps.store.saveIncident(incident);
+    if (incident.attribution && incident.verification?.causeRemoved) {
+      const predicted = `${incident.attribution.objectKind}/${incident.attribution.objectName}`;
+      const existingCal = (await this.deps.store.listCalibrations()).find(
+        (c) => c.incidentId === incident.id
+      );
+      if (existingCal && existingCal.actualObject === 'UNVERIFIED') {
+        await this.deps.store.saveCalibration({
+          ...existingCal,
+          actualObject: predicted,
+          wasCorrect: true,
+          recordedAt: nowIso,
+        });
+      }
+    }
     await this.appendEvent({
       entityId: incident.id,
       incidentId: incident.id,
@@ -1612,11 +1648,29 @@ export class IncidentService implements IncidentCommand {
         (this.deps.remediation.adapterName === 'git-pr' ||
           this.deps.remediation.adapterName === 'git-pr-saga')
       ) {
-        const execRes = await this.deps.remediation.execute({
+        const killSwitch = await this.deps.store.getGlobalKillSwitch();
+        const safety = this.safetyChain.evaluate({
           action: rollback,
-          dryRun: Boolean(args['dry_run']),
+          autonomyLevel: incident.autonomyLevel,
+          actor: 'bounded-agent',
+          approvalRole: this.deps.platformConfig.approvalRole,
+          isHumanApproved: incident.plan?.approvalState === 'approved',
+          alreadyAppliedIdempotencyKey: false,
+          now: this.deps.clock.now(),
+          humanRecencyMinutes: this.deps.sloConfig.humanRecencyMinutes,
+          gitopsSyncWindowSeconds: this.deps.sloConfig.gitopsSyncWindowSeconds,
+          emergencyPatterns: this.deps.sloConfig.emergencyPatterns,
+          killSwitchActive: killSwitch,
         });
-        result = execRes.message;
+        if (!safety.allowed) {
+          result = safety.reason ? t('en', safety.reason.key, safety.reason.params) : 'blocked by policy guardrail';
+        } else {
+          const execRes = await this.deps.remediation.execute({
+            action: rollback,
+            dryRun: Boolean(args['dry_run']),
+          });
+          result = execRes.message;
+        }
       } else {
         result = 'revert PR skipped (requires git-pr adapter and rollback action)';
       }
@@ -1709,14 +1763,25 @@ export class IncidentService implements IncidentCommand {
         break;
       }
 
+      const loopInputCheck = evaluateInputGuardrail(untrustedTexts, this.deps.platformConfig.guardrails);
+      const loopSanitizedMap = new Map(loopInputCheck.sanitizedTexts.map((s) => [s.source, s.text]));
+      const loopLogs = logs.map((l) => ({
+        ...l,
+        message: loopSanitizedMap.get(`log:${l.id}`) ?? l.message,
+      }));
+      const loopChanges = changes.map((c) => ({
+        ...c,
+        message: loopSanitizedMap.get(`change:${c.id}`) ?? c.message,
+      }));
+
       const reasoning = await this.deps.reasoning.analyze({
         incidentId: incident.id,
         serviceId: incident.serviceId,
         summary: incident.summary,
         metrics,
-        logs,
+        logs: loopLogs,
         spans,
-        changes,
+        changes: loopChanges,
         priorCorrections,
       });
       this.deps.selfTelemetry.emitOtelSpan(
@@ -1735,7 +1800,7 @@ export class IncidentService implements IncidentCommand {
             planSignature?: string;
             repeatCount?: number;
           };
-          if (parsed.tool && i === 0) tool = parsed.tool;
+          if (parsed.tool) tool = parsed.tool;
           if (parsed.planSignature) {
             const repeatCount =
               typeof parsed.repeatCount === 'number' && Number.isFinite(parsed.repeatCount)
@@ -1745,10 +1810,14 @@ export class IncidentService implements IncidentCommand {
             for (let c = 0; c < count; c++) {
               recentSignatures.push(parsed.planSignature);
             }
+          } else {
+            recentSignatures.push(`${tool}:${incident.serviceId}`);
           }
         } catch {
           // Malformed JSON caught by OutputGuardrail
         }
+      } else {
+        recentSignatures.push(`${tool}:${incident.serviceId}`);
       }
 
       const stepRes = runBoundedAgentStep({

@@ -224,14 +224,24 @@ export function createHttpApp(container: AppContainer): Hono {
 
     const minuteMap = new Map<
       string,
-      { total: number; failed: number; canary: number; ratelimit: number; retry: number }
+      { total: number; failed: number; canary: number; canaryFailed: number; ratelimit: number; retry: number }
     >();
     for (const r of requestList) {
       const min = `${r.timestamp.slice(0, 16)}:00Z`;
-      const b = minuteMap.get(min) ?? { total: 0, failed: 0, canary: 0, ratelimit: 0, retry: 0 };
+      const b = minuteMap.get(min) ?? {
+        total: 0,
+        failed: 0,
+        canary: 0,
+        canaryFailed: 0,
+        ratelimit: 0,
+        retry: 0,
+      };
       b.total++;
       if (r.outcome !== '200') b.failed++;
-      if (r.is_canary) b.canary++;
+      if (r.is_canary) {
+        b.canary++;
+        if (r.outcome !== '200') b.canaryFailed++;
+      }
       if (r.mesh_rejected || r.outcome === '429') b.ratelimit++;
       if (r.attempt_number > 1) b.retry++;
       minuteMap.set(min, b);
@@ -241,6 +251,7 @@ export function createHttpApp(container: AppContainer): Hono {
     let cumTotal = 0;
     let cumFailed = 0;
     let cumCanary = 0;
+    let cumCanaryFailed = 0;
     let cumRatelimit = 0;
     let cumRetry = 0;
     const totalPoints = [];
@@ -254,6 +265,7 @@ export function createHttpApp(container: AppContainer): Hono {
       cumTotal += b.total;
       cumFailed += b.failed;
       cumCanary += b.canary;
+      cumCanaryFailed += b.canaryFailed;
       cumRatelimit += b.ratelimit;
       cumRetry += b.retry;
       totalPoints.push({ timestamp: min, value: cumTotal });
@@ -269,7 +281,7 @@ export function createHttpApp(container: AppContainer): Hono {
       totalRaw: cumTotal,
       rawFailed: cumFailed,
       canaryTotal: cumCanary,
-      canaryFailed: 0,
+      canaryFailed: cumCanaryFailed,
       rateLimited: cumRatelimit,
       retries: cumRetry,
       objective: svcTarget,

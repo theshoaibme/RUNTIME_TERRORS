@@ -54,11 +54,6 @@ type NativeLib = {
 };
 
 let cachedLib: NativeLib | null | undefined;
-const outBuffer = new Float64Array(7);
-const countsBuffer = new Uint32Array(6);
-const counterEvalBuffer = new ArrayBuffer(16);
-const counterEvalF64 = new Float64Array(counterEvalBuffer);
-const counterEvalU32 = new Uint32Array(counterEvalBuffer);
 
 function findLibraryPath(): string | null {
   const libName = `libslo_engine.${suffix}`;
@@ -137,6 +132,7 @@ function roundTo(val: number, decimals: number): number {
 export function computeSliMetricsNative(input: RustSliInput): RustSliMetrics {
   const lib = getNativeLib();
   if (lib) {
+    const outBuffer = new Float64Array(7);
     const rc = lib.symbols.compute_sli_metrics(
       Math.max(0, Math.round(input.totalRaw)) >>> 0,
       Math.max(0, Math.round(input.rawFailed)) >>> 0,
@@ -173,7 +169,7 @@ export function computeSliMetricsNative(input: RustSliInput): RustSliMetrics {
   const retryAmplificationFactor = rawTotal / nonRetryTotal;
   const errorBudgetFraction = Math.max(1e-6, 1 - input.objective);
   const singleWindowBurnRate5m = userVisibleErrorRate / errorBudgetFraction;
-  const errorBudgetConsumedPercent = Math.min(100, Math.max(0, singleWindowBurnRate5m * 5));
+  const errorBudgetConsumedPercent = Math.min(100, Math.max(0, singleWindowBurnRate5m * (5 / 43_200) * 100));
   const errorBudgetRemainingPercent = Math.min(100, Math.max(0, 100 - errorBudgetConsumedPercent));
 
   return {
@@ -194,6 +190,8 @@ export function aggregateRequestsNative(
 ): RustSliMetrics & { counts: [number, number, number, number, number, number] } {
   const lib = getNativeLib();
   if (lib && flags.length > 0) {
+    const countsBuffer = new Uint32Array(6);
+    const outBuffer = new Float64Array(7);
     const rc = lib.symbols.aggregate_requests_sli(
       ptr(flags),
       flags.length >>> 0,
@@ -262,10 +260,13 @@ export function evalCounterSeriesNative(
 ): { totalDelta: number; resetsDetected: number; scrapeGapsDetected: number; engine: 'rust-ffi' | 'ts-fallback' } {
   const len = Math.min(timestampsMs.length, values.length);
   if (len === 0) {
-    return { totalDelta: 0, resetsDetected: 0, scrapeGapsDetected: 0, engine: 'rust-ffi' };
+    return { totalDelta: 0, resetsDetected: 0, scrapeGapsDetected: 0, engine: 'ts-fallback' };
   }
   const lib = getNativeLib();
   if (lib) {
+    const counterEvalBuffer = new ArrayBuffer(16);
+    const counterEvalF64 = new Float64Array(counterEvalBuffer);
+    const counterEvalU32 = new Uint32Array(counterEvalBuffer);
     const rc = lib.symbols.eval_counter_series(
       ptr(timestampsMs),
       ptr(values),
@@ -298,7 +299,7 @@ export function evalCounterSeriesNative(
     if (!hasPrev) {
       hasPrev = true;
     } else {
-      if (t - prevTs > 65_000) scrapeGapsDetected++;
+      if (t - prevTs > 60_000) scrapeGapsDetected++;
       const dv = v - prevVal;
       if (dv < 0) {
         resetsDetected++;

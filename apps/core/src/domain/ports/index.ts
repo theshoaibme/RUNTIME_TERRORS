@@ -167,7 +167,7 @@ export interface RemediationResult {
   executed: boolean;
   revertedBySelfHeal: boolean;
   prNumber?: string;
-  prStatus?: 'open' | 'merged' | 'closed' | 'conflict';
+  prStatus?: 'open' | 'merged' | 'closed' | 'conflict' | 'failed';
   prUrl?: string;
   message: string;
   beforeValue?: string;
