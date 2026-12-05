@@ -42,6 +42,7 @@ services:
       - OTEL_PROMETHEUS_ENDPOINT=http://prometheus:9090
       - OTEL_LOKI_ENDPOINT=http://loki:3100
       - OTEL_TEMPO_ENDPOINT=http://tempo:3200
+      - OTEL_COLLECTOR_EXPORTER_ENDPOINT=http://otel-collector:8889
     volumes:
       - shared-data:/app/data
     depends_on:
@@ -79,6 +80,7 @@ services:
       - OTEL_PROMETHEUS_ENDPOINT=http://prometheus:9090
       - OTEL_LOKI_ENDPOINT=http://loki:3100
       - OTEL_TEMPO_ENDPOINT=http://tempo:3200
+      - OTEL_COLLECTOR_EXPORTER_ENDPOINT=http://otel-collector:8889
     volumes:
       - shared-data:/app/data
     depends_on:
@@ -111,6 +113,7 @@ services:
       - OTEL_PROMETHEUS_ENDPOINT=http://prometheus:9090
       - OTEL_LOKI_ENDPOINT=http://loki:3100
       - OTEL_TEMPO_ENDPOINT=http://tempo:3200
+      - OTEL_COLLECTOR_EXPORTER_ENDPOINT=http://otel-collector:8889
     volumes:
       - shared-data:/app/data
     depends_on:

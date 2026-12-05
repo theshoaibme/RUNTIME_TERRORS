@@ -28,7 +28,8 @@ export function SidebarUserMenu({
   onShowBreadcrumbChange,
 }: SidebarUserMenuProps) {
   const { lang, setLang, t } = useLanguage()
-  const { currentUser, role, degradedMode, setDegradedMode, resetDemo, logout } = useOps()
+  const { currentUser, role, degradedMode, serverDegraded, setDegradedMode, resetDemo, logout } =
+    useOps()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const canConfigureSystem =
     hasPermission(role, "slo:configure") || hasPermission(role, "agent:run")
@@ -123,6 +124,7 @@ export function SidebarUserMenu({
 
       <SidebarSettingsDialog
         degradedMode={degradedMode}
+        degradedModeLocked={serverDegraded}
         onDegradedModeChange={setDegradedMode}
         canConfigureSystem={canConfigureSystem}
         showBreadcrumb={showBreadcrumb}

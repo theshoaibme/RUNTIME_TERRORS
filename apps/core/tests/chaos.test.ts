@@ -3,40 +3,53 @@ import { SqliteAuditStore } from '../src/adapters/persistence/sqlite-audit-store
 import { LlmReasoningAdapter } from '../src/adapters/reasoning/llm-reasoning-adapter';
 import { RulesReasoningAdapter } from '../src/adapters/reasoning/rules-reasoning-adapter';
 import { FixtureTelemetryAdapter } from '../src/adapters/telemetry/fixture-telemetry-adapter';
-import { LiveOtelTelemetryAdapter } from '../src/adapters/telemetry/live-otel-adapter';
+import { CollectorExporterPath } from '../src/adapters/telemetry/collector-exporter-path';
+import { createLokiFetcher, createTempoFetcher } from '../src/adapters/telemetry/log-trace-fetchers';
+import { PrometheusQueryPath } from '../src/adapters/telemetry/prometheus-query-path';
+import { FIXTURE_REPLAY_PATH, TelemetryPathRouter } from '../src/adapters/telemetry/telemetry-path-router';
 import { loadAppConfig } from '../src/infrastructure/config/env';
 import { createContainer } from '../src/infrastructure/container';
 
+const UNREACHABLE = 'http://127.0.0.1:59999';
+const METRIC_NAMES = ['edge_requests_total'];
+
+function unreachableRouter(strictLiveMode: boolean): TelemetryPathRouter {
+  const store = new SqliteAuditStore(':memory:');
+  return new TelemetryPathRouter({
+    metricsPaths: [
+      new PrometheusQueryPath(UNREACHABLE, METRIC_NAMES, 150),
+      new CollectorExporterPath(UNREACHABLE, METRIC_NAMES, 150),
+    ],
+    fetchLogs: createLokiFetcher(UNREACHABLE, 150, 'payments-api'),
+    fetchTraces: createTempoFetcher(UNREACHABLE, 150, 'payments-api'),
+    fixture: new FixtureTelemetryAdapter(store),
+    strictLiveMode,
+    breakerThreshold: 2,
+    breakerResetMs: 30000,
+  });
+}
+
 describe('Chaos & Fault Resilience Tests (R7, R13, R17, 14B/14C)', () => {
   it('OTel/Prometheus outage opens circuit breaker and falls back in degraded mode without double-counting', async () => {
-    const store = new SqliteAuditStore(':memory:');
-    const fallback = new FixtureTelemetryAdapter(store);
-    // Point to closed local port to simulate collector outage
-    const live = new LiveOtelTelemetryAdapter('http://127.0.0.1:59999', fallback, 150);
+    const live = unreachableRouter(false);
 
     const r1 = await live.queryMetrics({ scenarioId: 'A' });
     expect(r1.degraded).toBe(true);
+    expect(r1.pathUsed).toBe(FIXTURE_REPLAY_PATH);
     expect(r1.series.length).toBeGreaterThan(0);
 
     const r2 = await live.queryMetrics({ scenarioId: 'A' });
     expect(r2.degraded).toBe(true);
     expect(r2.series.length).toBe(r1.series.length); // No double-counting
+    expect(live.getHealth().allLiveMetricsPathsDown).toBe(true);
   });
 
   it('STRICT_LIVE_MODE returns empty telemetry instead of dummy fixture data on outage', async () => {
-    const store = new SqliteAuditStore(':memory:');
-    const fallback = new FixtureTelemetryAdapter(store);
-    const strictLive = new LiveOtelTelemetryAdapter(
-      'http://127.0.0.1:59999',
-      fallback,
-      150,
-      'http://127.0.0.1:59999',
-      'http://127.0.0.1:59999',
-      true
-    );
+    const strictLive = unreachableRouter(true);
 
     const metrics = await strictLive.queryMetrics({ scenarioId: 'A' });
     expect(metrics.degraded).toBe(true);
+    expect(metrics.allPathsFailed).toBe(true);
     expect(metrics.series).toEqual([]);
 
     const logs = await strictLive.queryLogs({ scenarioId: 'A' });

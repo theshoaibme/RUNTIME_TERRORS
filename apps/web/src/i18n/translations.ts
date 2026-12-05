@@ -453,6 +453,58 @@ export const UI_TEXT = {
     bn: "নতুন কোনো পরিবর্তন করা যাবে না।",
     en: "Changes are paused, but all data is safe to view.",
   },
+  degradedBannerServerDesc: {
+    bn: "প্ল্যাটফর্ম নিজে থেকে এই মোড চালু করেছে। কারণ ঠিক হলে এটি নিজেই বন্ধ হবে।",
+    en: "The platform turned this on automatically. It clears on its own once the cause recovers.",
+  },
+  degradedReasonSince: {
+    bn: "শুরু",
+    en: "since",
+  },
+  degradedModeServerLocked: {
+    bn: "প্ল্যাটফর্ম সমস্যার কারণে চালু; ম্যানুয়ালি বন্ধ করা যাবে না",
+    en: "On because of a platform fault; cannot be turned off manually",
+  },
+  obsTelemetryBudgetTitle: {
+    bn: "টেলিমেট্রি কোয়েরি বাজেট",
+    en: "Telemetry Query Budget",
+  },
+  obsTelemetryBudgetDesc: {
+    bn: "মনিটর করা ব্যাকএন্ডে প্ল্যাটফর্ম নিজে কত কোয়েরি পাঠায়",
+    en: "How many queries the platform itself sends to monitored backends",
+  },
+  obsActivePathLabel: {
+    bn: "সক্রিয় পথ",
+    en: "Active path",
+  },
+  obsQueriesLastCycleLabel: {
+    bn: "শেষ বিশ্লেষণ চক্রে কোয়েরি",
+    en: "Queries in last analysis cycle",
+  },
+  obsQueriesPerMinuteLabel: {
+    bn: "গত ৬০ সেকেন্ডে কোয়েরি",
+    en: "Queries in last 60 seconds",
+  },
+  obsCacheHitRatioLabel: {
+    bn: "ক্যাশ হিট অনুপাত",
+    en: "Cache hit ratio",
+  },
+  obsBudgetCapLabel: {
+    bn: "প্রতি চক্রের সীমা",
+    en: "Per-cycle cap",
+  },
+  obsNoActivePath: {
+    bn: "কোনো লাইভ পথ নেই",
+    en: "No live path",
+  },
+  obsTelemetryBudgetEmpty: {
+    bn: "লাইভ টেলিমেট্রি বন্ধ; ফিক্সচার মোডে মনিটর করা সিস্টেমে কোনো কোয়েরি যায় না।",
+    en: "Live telemetry is off; fixture mode sends no queries to the monitored system.",
+  },
+  obsTelemetryBudgetError: {
+    bn: "টেলিমেট্রি বাজেট লোড করা যায়নি।",
+    en: "Could not load the telemetry budget.",
+  },
   killSwitch: {
     bn: "জরুরি থামান",
     en: "Kill Switch",

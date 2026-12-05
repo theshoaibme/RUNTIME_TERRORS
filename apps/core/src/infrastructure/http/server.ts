@@ -12,6 +12,45 @@ import type { AutonomyLevel, OperatorRole, Severity, SloSystemConfig } from '../
 import type { AppContainer } from '../container';
 import { buildOpenApiSpec } from './openapi';
 
+const READ_ONLY_GUARDED_ROUTES: RegExp[] = [
+  /^\/incidents\/[^/]+\/plans(\/[^/]+)?$/,
+  /^\/incidents\/[^/]+\/(approvals|actions|verification|closure|reopen|self-rollback)$/,
+  /^\/incidents\/[^/]+\/agent\/(run|autonomy)$/,
+  /^\/emulate$/,
+  /^\/workers\/(tick|outbox\/[^/]+\/retry)$/,
+];
+
+function isReadOnlyGuarded(method: string, path: string): boolean {
+  const upper = method.toUpperCase();
+  if (upper === 'GET' || upper === 'HEAD' || upper === 'OPTIONS') return false;
+  const normalized = path.replace(/^\/api(?=\/)/, '');
+  return READ_ONLY_GUARDED_ROUTES.some((pattern) => pattern.test(normalized));
+}
+
+function telemetryBudgetPrometheusText(container: AppContainer): string {
+  const health = container.getTelemetryHealth();
+  const budget = container.getTelemetryBudget();
+  if (!health || !budget) return '';
+  const lines = [
+    '# HELP cha_bagan_telemetry_outbound_queries_total Outbound queries sent to monitored telemetry backends',
+    '# TYPE cha_bagan_telemetry_outbound_queries_total counter',
+    ...health.paths.map((p) => `cha_bagan_telemetry_outbound_queries_total{path="${p.id}"} ${p.outboundQueries}`),
+    '# HELP cha_bagan_telemetry_queries_last_cycle Outbound telemetry queries during the last full analysis cycle',
+    '# TYPE cha_bagan_telemetry_queries_last_cycle gauge',
+    `cha_bagan_telemetry_queries_last_cycle ${budget.lastCycle?.outboundQueries ?? 0}`,
+    '# HELP cha_bagan_telemetry_max_queries_per_cycle Configured cap on outbound telemetry queries per analysis cycle',
+    '# TYPE cha_bagan_telemetry_max_queries_per_cycle gauge',
+    `cha_bagan_telemetry_max_queries_per_cycle ${budget.maxQueriesPerCycle}`,
+    '# HELP cha_bagan_telemetry_queries_last_minute Outbound telemetry queries in the last 60 seconds',
+    '# TYPE cha_bagan_telemetry_queries_last_minute gauge',
+    `cha_bagan_telemetry_queries_last_minute ${budget.outboundQueriesLastMinute}`,
+    '# HELP cha_bagan_telemetry_cache_hits_total Telemetry queries served from cache or coalesced',
+    '# TYPE cha_bagan_telemetry_cache_hits_total counter',
+    `cha_bagan_telemetry_cache_hits_total ${budget.cacheHits}`,
+  ];
+  return lines.join('\n') + '\n';
+}
+
 function getLocale(header?: string, queryLang?: string): Locale {
   if (isLocale(queryLang)) return queryLang;
   if (header && header.toLowerCase().startsWith('bn')) return 'bn';
@@ -80,6 +119,25 @@ export function createHttpApp(container: AppContainer): Hono {
     }
   });
 
+  app.use('*', async (c, next) => {
+    if (!isReadOnlyGuarded(c.req.method, c.req.path) || !container.selfTelemetry.isReadOnly()) {
+      return next();
+    }
+    if (!(await container.refreshReadOnlyState())) return next();
+    const locale = getLocale(c.req.header('Accept-Language'), c.req.query('lang'));
+    const reasons = container.selfTelemetry.getDegradedReasons(locale);
+    return c.json(
+      {
+        error: 'READ_ONLY_MODE',
+        message: t(locale, 'error.readOnlyMode'),
+        messageKey: 'error.readOnlyMode',
+        detail: reasons.map((r) => r.message).join('; '),
+        degradedReasons: reasons,
+      },
+      503
+    );
+  });
+
   app.onError((err, c) => {
     const locale = getLocale(c.req.header('Accept-Language'), c.req.query('lang'));
     if (err instanceof AppError) {
@@ -139,11 +197,15 @@ export function createHttpApp(container: AppContainer): Hono {
     if (!dbOk) {
       return c.json({ status: 'not_ready', db: false, instanceId: container.env.instanceId }, 503);
     }
+    const writable = await container.incidentService.remediationGate.probe();
     const rustProbe = probeRustEngineUs();
     const memoryMb = Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10;
     return c.json({
       status: 'ready',
       db: true,
+      writable,
+      readOnly: container.selfTelemetry.isReadOnly(),
+      telemetryPaths: container.getTelemetryHealth(),
       instanceId: container.env.instanceId,
       adapters: container.getActiveAdapters(),
       rustEngine: rustProbe.loaded,
@@ -160,7 +222,7 @@ export function createHttpApp(container: AppContainer): Hono {
   });
 
   app.get('/metrics', (c) => {
-    return c.text(container.selfTelemetry.toPrometheusText(), 200, {
+    return c.text(container.selfTelemetry.toPrometheusText() + telemetryBudgetPrometheusText(container), 200, {
       'Content-Type': 'text/plain; version=0.0.4',
     });
   });
@@ -662,9 +724,29 @@ export function createHttpApp(container: AppContainer): Hono {
       container.env.workerStallThresholdMs,
       Number.isFinite(persistedHbMs) ? persistedHbMs : undefined
     );
+    const platform = container.selfTelemetry.getMetricsSnapshot(locale);
+    const heartbeatMs = Number.isFinite(persistedHbMs) && persistedHbMs ? persistedHbMs : Date.now() - platform.workerHeartbeatAgeMs;
     return c.json({
       alerts: container.selfTelemetry.getAlerts(locale),
-      platform: container.selfTelemetry.getMetricsSnapshot(),
+      platform: {
+        ...platform,
+        telemetryPaths: container.getTelemetryHealth(),
+        telemetryBudget: container.getTelemetryBudget(),
+      },
+      platformHealth: {
+        workerHealthy: Date.now() - heartbeatMs <= container.env.workerStallThresholdMs,
+        workerLastHeartbeatAt: new Date(heartbeatMs).toISOString(),
+        queueDepth: queued.length,
+        oldestQueuedAgeMs,
+        actionSuccessCount: outbox.filter((o) => o.status === 'completed').length,
+        actionFailureCount: outbox.filter((o) => o.status === 'failed').length,
+        platformRequestCount: platform.requestCount,
+        platformErrorCount: platform.errorCount,
+        platformP99LatencyMs: platform.p99LatencyMs,
+        otlpExportedSpans: platform.otlpExportedSpans,
+        otlpExportedMetrics: platform.otlpExportedMetrics,
+        otlpExportedLogs: platform.otlpExportedLogs,
+      },
       outboxQueued: queued.length,
     });
   });

@@ -472,6 +472,7 @@ export function WorkersPage() {
                         <SelectItem value="incident_escalated">incident_escalated</SelectItem>
                         <SelectItem value="outbox_failed">outbox_failed</SelectItem>
                         <SelectItem value="outbox_retried">outbox_retried</SelectItem>
+                        <SelectItem value="outbox_deferred_store_unavailable">outbox_deferred_store_unavailable</SelectItem>
                       </SelectGroup>
                     </SelectContent>
                   </Select>

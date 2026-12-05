@@ -520,6 +520,14 @@ export async function markAllNotificationsReadApi(): Promise<void> {
   await apiFetch("/notifications/read-all", { method: "POST" })
 }
 
+export interface ServerDegradedReason {
+  id: string
+  key: string
+  params?: Record<string, string | number>
+  since: string
+  message: string
+}
+
 export async function fetchBackendState(activeIncidentId?: string): Promise<{
   services: ServiceBudget[]
   incidents: ScenarioIncident[]
@@ -529,11 +537,16 @@ export async function fetchBackendState(activeIncidentId?: string): Promise<{
   telemetryAdapter: TelemetryAdapter
   strictLiveMode: boolean
   killSwitchActive: boolean
+  serverReadOnly: boolean
+  degradedReasons: ServerDegradedReason[]
 }> {
   const [svcRes, incRes, alertRes, notifRes, adpRes, cfgRes] = await Promise.all([
     apiFetch<{ services: BackendService[] }>("/services"),
     apiFetch<{ incidents: BackendIncident[] }>("/incidents"),
-    apiFetch<{ alerts: BackendAlert[] }>("/alerts"),
+    apiFetch<{
+      alerts: BackendAlert[]
+      platform?: { readOnly?: boolean; degradedReasons?: ServerDegradedReason[] }
+    }>("/alerts"),
     apiFetch<{ notifications: BackendNotification[] }>("/notifications").catch(() => ({
       notifications: [] as BackendNotification[],
     })),
@@ -768,6 +781,8 @@ export async function fetchBackendState(activeIncidentId?: string): Promise<{
     telemetryAdapter,
     strictLiveMode: Boolean(cfgRes?.strictLiveMode),
     killSwitchActive: Boolean(cfgRes?.killSwitchActive),
+    serverReadOnly: Boolean(alertRes.platform?.readOnly),
+    degradedReasons: alertRes.platform?.degradedReasons ?? [],
   }
 }
 
