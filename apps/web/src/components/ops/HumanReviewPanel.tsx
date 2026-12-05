@@ -127,29 +127,42 @@ export function HumanReviewPanel() {
                   key={action.id}
                   className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3.5"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex flex-col gap-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold">{t(action.actionName)}</span>
-                        <Badge variant="outline" className="font-mono text-[11px]">
-                          {action.idempotencyClass}
-                        </Badge>
-                        <Badge variant="secondary" className="font-mono text-[11px]">
-                          {action.status}
-                        </Badge>
+                  <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-semibold">
+                          {t(action.actionName).replace(/_/g, " ")}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant="outline" className="text-[11px]">
+                            {action.idempotencyClass === "idempotent"
+                              ? t(UI_TEXT.idempotentLabel)
+                              : t(UI_TEXT.nonIdempotentLabel)}
+                          </Badge>
+                          <Badge variant="secondary" className="text-[11px]">
+                            {action.status === "approved"
+                              ? t(UI_TEXT.actionApprovedLabel)
+                              : action.status === "executed"
+                                ? t(UI_TEXT.actionExecutedLabel)
+                                : action.status === "refused"
+                                  ? t(UI_TEXT.actionRejectedLabel)
+                                  : t(UI_TEXT.actionPendingLabel)}
+                          </Badge>
+                        </div>
                       </div>
-                      <span className="font-mono text-xs text-muted-foreground">
+                      <span className="break-all text-xs text-muted-foreground">
                         {action.target}
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-col gap-2">
                       {action.status === "pending" && canApprove && (
                         <>
                           <Button
                             type="button"
                             size="sm"
                             variant="default"
+                            className="w-full justify-start"
                             disabled={agentBusy}
                             onClick={() => approveAction(action.id)}
                           >
@@ -160,6 +173,7 @@ export function HumanReviewPanel() {
                             type="button"
                             size="sm"
                             variant="outline"
+                            className="w-full justify-start"
                             disabled={agentBusy}
                             onClick={() => {
                               setEditingActionId(action.id)
@@ -168,12 +182,13 @@ export function HumanReviewPanel() {
                             }}
                           >
                             <PencilIcon data-icon="inline-start" />
-                            {t(UI_TEXT.editPlanTitle)}
+                            {t(UI_TEXT.editPlanShortBtn)}
                           </Button>
                           <Button
                             type="button"
                             size="sm"
                             variant="destructive"
+                            className="w-full justify-start"
                             disabled={agentBusy}
                             onClick={rejectToReview}
                           >
@@ -188,6 +203,7 @@ export function HumanReviewPanel() {
                           type="button"
                           size="sm"
                           variant="default"
+                          className="w-full justify-start"
                           disabled={agentBusy}
                           onClick={() => executeAction(action.id)}
                         >
@@ -199,7 +215,8 @@ export function HumanReviewPanel() {
                         <Button
                           type="button"
                           size="sm"
-                          variant="ghost"
+                          variant="outline"
+                          className="w-full justify-start"
                           disabled={agentBusy}
                           onClick={takeOverAgent}
                         >

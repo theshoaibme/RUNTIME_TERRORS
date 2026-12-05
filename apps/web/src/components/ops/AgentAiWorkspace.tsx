@@ -10,7 +10,7 @@ import {
   UserIcon,
 } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
-import { UI_TEXT } from "@/i18n/translations"
+import { STATUS_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
 import { fetchWorkerStatus } from "@/lib/backend-sync"
 import { STAT_TONE } from "@/lib/status-styles"
@@ -45,6 +45,32 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace"
+
+function renderHighlightedYamlLine(line: string) {
+  const trimmed = line.trimStart()
+  if (trimmed.startsWith("#")) {
+    return <span className="text-emerald-600 dark:text-emerald-400">{line}</span>
+  }
+  const colonIdx = line.indexOf(":")
+  if (colonIdx === -1) return <span>{line}</span>
+  const keyPart = line.slice(0, colonIdx)
+  const rest = line.slice(colonIdx + 1)
+  if (!rest.trim()) {
+    return (
+      <>
+        <span className="text-violet-600 dark:text-violet-400">{keyPart}</span>
+        <span className="text-muted-foreground">:</span>
+      </>
+    )
+  }
+  return (
+    <>
+      <span className="text-sky-600 dark:text-sky-400">{keyPart}</span>
+      <span className="text-muted-foreground">:</span>
+      <span className="text-amber-600 dark:text-amber-300">{rest}</span>
+    </>
+  )
+}
 
 export function AgentAiWorkspace() {
   const { t } = useLanguage()
@@ -114,12 +140,12 @@ export function AgentAiWorkspace() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-base">{t(UI_TEXT.agentWorkspaceTitle)}</CardTitle>
           <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="outline" className="font-mono text-xs">
+            <Badge variant="outline" className="text-xs">
               {reasoningAdapter}
             </Badge>
             {hasIncident && (
-              <Badge variant="secondary" className="font-mono text-xs">
-                {activeScenario.id} · {activeScenario.status}
+              <Badge variant="secondary" className="text-xs">
+                {activeScenario.id} · {t(STATUS_LABELS[activeScenario.status])}
               </Badge>
             )}
           </div>
@@ -149,7 +175,7 @@ export function AgentAiWorkspace() {
               <MessageContent>
                 <Bubble align="end" variant="default">
                   <BubbleContent className="bg-primary text-primary-foreground">
-                    <span className="font-mono text-xs opacity-80">
+                    <span className="text-xs opacity-80">
                       [{activeScenario.code}] {activeScenario.service} · {activeScenario.severity}
                     </span>
                     <p className="mt-1 font-medium">{t(activeScenario.title)}</p>
@@ -239,7 +265,7 @@ export function AgentAiWorkspace() {
                               <ActivityIcon className="size-3.5" />
                             </TraceIcon>
                             <TraceTitle className="whitespace-normal break-words">{t(UI_TEXT.agentTaskNarrative)}</TraceTitle>
-                            <TraceDescription>{activeScenario.status}</TraceDescription>
+                            <TraceDescription>{t(STATUS_LABELS[activeScenario.status])}</TraceDescription>
                           </TraceLine>
                         </TraceCollapsibleTrigger>
                         <TraceCollapsibleContent className="break-words">
@@ -261,7 +287,7 @@ export function AgentAiWorkspace() {
                       </CodeBlockHeader>
                       <CodeBlockContent className="overflow-x-auto">
                         {patchLines.map((line, i) => (
-                          <CodeBlockLine key={i}>{line}</CodeBlockLine>
+                          <CodeBlockLine key={i}>{renderHighlightedYamlLine(line)}</CodeBlockLine>
                         ))}
                       </CodeBlockContent>
                     </CodeBlock>
