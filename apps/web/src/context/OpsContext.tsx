@@ -746,8 +746,9 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     setServerDegradedDismissed(!degradedMode)
     if (!degradedMode && serverDegraded && backendConnected) {
       void postBackendAction("/adapter-switch", "POST", {
-        telemetry: "fixture",
         metrics: "fixture",
+        logs: "fixture",
+        traces: "fixture",
       })
         .then(() => syncFromBackend())
         .catch(() => {})
