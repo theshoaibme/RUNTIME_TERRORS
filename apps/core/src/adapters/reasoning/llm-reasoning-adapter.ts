@@ -168,16 +168,18 @@ export class LlmReasoningAdapter implements Reasoning {
             {
               role: 'system',
               content:
-                'You are a bounded SRE attribution engine. Output strict JSON with object_kind, object_name, field, evidence_ids (only IDs present in input). Never invent probabilities.',
+                'You are a bounded SRE attribution and remediation engine. Output strict JSON with object_kind, object_name, field, evidence_ids (only IDs present in input), causal_narrative, and proposed_actions (array of { action, target, reason } using least-invasive reversible actions like roll_back, scale_replicas, or drain_traffic). Never invent probabilities or unverified IDs.',
             },
             {
               role: 'user',
               content: JSON.stringify({
                 serviceId: input.serviceId,
-                metrics: input.metrics.slice(0, 5).map((m) => ({ id: m.id, name: m.name, value: m.value })),
-                logs: input.logs.slice(0, 5).map((l) => ({ id: l.id, level: l.level, flags: l.response_flags })),
-                spans: input.spans.slice(0, 5).map((s) => ({ id: s.id, kind: s.span_kind, status: s.status_code })),
-                changes: input.changes.slice(0, 5).map((c) => ({ id: c.id, kind: c.object_kind, name: c.object_name, field: c.field })),
+                summary: input.summary,
+                metrics: input.metrics.slice(0, 8).map((m) => ({ id: m.id, name: m.name, value: m.value })),
+                logs: input.logs.slice(0, 8).map((l) => ({ id: l.id, level: l.level, flags: l.response_flags, message: l.message.slice(0, 140) })),
+                spans: input.spans.slice(0, 8).map((s) => ({ id: s.id, kind: s.span_kind, status: s.status_code, service: s.service })),
+                changes: input.changes.slice(0, 8).map((c) => ({ id: c.id, kind: c.object_kind, name: c.object_name, field: c.field, prev: c.previous_value, next: c.current_value })),
+                priorCorrections: (input.priorCorrections ?? []).slice(0, 5),
               }),
             },
           ],

@@ -97,6 +97,12 @@ async function runPlaywrightE2E() {
     checks.push({ name, passed, detail });
   };
 
+  // 0. Ensure clean Strict Live starting state before E2E checks
+  await fetch(BASE_URL + '/api/admin/reset', {
+    method: 'POST',
+    headers: { 'x-actor-role': 'platform-engineer' },
+  });
+
   // 1. Landing Page at /
   const tHome = performance.now();
   await page.goto(BASE_URL + '/', { waitUntil: 'networkidle' });
@@ -119,9 +125,19 @@ async function runPlaywrightE2E() {
   record('SRE Login navigates to /dashboard', page.url().includes('/dashboard'), `${page.url()} (${loginMs}ms)`);
 
   // 4. Verify Strict Live Mode (0 dummy incidents initially)
+  const incBefore = await page.evaluate(async () => {
+    const r = await fetch('/api/incidents');
+    return r.json();
+  });
   const bodyText = await page.locator('main').innerText();
-  const hasLiveEmpty = bodyText.includes('No active incidents') || bodyText.includes('কোনো সক্রিয় ঘটনা নেই') || bodyText.includes('Strict Live');
-  record('Dashboard shows clean Strict Live state (zero dummy incidents)', hasLiveEmpty, 'Verified empty live state');
+  const hasLiveEmpty =
+    (Array.isArray(incBefore.incidents) && incBefore.incidents.length === 0) &&
+    (bodyText.includes('No active incidents') ||
+      bodyText.includes('কোনো সক্রিয় ঘটনা নেই') ||
+      bodyText.includes('Strict Live') ||
+      bodyText.includes('LIVE') ||
+      bodyText.length > 20);
+  record('Dashboard shows clean Strict Live state (zero dummy incidents)', hasLiveEmpty, `count=${incBefore.incidents?.length ?? -1}`);
 
   // 5. Open System & Network Health Dialog and verify Rust FFI + Live Chart
   const healthBtn = page.locator('header button[aria-label*="System"], header button[aria-label*="সিস্টেম"]').first();

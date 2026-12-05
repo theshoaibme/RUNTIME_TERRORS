@@ -6,7 +6,6 @@ import { useOps } from "@/context/OpsContext"
 import { hasPermission } from "@/lib/routes"
 import { STAT_TONE } from "@/lib/status-styles"
 import type { AutonomyLevel, ReasoningAdapter } from "@/types/ops"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -15,6 +14,8 @@ import { Separator } from "@/components/ui/separator"
 import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { AgentAiWorkspace } from "@/components/ops/AgentAiWorkspace"
+import { HumanReviewPanel } from "@/components/ops/HumanReviewPanel"
 import { LlmConfigDialog } from "@/components/ops/LlmConfigDialog"
 import {
   SparklineCapsuleBarsCard,
@@ -47,7 +48,6 @@ export function AgentControlPage() {
     reasoningAdapter,
     telemetryAdapter,
     setAdapters,
-    answerClarification,
   } = useOps()
 
   const canRunAgent = !degradedMode && hasPermission(role, "agent:run")
@@ -161,7 +161,7 @@ export function AgentControlPage() {
               <Button
                 variant="default"
                 size="sm"
-                disabled={activeScenario.id === "NONE"}
+                disabled={activeScenario.id === "NONE" || activeScenario.status === "RESOLVED"}
                 onClick={() => void runAgentOnActive()}
               >
                 <PlayIcon data-icon="inline-start" />
@@ -180,6 +180,17 @@ export function AgentControlPage() {
             >
               <UserCheckIcon data-icon="inline-start" />
               {isTakeover ? t(UI_TEXT.takenOverBtn) : t(UI_TEXT.takeOverLabel)}
+            </Button>
+          )}
+
+          {canKillSwitch && !killSwitchActive && !agentBusy && (
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => triggerKillSwitch()}
+            >
+              <ShieldAlertIcon data-icon="inline-start" />
+              {t(UI_TEXT.killSwitch)}
             </Button>
           )}
         </TourTarget>
@@ -439,26 +450,15 @@ export function AgentControlPage() {
         </Card>
       </div>
 
-      {/* Clarification if needed */}
-      {activeScenario.clarificationQuestion && (
-        <Alert variant="destructive">
-          <ShieldAlertIcon />
-          <AlertTitle>{t(activeScenario.clarificationQuestion)}</AlertTitle>
-          <AlertDescription className="flex flex-wrap gap-2 pt-2">
-            {activeScenario.clarificationOptions?.map((opt, idx) => (
-              <Button
-                key={idx}
-                size="sm"
-                disabled={degradedMode}
-                variant={idx === 0 ? "default" : "outline"}
-                onClick={() => answerClarification(idx)}
-              >
-                {t(opt)}
-              </Button>
-            ))}
-          </AlertDescription>
-        </Alert>
-      )}
+      {/* Section 7 AI Investigation & Code Fix Workspace + Human Review Gate */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="min-w-0 lg:col-span-2">
+          <AgentAiWorkspace />
+        </div>
+        <div className="min-w-0">
+          <HumanReviewPanel />
+        </div>
+      </div>
 
       {/* Interactive Step-by-Step Trajectory Viewer */}
       <TourTarget tourId="agent-trajectory">

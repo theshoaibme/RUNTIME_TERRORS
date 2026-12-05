@@ -72,6 +72,53 @@ export function SliBudgetPage() {
     merchantId?: string
     merchantSliPct?: number
   } | null>(null)
+  const [sloSummary, setSloSummary] = useState<{
+    serviceBudgets: Array<{
+      serviceId: string
+      remainingPercent: number
+      consumedPercent: number
+      incidentCount: number
+    }>
+    offEdgeServices: Array<{
+      serviceId: string
+      name: string
+      objective: number
+      internalTotal: number
+      internalErrorCount: number
+      internalErrorRate: number
+      incidentCount: number
+    }>
+  } | null>(null)
+
+  useEffect(() => {
+    if (!backendConnected) return
+    void apiFetch<{
+      serviceBudgets?: Array<{
+        serviceId: string
+        remainingPercent: number
+        consumedPercent: number
+        incidentCount: number
+      }>
+      offEdgeServices?: Array<{
+        serviceId: string
+        name: string
+        objective: number
+        internalTotal: number
+        internalErrorCount: number
+        internalErrorRate: number
+        incidentCount: number
+      }>
+    }>('/slo')
+      .then((res) => {
+        if (res?.serviceBudgets || res?.offEdgeServices) {
+          setSloSummary({
+            serviceBudgets: res.serviceBudgets ?? [],
+            offEdgeServices: res.offEdgeServices ?? [],
+          })
+        }
+      })
+      .catch(() => {})
+  }, [backendConnected])
 
   useEffect(() => {
     if (!backendConnected) return
@@ -471,30 +518,87 @@ export function SliBudgetPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>{t(UI_TEXT.tableService)}</TableHead>
+                <TableHead>{t(UI_TEXT.tablePathScope)}</TableHead>
                 <TableHead>{t(UI_TEXT.tableSuccess)}</TableHead>
                 <TableHead>{t(UI_TEXT.tableBurn)}</TableHead>
                 <TableHead>{t(UI_TEXT.tableBudgetLeft)}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {services.map((svc) => (
-                <TableRow key={svc.id}>
+              {services
+                .filter((svc) => svc.onEdgePath)
+                .map((svc) => {
+                  const persistedBudget = sloSummary?.serviceBudgets.find(
+                    (b) => b.serviceId === svc.id
+                  )
+                  const budgetLeft = persistedBudget
+                    ? persistedBudget.remainingPercent
+                    : svc.budgetRemainingPct
+                  return (
+                    <TableRow key={svc.id}>
+                      <TableCell className="font-medium">{svc.name}</TableCell>
+                      <TableCell>
+                        <Badge variant="secondary">{t(UI_TEXT.pathEdge)}</Badge>
+                      </TableCell>
+                      <TableCell className="tabular-nums">{svc.currentSli}%</TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={svc.burnRate >= 14 ? "destructive" : "secondary"}
+                          className={svc.burnRate >= 14 ? undefined : STAT_TONE.healthy}
+                        >
+                          {svc.burnRate}×
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="w-44">
+                        <div className="flex items-center gap-2">
+                          <Progress value={budgetLeft} />
+                          <span className="text-xs tabular-nums">{budgetLeft}%</span>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      {/* Off-Edge Services (Internal Metrics) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">{t(UI_TEXT.offEdgeServicesTitle)}</CardTitle>
+        </CardHeader>
+        <CardContent className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t(UI_TEXT.tableService)}</TableHead>
+                <TableHead>{t(UI_TEXT.tablePathScope)}</TableHead>
+                <TableHead>{t(UI_TEXT.tableInternalErrorRate)}</TableHead>
+                <TableHead>{t(UI_TEXT.tableIncidentCount)}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {(sloSummary?.offEdgeServices.length
+                ? sloSummary.offEdgeServices
+                : services
+                    .filter((s) => !s.onEdgePath)
+                    .map((s) => ({
+                      serviceId: s.id,
+                      name: s.name,
+                      internalErrorRate: Number(((100 - s.currentSli) / 100).toFixed(6)),
+                      incidentCount: 0,
+                    }))
+              ).map((svc) => (
+                <TableRow key={svc.serviceId}>
                   <TableCell className="font-medium">{svc.name}</TableCell>
-                  <TableCell className="tabular-nums">{svc.currentSli}%</TableCell>
                   <TableCell>
-                    <Badge
-                      variant={svc.burnRate >= 14 ? "destructive" : "secondary"}
-                      className={svc.burnRate >= 14 ? undefined : STAT_TONE.healthy}
-                    >
-                      {svc.burnRate}×
-                    </Badge>
+                    <Badge variant="outline">{t(UI_TEXT.pathOffEdge)}</Badge>
                   </TableCell>
-                  <TableCell className="w-44">
-                    <div className="flex items-center gap-2">
-                      <Progress value={svc.budgetRemainingPct} />
-                      <span className="text-xs tabular-nums">{svc.budgetRemainingPct}%</span>
-                    </div>
+                  <TableCell className="tabular-nums">
+                    {(svc.internalErrorRate * 100).toFixed(2)}%
                   </TableCell>
+                  <TableCell className="tabular-nums">{svc.incidentCount}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

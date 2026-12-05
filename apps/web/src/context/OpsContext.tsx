@@ -330,6 +330,9 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
           notifications: data.notifications,
           reasoningAdapter: data.reasoningAdapter,
           telemetryAdapter: data.telemetryAdapter,
+          autonomy: data.killSwitchActive
+            ? "L0"
+            : active?.autonomyLevel ?? p.autonomy,
         }
       })
     } catch {
@@ -1110,6 +1113,10 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
 
   const takeOverAgent = () => {
     if (blockIfReadOnly()) return
+    setState((p) => ({
+      ...p,
+      autonomy: "L0",
+    }))
     updateActiveScenario((s) => ({
       ...s,
       status: "ESCALATED",
@@ -1234,6 +1241,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem(STORAGE_KEY)
     setLiveSamples([])
     setKillSwitchActive(false)
+    setState((p) => ({ ...p, autonomy: "L2" }))
     if (backendConnected) {
       try {
         await postBackendAction("/admin/reset", "POST", {})
