@@ -263,9 +263,23 @@ Holds roles and permissions, `autonomyLevels` (`L0–L3`), the seven-step `recov
 
 ## Demo roles, bilingual UI and data reset
 
+### Demo accounts
+
+Open the UI (`http://localhost:5173` locally, or `http://localhost:8080` with Docker) and select **Login**. Sign in with any account below, or select its one-click demo button on the login page.
+
+| Role | Name | Email | Password |
+| :--- | :--- | :--- | :--- |
+| SRE on Call | Arif Rahman | `sre@chabagan.ops` | `demo` |
+| Platform Engineer | Nusrat Jahan | `platform@chabagan.ops` | `demo` |
+| Service Owner | Tanvir Ahmed | `owner@chabagan.ops` | `demo` |
+| Engineering Manager | Farhana Karim | `manager@chabagan.ops` | `demo` |
+
+> [!NOTE]
+> These accounts are fictional demo data from `apps/web/src/data/users.ts`. The login check runs in the browser. It selects the operator role for the UI and is not a security boundary. Switch user at any time from the profile menu.
+
 ### Roles
 
-Pick a demo user on the login page, or switch user from the profile menu. Permissions come from `config/platform.config.json`, and the API enforces them.
+Permissions come from `config/platform.config.json`, and the API enforces them.
 
 | Role | Permissions |
 | :--- | :--- |

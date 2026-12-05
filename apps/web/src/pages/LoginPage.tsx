@@ -68,7 +68,7 @@ export function LoginPage() {
                   <Input
                     id="login-email"
                     type="email"
-                    placeholder="tanvir@kolapata.example"
+                    placeholder="sre@chabagan.ops"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
@@ -79,7 +79,7 @@ export function LoginPage() {
                   <Input
                     id="login-password"
                     type="password"
-                    placeholder="demo1234"
+                    placeholder="demo"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required

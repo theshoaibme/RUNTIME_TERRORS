@@ -1713,8 +1713,8 @@ export const UI_TEXT = {
     en: "Sign-in failed",
   },
   loginInvalidCreds: {
-    bn: "ইমেইল বা পাসওয়ার্ড সঠিক নয় (পাসওয়ার্ড: demo1234)।",
-    en: "Invalid email or password (demo password: demo1234).",
+    bn: "ইমেইল বা পাসওয়ার্ড সঠিক নয় (পাসওয়ার্ড: demo)।",
+    en: "Invalid email or password (demo password: demo).",
   },
   loginEmailLabel: {
     bn: "ইমেইল",
