@@ -12,6 +12,7 @@ import {
   postBackendAction,
   setActiveBackendRole,
   toBackendRole,
+  type ServerDegradedReason,
 } from "@/lib/backend-sync"
 import {
   canRoleAccessNav,
@@ -82,6 +83,8 @@ interface OpsContextValue extends OpsState {
   backendConnected: boolean
   strictLiveMode: boolean
   killSwitchActive: boolean
+  serverDegraded: boolean
+  degradedReasons: ServerDegradedReason[]
   agentBusy: boolean
   liveSamples: LiveSample[]
   activeScenario: ScenarioIncident
@@ -263,6 +266,8 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   const [backendConnected, setBackendConnected] = useState(false)
   const [strictLiveMode, setStrictLiveMode] = useState(false)
   const [killSwitchActive, setKillSwitchActive] = useState(false)
+  const [serverDegraded, setServerDegraded] = useState(false)
+  const [degradedReasons, setDegradedReasons] = useState<ServerDegradedReason[]>([])
   const [agentBusy, setAgentBusy] = useState(false)
   const [liveSamples, setLiveSamples] = useState<LiveSample[]>([])
   const activeScenarioIdRef = useRef(state.activeScenarioId)
@@ -275,6 +280,8 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       let data = await fetchBackendState(targetIncidentId ?? activeScenarioIdRef.current)
       setStrictLiveMode(data.strictLiveMode)
       setKillSwitchActive(data.killSwitchActive)
+      setServerDegraded(data.serverReadOnly)
+      setDegradedReasons(data.degradedReasons)
       if (data.incidents.length === 0 && !data.strictLiveMode) {
         await postBackendAction("/scenarios/A/replay", "POST", {})
         data = await fetchBackendState(targetIncidentId ?? activeScenarioIdRef.current)
@@ -582,7 +589,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   }, [currentUser?.id, role])
 
   const blockIfReadOnly = (): boolean => {
-    if (!state.degradedMode) return false
+    if (!state.degradedMode && !serverDegraded) return false
     notifyKey("toastDegradedBlocked", "error")
     return true
   }
@@ -1303,6 +1310,9 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     <OpsContext.Provider
       value={{
         ...state,
+        degradedMode: state.degradedMode || serverDegraded,
+        serverDegraded,
+        degradedReasons,
         unreadNotificationCount,
         markNotificationRead,
         markAllNotificationsRead,

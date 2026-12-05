@@ -224,6 +224,7 @@ export type WorkerLogEventType =
   | "incident_escalated"
   | "outbox_failed"
   | "outbox_retried"
+  | "outbox_deferred_store_unavailable"
 
 export interface WorkerLogItem {
   id: string

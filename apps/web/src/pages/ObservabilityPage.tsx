@@ -9,6 +9,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { SegmentedTickGaugeGrid } from "@/components/ops/RadialCharts"
 import {
+  TelemetryBudgetCard,
+  type TelemetryBudgetPayload,
+  type TelemetryBudgetStatus,
+} from "@/components/ops/TelemetryBudgetCard"
+import {
   SparklineCapsuleBarsCard,
   SparklineDottedAreaCard,
   SparklineSmoothAreaCard,
@@ -55,6 +60,14 @@ export function ObservabilityPage() {
   const [health, setHealth] = useState<PlatformHealthPayload | null>(null)
   const [healthSamples, setHealthSamples] = useState<Array<{ label: string; score: number; p99: number }>>([])
   const [alertRules, setAlertRules] = useState<BackendAlertRule[]>([])
+  const [budget, setBudget] = useState<TelemetryBudgetPayload | null>(null)
+  const [budgetStatus, setBudgetStatus] = useState<TelemetryBudgetStatus>("loading")
+  const [reloadToken, setReloadToken] = useState(0)
+
+  const retryBudget = () => {
+    setBudgetStatus("loading")
+    setReloadToken((n) => n + 1)
+  }
 
   const rb = activeScenario.requestBreakdown
   const totalExcludedActive =
@@ -66,9 +79,15 @@ export function ObservabilityPage() {
     if (!backendConnected) return
     let active = true
     const poll = () => {
-      void apiFetch<{ platformHealth: PlatformHealthPayload; alerts: BackendAlertRule[] }>("/alerts")
+      void apiFetch<{
+        platformHealth: PlatformHealthPayload
+        alerts: BackendAlertRule[]
+        platform?: { telemetryBudget?: TelemetryBudgetPayload | null }
+      }>("/alerts")
         .then((res) => {
           if (!active) return
+          setBudget(res?.platform?.telemetryBudget ?? null)
+          setBudgetStatus("ready")
           if (res?.platformHealth) {
             const ph = res.platformHealth
             setHealth(ph)
@@ -84,7 +103,7 @@ export function ObservabilityPage() {
           if (Array.isArray(res?.alerts)) setAlertRules(res.alerts)
         })
         .catch(() => {
-          // ignore when offline
+          if (active) setBudgetStatus("error")
         })
     }
     poll()
@@ -93,7 +112,7 @@ export function ObservabilityPage() {
       active = false
       clearInterval(timer)
     }
-  }, [backendConnected])
+  }, [backendConnected, reloadToken])
 
   const workerHealthy = health?.workerHealthy !== false
 
@@ -175,6 +194,12 @@ export function ObservabilityPage() {
           badge={{ label: "OTLP", tone: "neutral" }}
         />
       </TourTarget>
+
+      <TelemetryBudgetCard
+        status={backendConnected ? budgetStatus : "ready"}
+        budget={backendConnected ? budget : null}
+        onRetry={retryBudget}
+      />
 
       {/* 48-Tick Segmented Radial Gauges */}
       <SegmentedTickGaugeGrid

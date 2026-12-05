@@ -41,13 +41,73 @@ export const UI_TEXT = {
     bn: "পূর্ণ ভিউ",
     en: "Full view",
   },
-  landingVideoTitle: {
-    bn: "প্ল্যাটফর্ম ওভারভিউ",
-    en: "Platform overview",
+  landingShowcaseTitle: {
+    bn: "প্রোডাক্ট ট্যুর",
+    en: "Product tour",
   },
-  landingVideoSubtitle: {
-    bn: "চা-বাগান অপস এআই কীভাবে এসএলও, অ্যাট্রিবিউশন ও নিরাপদ রিমিডিয়েশন একসাথে কাজ করে — সংক্ষেপে।",
-    en: "A short walkthrough of how CHA-BAGAN OPS AI ties SLO truth, attribution, and safe remediation together.",
+  landingShowcasePrev: {
+    bn: "আগের স্ক্রিন",
+    en: "Previous screen",
+  },
+  landingShowcaseNext: {
+    bn: "পরের স্ক্রিন",
+    en: "Next screen",
+  },
+  landingSlideDashboardTitle: {
+    bn: "ওভারভিউ ড্যাশবোর্ড",
+    en: "Overview dashboard",
+  },
+  landingSlideDashboardDesc: {
+    bn: "লাইভ এসএলও স্বাস্থ্য, বাজেট ও ইনসিডেন্ট স্ট্যাটাস এক নজরে।",
+    en: "Live SLO health, error budget, and incident status at a glance.",
+  },
+  landingSlideSliTitle: {
+    bn: "এসএলআই ও বাজেট",
+    en: "SLI & budget",
+  },
+  landingSlideSliDesc: {
+    bn: "ইউজার-ভিজিবল ত্রুটি ও এক্সক্লুশন রুল — ড্যাশবোর্ড নয়, গ্রাহকের সত্য।",
+    en: "User-visible errors and exclusion rules — customer truth, not dashboard noise.",
+  },
+  landingSlideAttributionTitle: {
+    bn: "রুট-কজ অ্যাট্রিবিউশন",
+    en: "Root-cause attribution",
+  },
+  landingSlideAttributionDesc: {
+    bn: "মেট্রিক, লগ ও ট্রেস প্রমাণ দিয়ে কনফিগ পরিবর্তন চিহ্নিত করুন।",
+    en: "Pin the config change with metric, log, and trace evidence.",
+  },
+  landingSlideRecoveryTitle: {
+    bn: "নিরাপদ রিকভারি",
+    en: "Safe recovery",
+  },
+  landingSlideRecoveryDesc: {
+    bn: "সেফটি গেট ও ধাপে ধাপে রোলব্যাক — মানুষের নিয়ন্ত্রণে।",
+    en: "Safety gates and staged rollback under human control.",
+  },
+  landingSlideAgentTitle: {
+    bn: "এজেন্ট কন্ট্রোল",
+    en: "Agent control",
+  },
+  landingSlideAgentDesc: {
+    bn: "অটোনমি লেভেল, গার্ডরেল ও ট্র্যাজেক্টরি — বাউন্ডেড টুলিং।",
+    en: "Autonomy levels, guardrails, and trajectories — bounded tooling.",
+  },
+  landingSlideLogsTitle: {
+    bn: "সিস্টেম লগ",
+    en: "System logs",
+  },
+  landingSlideLogsDesc: {
+    bn: "লাইভ স্ট্রিম, ক্যাটাগরি ট্যাব ও রেডিয়াল ট্রাফিক ভিউ।",
+    en: "Live stream, category tabs, and radial traffic views.",
+  },
+  landingSlideObservabilityTitle: {
+    bn: "অবজারভেবিলিটি",
+    en: "Observability",
+  },
+  landingSlideObservabilityDesc: {
+    bn: "ওয়ার্কার হেলথ, অ্যাকশন পাস/ফেল ও সিস্টেম গেজ।",
+    en: "Worker health, action pass/fail, and system gauges.",
   },
   landingCloseView: {
     bn: "বন্ধ",
@@ -392,6 +452,58 @@ export const UI_TEXT = {
   degradedBannerDesc: {
     bn: "নতুন কোনো পরিবর্তন করা যাবে না।",
     en: "Changes are paused, but all data is safe to view.",
+  },
+  degradedBannerServerDesc: {
+    bn: "প্ল্যাটফর্ম নিজে থেকে এই মোড চালু করেছে। কারণ ঠিক হলে এটি নিজেই বন্ধ হবে।",
+    en: "The platform turned this on automatically. It clears on its own once the cause recovers.",
+  },
+  degradedReasonSince: {
+    bn: "শুরু",
+    en: "since",
+  },
+  degradedModeServerLocked: {
+    bn: "প্ল্যাটফর্ম সমস্যার কারণে চালু; ম্যানুয়ালি বন্ধ করা যাবে না",
+    en: "On because of a platform fault; cannot be turned off manually",
+  },
+  obsTelemetryBudgetTitle: {
+    bn: "টেলিমেট্রি কোয়েরি বাজেট",
+    en: "Telemetry Query Budget",
+  },
+  obsTelemetryBudgetDesc: {
+    bn: "মনিটর করা ব্যাকএন্ডে প্ল্যাটফর্ম নিজে কত কোয়েরি পাঠায়",
+    en: "How many queries the platform itself sends to monitored backends",
+  },
+  obsActivePathLabel: {
+    bn: "সক্রিয় পথ",
+    en: "Active path",
+  },
+  obsQueriesLastCycleLabel: {
+    bn: "শেষ বিশ্লেষণ চক্রে কোয়েরি",
+    en: "Queries in last analysis cycle",
+  },
+  obsQueriesPerMinuteLabel: {
+    bn: "গত ৬০ সেকেন্ডে কোয়েরি",
+    en: "Queries in last 60 seconds",
+  },
+  obsCacheHitRatioLabel: {
+    bn: "ক্যাশ হিট অনুপাত",
+    en: "Cache hit ratio",
+  },
+  obsBudgetCapLabel: {
+    bn: "প্রতি চক্রের সীমা",
+    en: "Per-cycle cap",
+  },
+  obsNoActivePath: {
+    bn: "কোনো লাইভ পথ নেই",
+    en: "No live path",
+  },
+  obsTelemetryBudgetEmpty: {
+    bn: "লাইভ টেলিমেট্রি বন্ধ; ফিক্সচার মোডে মনিটর করা সিস্টেমে কোনো কোয়েরি যায় না।",
+    en: "Live telemetry is off; fixture mode sends no queries to the monitored system.",
+  },
+  obsTelemetryBudgetError: {
+    bn: "টেলিমেট্রি বাজেট লোড করা যায়নি।",
+    en: "Could not load the telemetry budget.",
   },
   killSwitch: {
     bn: "জরুরি থামান",

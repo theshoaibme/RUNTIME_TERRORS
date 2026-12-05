@@ -17,6 +17,9 @@ import type {
   Notification,
   Reasoning,
   Remediation,
+  RemediationResult,
+  TelemetryCycleTracker,
+  TelemetryPathError,
   TraceQuery,
 } from '../domain/ports';
 import {
@@ -49,21 +52,11 @@ import type {
   TelemetryBundle,
   TraceSpan,
 } from '../domain/types/telemetry';
+import { AppError } from './app-error';
+import { RemediationGate } from './remediation-gate';
 import type { SelfTelemetryService } from './self-telemetry';
 
-export class AppError extends Error {
-  constructor(
-    public readonly statusCode: 400 | 401 | 403 | 404 | 409 | 422 | 503,
-    public readonly code: string,
-    message: string,
-    public readonly detail: string,
-    public readonly messageKey?: string,
-    public readonly params?: Record<string, string | number>
-  ) {
-    super(message);
-    this.name = 'AppError';
-  }
-}
+export { AppError };
 
 export class IncidentService implements IncidentCommand {
   public readonly eventBus = new DomainEventBus();
@@ -86,8 +79,22 @@ export class IncidentService implements IncidentCommand {
       agentLimits: AgentBudgetLimits;
       defaultAutonomy: AutonomyLevel;
       remediationExecutionMode?: 'sync' | 'async';
+      telemetryCycle?: TelemetryCycleTracker;
     }
-  ) {}
+  ) {
+    this.remediationGate = new RemediationGate(deps.store, deps.selfTelemetry, deps.clock);
+  }
+
+  public readonly remediationGate: RemediationGate;
+
+  private async withTelemetryCycle<T>(label: string, run: () => Promise<T>): Promise<T> {
+    this.deps.telemetryCycle?.beginCycle(label);
+    try {
+      return await run();
+    } finally {
+      this.deps.telemetryCycle?.endCycle();
+    }
+  }
 
   private assertPermission(
     role: OperatorRole | undefined,
@@ -349,35 +356,43 @@ export class IncidentService implements IncidentCommand {
 
     // Stage 1: Collect
     const collectStart = Date.now();
-    const collectRes = await runStage(
-      'Collect',
-      async () => {
-        const [reqRes, metRes, logRes, trcRes, chgRes] = await Promise.all([
-          this.deps.metrics.queryRequests({ scenarioId: id }),
-          this.deps.metrics.queryMetrics({ scenarioId: id }),
-          this.deps.logs.queryLogs({ scenarioId: id }),
-          this.deps.traces.queryTraces({ scenarioId: id }),
-          this.deps.changes.listChanges({ scenarioId: id }),
-        ]);
-        if (metRes.degraded || logRes.degraded || trcRes.degraded) {
-          this.deps.selfTelemetry.setDegraded(t('en', 'incident.service.degradedTelemetry'));
-        }
-        return {
-          stage: 'Collect' as const,
-          continueChain: true,
-          output: {
-            requests: reqRes.requests,
-            metrics: metRes.series,
-            logs: logRes.logs,
-            spans: trcRes.spans,
-            changes: chgRes.changes,
-            sourcesSearched: chgRes.sourcesSearched,
-          },
-        };
-      },
-      this.eventBus,
-      incidentId,
-      nowIso
+    const collectRes = await this.withTelemetryCycle(`collect:${incidentId}`, () =>
+      runStage(
+        'Collect',
+        async () => {
+          const [reqRes, metRes, logRes, trcRes, chgRes] = await Promise.all([
+            this.deps.metrics.queryRequests({ scenarioId: id }),
+            this.deps.metrics.queryMetrics({ scenarioId: id }),
+            this.deps.logs.queryLogs({ scenarioId: id }),
+            this.deps.traces.queryTraces({ scenarioId: id }),
+            this.deps.changes.listChanges({ scenarioId: id }),
+          ]);
+          if (metRes.degraded || logRes.degraded || trcRes.degraded) {
+            this.deps.selfTelemetry.setDegraded('incident.service.degradedTelemetry');
+          } else {
+            this.deps.selfTelemetry.clearDegraded('incident.service.degradedTelemetry');
+          }
+          return {
+            stage: 'Collect' as const,
+            continueChain: true,
+            output: {
+              requests: reqRes.requests,
+              metrics: metRes.series,
+              logs: logRes.logs,
+              spans: trcRes.spans,
+              changes: chgRes.changes,
+              sourcesSearched: chgRes.sourcesSearched,
+              telemetryPath: metRes.pathUsed ?? this.deps.metrics.adapterName,
+              analysisDegraded: Boolean(metRes.degraded || logRes.degraded || trcRes.degraded),
+              allMetricsPathsFailed: Boolean(metRes.allPathsFailed),
+              pathErrors: metRes.pathErrors ?? [],
+            },
+          };
+        },
+        this.eventBus,
+        incidentId,
+        nowIso
+      )
     );
     this.deps.selfTelemetry.emitOtelSpan(
       'pipeline.stage.collect',
@@ -385,7 +400,21 @@ export class IncidentService implements IncidentCommand {
       Date.now() - collectStart
     );
 
-    const { requests, metrics, logs, spans, changes, sourcesSearched } = collectRes.output;
+    const {
+      requests,
+      metrics,
+      logs,
+      spans,
+      changes,
+      sourcesSearched,
+      telemetryPath,
+      analysisDegraded,
+      allMetricsPathsFailed,
+      pathErrors,
+    } = collectRes.output;
+    if (allMetricsPathsFailed && requests.length === 0) {
+      await this.haltAnalysisDegraded(incidentId, id, nowIso, pathErrors);
+    }
     const defaultSvcId = effectiveConfig.defaultServiceId ?? this.deps.platformConfig.defaultServiceId;
     const targetService =
       effectiveConfig.services.find((s) => s.id === defaultSvcId) ?? effectiveConfig.services[0];
@@ -404,7 +433,37 @@ export class IncidentService implements IncidentCommand {
       sourcesSearched,
       existingIncident,
       isRecurrence,
+      telemetryPath,
+      analysisDegraded,
     });
+  }
+
+  private async haltAnalysisDegraded(
+    incidentId: string,
+    scenarioId: string,
+    nowIso: string,
+    pathErrors: TelemetryPathError[]
+  ): Promise<never> {
+    const errors = pathErrors.map((e) => `${e.path}: ${e.error}`).join('; ');
+    await this.appendEvent({
+      entityId: incidentId,
+      incidentId,
+      eventType: 'analysis_halted_degraded',
+      actor: 'system',
+      role: 'platform',
+      timestamp: nowIso,
+      note: t('en', 'incident.service.analysisHalted', { scenarioId, errors }),
+      messageKey: 'incident.service.analysisHalted',
+      params: { scenarioId, errors },
+    });
+    throw new AppError(
+      503,
+      'TELEMETRY_UNAVAILABLE',
+      t('en', 'error.telemetryUnavailable'),
+      errors,
+      'error.telemetryUnavailable',
+      { errors }
+    );
   }
 
   async emulateCustomScenario(input: {
@@ -562,6 +621,8 @@ export class IncidentService implements IncidentCommand {
       sourcesSearched: ['gitops', 'custom_emulation'],
       existingIncident: null,
       isRecurrence: false,
+      telemetryPath: 'custom-emulation',
+      analysisDegraded: false,
     });
   }
 
@@ -579,6 +640,8 @@ export class IncidentService implements IncidentCommand {
     sourcesSearched: string[];
     existingIncident: Incident | null;
     isRecurrence: boolean;
+    telemetryPath: string;
+    analysisDegraded: boolean;
   }): Promise<Incident[]> {
     const {
       scenarioId: id,
@@ -594,9 +657,12 @@ export class IncidentService implements IncidentCommand {
       sourcesSearched,
       existingIncident,
       isRecurrence,
+      telemetryPath,
+      analysisDegraded,
     } = params;
 
-    // Stage 2: Observe (14C dual-path failover: request_observations <-> metric_series)
+    // Stage 2: Observe. The SLI source is chosen by data shape (request rows when present, else metric
+    // series); telemetry path failover happens earlier, inside the telemetry adapter.
     const observeStart = Date.now();
     const observeRes = await runStage(
       'Observe',
@@ -675,7 +741,9 @@ export class IncidentService implements IncidentCommand {
     );
 
     if (reasoningOut.degraded) {
-      this.deps.selfTelemetry.setDegraded(t('en', 'incident.service.degradedReasoning'));
+      this.deps.selfTelemetry.setDegraded('incident.service.degradedReasoning');
+    } else {
+      this.deps.selfTelemetry.clearDegraded('incident.service.degradedReasoning');
     }
 
     const validEvidenceIds = new Set<string>([
@@ -768,6 +836,8 @@ export class IncidentService implements IncidentCommand {
       closure: null,
       reopenHistory: isRecurrence && existingIncident ? existingIncident.reopenHistory : [],
       recurrenceOfIncidentId: isRecurrence && existingIncident ? existingIncident.id : undefined,
+      telemetryPath,
+      analysisDegraded,
       clarificationPrompt: hasValidAttribution
         ? undefined
         : t('en', 'incident.service.clarificationPrompt', {
@@ -1281,10 +1351,8 @@ export class IncidentService implements IncidentCommand {
       return { incident, replayed: true, action };
     }
 
-    // 4. Fail-closed check (14C): refuse execution if AuditStore is unhealthy
-    if (!(await this.deps.store.isHealthy())) {
-      throw new AppError(503, 'STORE_UNAVAILABLE', 'State store unavailable; fail-closed', 'Cannot execute remediation without durable audit trail', 'error.serviceUnavailable');
-    }
+    // 4. Fail-closed check (14C): the state store and audit trail must accept writes
+    await this.remediationGate.assertWritable();
 
     // 5. State preconditions (must be in PLANNING, AWAITING_APPROVAL, or EXECUTING)
     const executableStatuses: IncidentStatus[] = ['PLANNING', 'AWAITING_APPROVAL', 'EXECUTING'];
@@ -1300,72 +1368,14 @@ export class IncidentService implements IncidentCommand {
     }
 
     // 4 & 5. Safety Chain (human-recency, emergency, self-heal, sync-window, blast-radius, autonomy, approval)
-    const bundle = await this.deps.store.getTelemetryBundle(incident.scenarioId);
-    const recentChange =
-      bundle?.changes.find((c) => c.id === incident.attribution?.changeEventId) ??
-      bundle?.changes.find(
-        (c) =>
-          `${c.object_kind}/${c.object_name}` === action.target ||
-          action.target.includes(c.object_name)
-      ) ??
-      bundle?.changes[0];
-    const killSwitchActive = await this.deps.store.getGlobalKillSwitch();
-    const isHumanApproved =
-      incident.plan.approvalState === 'approved' || action.status === 'approved';
-
-    const safetyDecision = this.safetyChain.evaluate({
+    const recentChange = await this.enforceSafetyChain({
+      incident,
       action,
-      autonomyLevel: incident.autonomyLevel,
       actor: payload.actor,
-      actorRole: payload.role,
-      approvalRole: this.deps.platformConfig.approvalRole,
-      isHumanApproved,
-      alreadyAppliedIdempotencyKey: false,
-      recentChange,
+      role: payload.role,
       now,
-      humanRecencyMinutes: this.deps.sloConfig.humanRecencyMinutes,
-      gitopsSyncWindowSeconds: this.deps.sloConfig.gitopsSyncWindowSeconds,
-      emergencyPatterns: this.deps.sloConfig.emergencyPatterns,
-      killSwitchActive,
+      isHumanApproved: incident.plan.approvalState === 'approved' || action.status === 'approved',
     });
-
-    if (!safetyDecision.allowed) {
-      action.refusalReason = safetyDecision.reason;
-      await this.deps.store.saveIncident(incident);
-      await this.appendEvent({
-        entityId: action.id,
-        incidentId: incident.id,
-        eventType: 'action_refused',
-        actor: payload.actor,
-        role: payload.role ?? 'auto-agent',
-        timestamp: nowIso,
-        note: `Refused by ${safetyDecision.guardName}`,
-        messageKey: safetyDecision.reason?.key,
-        params: safetyDecision.reason?.params,
-      });
-
-      const codeMap: Record<string, { code: string; key: string }> = {
-        'human-recency': { code: 'HUMAN_RECENCY_CONFLICT', key: 'error.conflictHumanRecency' },
-        'self-heal-ownership': { code: 'SELF_HEAL_CONFLICT', key: 'error.conflictSelfHeal' },
-        approval: { code: 'APPROVAL_REQUIRED', key: 'error.conflictApproval' },
-      };
-      const mapped = codeMap[safetyDecision.guardName] ?? {
-        code: 'POLICY_CONFLICT',
-        key: 'error.conflictApproval',
-      };
-      throw new AppError(
-        409,
-        mapped.code,
-        `Action refused by ${safetyDecision.guardName}`,
-        `Retained status ${incident.status}`,
-        mapped.key,
-        {
-          role:
-            safetyDecision.reason?.params?.role || 'Platform Engineer',
-          ...(safetyDecision.reason?.params ?? {}),
-        }
-      );
-    }
 
     if (payload.dry_run) {
       const dryRes = await this.deps.remediation.execute({
@@ -1415,12 +1425,48 @@ export class IncidentService implements IncidentCommand {
       return { incident, replayed: false, action };
     }
 
-    // Execute via remediation adapter & save idempotency + outbox (sync mode)
-    const execResult = await this.deps.remediation.execute({
+    // Sync mode: record intent (idempotency key + action_executing) before the side effect runs.
+    const writeAhead = {
+      incident,
       action,
-      dryRun: false,
-      selfHealEnabled: recentChange?.self_heal_enabled,
-    });
+      actor: payload.actor,
+      role: effectiveRole,
+      idempotencyKey: payload.idempotency_key,
+    };
+    await this.remediationGate.writeAhead(writeAhead);
+    const execResult = await this.deps.remediation
+      .execute({ action, dryRun: false, selfHealEnabled: recentChange?.self_heal_enabled })
+      .catch((error: unknown) => this.remediationGate.recordExecutionFailure({ ...writeAhead, error }));
+    try {
+      await this.recordSyncExecution({
+        incident,
+        action,
+        execResult,
+        actor: payload.actor,
+        role: effectiveRole,
+        idempotencyKey: payload.idempotency_key,
+        nowIso: this.deps.clock.nowIso(),
+      });
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      await this.remediationGate.reportPersistFailure(action, payload.idempotency_key);
+    }
+    return { incident, replayed: false, action };
+  }
+
+  private async recordSyncExecution(params: {
+    incident: Incident;
+    action: RemediationAction;
+    execResult: RemediationResult;
+    actor: string;
+    role: OperatorRole;
+    idempotencyKey: string;
+    nowIso: string;
+  }): Promise<void> {
+    const { incident, action, execResult, actor, idempotencyKey, nowIso } = params;
+    const effectiveRole = params.role;
+    const plan = incident.plan;
+    if (!plan) return;
 
     if (execResult.revertedBySelfHeal) {
       this.deps.selfTelemetry.recordSelfHealRevert(action.target);
@@ -1452,8 +1498,8 @@ export class IncidentService implements IncidentCommand {
       id: `OUT-${Date.now()}`,
       incidentId: incident.id,
       actionId: action.id,
-      planId: incident.plan.id,
-      idempotencyKey: payload.idempotency_key,
+      planId: plan.id,
+      idempotencyKey,
       payload: { action: action.action, target: action.target },
       status: 'completed',
       attempts: 1,
@@ -1461,18 +1507,11 @@ export class IncidentService implements IncidentCommand {
       updatedAt: nowIso,
     });
 
-    await this.deps.store.saveIdempotencyRecord(
-      payload.idempotency_key,
-      200,
-      JSON.stringify({ incidentId: incident.id, actionId: action.id, status: 'executed' }),
-      nowIso
-    );
-
     await this.appendEvent({
       entityId: action.id,
       incidentId: incident.id,
       eventType: 'action_executed',
-      actor: payload.actor,
+      actor,
       role: effectiveRole,
       timestamp: nowIso,
       note: execResult.message,
@@ -1487,8 +1526,72 @@ export class IncidentService implements IncidentCommand {
       message: execResult.message,
       timestamp: nowIso,
     });
+  }
 
-    return { incident, replayed: false, action };
+  /** Runs the safety chain; persists and throws a 409 refusal when blocked, else returns the matched change. */
+  private async enforceSafetyChain(params: {
+    incident: Incident;
+    action: RemediationAction;
+    actor: string;
+    role?: OperatorRole;
+    now: Date;
+    isHumanApproved: boolean;
+  }): Promise<ChangeEventRecord | undefined> {
+    const { incident, action, actor, role, now, isHumanApproved } = params;
+    const bundle = await this.deps.store.getTelemetryBundle(incident.scenarioId);
+    const recentChange =
+      bundle?.changes.find((c) => c.id === incident.attribution?.changeEventId) ??
+      bundle?.changes.find(
+        (c) => `${c.object_kind}/${c.object_name}` === action.target || action.target.includes(c.object_name)
+      ) ??
+      bundle?.changes[0];
+    const killSwitchActive = await this.deps.store.getGlobalKillSwitch();
+
+    const safetyDecision = this.safetyChain.evaluate({
+      action,
+      autonomyLevel: incident.autonomyLevel,
+      actor,
+      actorRole: role,
+      approvalRole: this.deps.platformConfig.approvalRole,
+      isHumanApproved,
+      alreadyAppliedIdempotencyKey: false,
+      recentChange,
+      now,
+      humanRecencyMinutes: this.deps.sloConfig.humanRecencyMinutes,
+      gitopsSyncWindowSeconds: this.deps.sloConfig.gitopsSyncWindowSeconds,
+      emergencyPatterns: this.deps.sloConfig.emergencyPatterns,
+      killSwitchActive,
+    });
+    if (safetyDecision.allowed) return recentChange;
+
+    action.refusalReason = safetyDecision.reason;
+    await this.deps.store.saveIncident(incident);
+    await this.appendEvent({
+      entityId: action.id,
+      incidentId: incident.id,
+      eventType: 'action_refused',
+      actor,
+      role: role ?? 'auto-agent',
+      timestamp: now.toISOString(),
+      note: `Refused by ${safetyDecision.guardName}`,
+      messageKey: safetyDecision.reason?.key,
+      params: safetyDecision.reason?.params,
+    });
+
+    const codeMap: Record<string, { code: string; key: string }> = {
+      'human-recency': { code: 'HUMAN_RECENCY_CONFLICT', key: 'error.conflictHumanRecency' },
+      'self-heal-ownership': { code: 'SELF_HEAL_CONFLICT', key: 'error.conflictSelfHeal' },
+      approval: { code: 'APPROVAL_REQUIRED', key: 'error.conflictApproval' },
+    };
+    const mapped = codeMap[safetyDecision.guardName] ?? { code: 'POLICY_CONFLICT', key: 'error.conflictApproval' };
+    throw new AppError(
+      409,
+      mapped.code,
+      `Action refused by ${safetyDecision.guardName}`,
+      `Retained status ${incident.status}`,
+      mapped.key,
+      safetyDecision.reason?.params
+    );
   }
 
   async recordVerification(
@@ -1743,11 +1846,14 @@ export class IncidentService implements IncidentCommand {
       }
     } else if (tool === 'open_revert_pr') {
       const rollback = incident.plan?.actions.find((a) => a.action === 'roll_back');
-      if (
-        rollback &&
-        (this.deps.remediation.adapterName === 'git-pr' ||
-          this.deps.remediation.adapterName === 'git-pr-saga')
-      ) {
+      const dryRun = Boolean(args['dry_run']);
+      const viaGitPr =
+        this.deps.remediation.adapterName === 'git-pr' || this.deps.remediation.adapterName === 'git-pr-saga';
+      const alreadyApplied =
+        rollback && !dryRun ? await this.deps.store.getIdempotencyRecord(rollback.idempotencyKey) : null;
+      if (rollback && alreadyApplied) {
+        result = t('en', 'incident.service.idempotentReplay', { key: rollback.idempotencyKey });
+      } else if (rollback && viaGitPr) {
         const killSwitch = await this.deps.store.getGlobalKillSwitch();
         const safety = this.safetyChain.evaluate({
           action: rollback,
@@ -1764,12 +1870,39 @@ export class IncidentService implements IncidentCommand {
         });
         if (!safety.allowed) {
           result = safety.reason ? t('en', safety.reason.key, safety.reason.params) : 'blocked by policy guardrail';
+        } else if (!dryRun && !(await this.remediationGate.probe())) {
+          result = t('en', 'error.storeUnavailable');
         } else {
-          const execRes = await this.deps.remediation.execute({
+          const writeAhead = {
+            incident,
             action: rollback,
-            dryRun: Boolean(args['dry_run']),
-          });
+            actor: 'bounded-agent',
+            role: 'auto-agent',
+            idempotencyKey: rollback.idempotencyKey,
+          };
+          if (!dryRun) await this.remediationGate.writeAhead(writeAhead);
+          const execRes = await this.deps.remediation
+            .execute({ action: rollback, dryRun })
+            .catch((error: unknown) =>
+              dryRun ? Promise.reject(error) : this.remediationGate.recordExecutionFailure({ ...writeAhead, error })
+            );
           result = execRes.message;
+          if (!dryRun) {
+            rollback.status = execRes.executed ? 'executed' : 'refused';
+            incident.updatedAt = this.deps.clock.nowIso();
+            await this.deps.store.saveIncident(incident);
+            await this.appendEvent({
+              entityId: rollback.id,
+              incidentId: incident.id,
+              eventType: execRes.executed ? 'action_executed' : 'action_refused',
+              actor: 'bounded-agent',
+              role: 'auto-agent',
+              timestamp: incident.updatedAt,
+              note: execRes.message,
+              beforeValue: execRes.beforeValue,
+              afterValue: execRes.afterValue,
+            });
+          }
         }
       } else {
         result = 'revert PR skipped (requires git-pr adapter and rollback action)';
@@ -1785,6 +1918,16 @@ export class IncidentService implements IncidentCommand {
 
   // Bounded Agent Operations (R15 & R16)
   async runAgentLoop(
+    incidentId: string,
+    role?: OperatorRole
+  ): Promise<{
+    incident: Incident;
+    trajectory: AgentTrajectoryStep[];
+  }> {
+    return this.withTelemetryCycle(`agent:${incidentId}`, () => this.runAgentLoopCycle(incidentId, role));
+  }
+
+  private async runAgentLoopCycle(
     incidentId: string,
     role?: OperatorRole
   ): Promise<{
@@ -2199,7 +2342,26 @@ export class IncidentService implements IncidentCommand {
   ): Promise<{ incident: Incident; resultMessage: string }> {
     const effectiveRole = this.assertPermission(role, 'incident:execute');
     const incident = await this.getIncident(incidentId);
-    const nowIso = this.deps.clock.nowIso();
+    const now = this.deps.clock.now();
+    const nowIso = now.toISOString();
+    const idempotencyKey = `self-rollback-${incident.id}-${incident.attribution?.changeEventId ?? 'none'}-${incident.reopenHistory.length}`;
+
+    const existing = await this.deps.store.getIdempotencyRecord(idempotencyKey);
+    if (existing) {
+      await this.appendEvent({
+        entityId: incident.id,
+        incidentId: incident.id,
+        eventType: 'action_replayed',
+        actor,
+        role: effectiveRole,
+        timestamp: nowIso,
+        note: t('en', 'incident.service.idempotentReplay', { key: idempotencyKey }),
+      });
+      return { incident, resultMessage: t('en', 'incident.service.idempotentReplay', { key: idempotencyKey }) };
+    }
+
+    await this.remediationGate.assertWritable();
+
     const rollbackAction: RemediationAction = {
       id: `ACT-SELF-RB-${Date.now()}`,
       action: 'roll_back',
@@ -2216,26 +2378,41 @@ export class IncidentService implements IncidentCommand {
       idempotencyClass: 'non_idempotent',
       reversibility: 'reversible',
       blastRadiusScope: 'service',
-      idempotencyKey: `self-rollback-${incident.id}-${Date.now()}`,
+      idempotencyKey,
       requiresApproval: false,
       status: 'approved',
     };
-    const res = await this.deps.remediation.execute({
+
+    const recentChange = await this.enforceSafetyChain({
+      incident,
       action: rollbackAction,
-      dryRun: false,
-      selfHealEnabled: false,
-    });
-    await this.appendEvent({
-      entityId: rollbackAction.id,
-      incidentId: incident.id,
-      eventType: 'self_rollback',
       actor,
-      role: effectiveRole,
-      timestamp: nowIso,
-      note: res.message,
-      beforeValue: res.beforeValue,
-      afterValue: res.afterValue,
+      role,
+      now,
+      isHumanApproved: true,
     });
+
+    const writeAhead = { incident, action: rollbackAction, actor, role: effectiveRole, idempotencyKey };
+    await this.remediationGate.writeAhead(writeAhead);
+    const res = await this.deps.remediation
+      .execute({ action: rollbackAction, dryRun: false, selfHealEnabled: recentChange?.self_heal_enabled ?? false })
+      .catch((error: unknown) => this.remediationGate.recordExecutionFailure({ ...writeAhead, error }));
+    try {
+      rollbackAction.status = res.revertedBySelfHeal ? 'refused' : 'executed';
+      await this.appendEvent({
+        entityId: rollbackAction.id,
+        incidentId: incident.id,
+        eventType: 'self_rollback',
+        actor,
+        role: effectiveRole,
+        timestamp: this.deps.clock.nowIso(),
+        note: res.message,
+        beforeValue: res.beforeValue,
+        afterValue: res.afterValue,
+      });
+    } catch {
+      await this.remediationGate.reportPersistFailure(rollbackAction, idempotencyKey);
+    }
     return { incident, resultMessage: res.message };
   }
 

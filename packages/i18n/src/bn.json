@@ -450,5 +450,17 @@
   "landing.killSwitch.note": "কিল সুইচ ও মানুষের চেকপয়েন্ট এজেন্টকে যেকোনো সময় থামাতে পারে।",
   "landing.footer.tagline": "কলাপাতা পের জন্য সার্ভিস-মেশ এসএলও, অ্যাট্রিবিউশন ও বাউন্ডেড রিমিডিয়েশন।",
   "landing.footer.copyright": "© ২০২৬ Runtime Terrors — চা-বাগান অপস এআই",
-  "landing.footer.status": "ডেমো প্ল্যাটফর্ম প্রস্তুত"
+  "landing.footer.status": "ডেমো প্ল্যাটফর্ম প্রস্তুত",
+  "telemetry.degraded.path": "টেলিমেট্রি পথ {path} অনুপলব্ধ: {error}",
+  "telemetry.degraded.allMetricsPathsDown": "সব লাইভ মেট্রিক্স পথ বন্ধ; বিশ্লেষণ শুধু দেখার মোডে",
+  "telemetry.degraded.fixtureReplay": "লাইভ টেলিমেট্রি অনুপলব্ধ; চিহ্নিত ফিক্সচার রিপ্লে ডেটা দেখানো হচ্ছে",
+  "platform.degraded.storeUnwritable": "স্টেট স্টোর বা অডিট ট্রেইলে লেখা যাচ্ছে না; রিমিডিয়েশন প্রত্যাখ্যাত",
+  "incident.service.analysisHalted": "দৃশ্যপট {scenarioId}-এর বিশ্লেষণ থামানো হয়েছে: সব লাইভ টেলিমেট্রি পথ ব্যর্থ ({errors})",
+  "incident.service.actionExecuting": "{target}-এ {action} চলছে (আগাম অডিট রেকর্ড)",
+  "incident.service.actionPersistFailed": "{action} চলেছে কিন্তু ফলাফল সংরক্ষণ করা যায়নি; আইডেম্পোটেন্সি কী {key} রাখা হয়েছে",
+  "incident.service.actionExecutionFailed": "{action} রিমেডিয়েশন অ্যাডাপ্টারে ব্যর্থ হয়েছে: {error}; আইডেম্পোটেন্সি কী {key} রাখা হয়েছে, নতুন কী দিয়ে আবার চেষ্টা করুন",
+  "error.telemetryUnavailable": "সব টেলিমেট্রি পথ ব্যর্থ; বিশ্লেষণ থেমেছে এবং প্ল্যাটফর্ম শুধু দেখার মোডে",
+  "error.readOnlyMode": "প্ল্যাটফর্ম শুধু দেখার অবনত মোডে আছে; পুনরুদ্ধার না হওয়া পর্যন্ত পরিবর্তন প্রত্যাখ্যাত",
+  "error.storeUnavailable": "স্টেট স্টোর বা অডিট ট্রেইল অনুপলব্ধ; রিমিডিয়েশন প্রত্যাখ্যাত (ফেইল-ক্লোজড)",
+  "error.remediationFailed": "রিমেডিয়েশন ব্যর্থ; অ্যাকশন নিশ্চিত হয়নি"
 }

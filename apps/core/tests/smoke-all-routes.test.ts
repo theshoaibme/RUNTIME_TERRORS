@@ -69,28 +69,24 @@ describe('Production 44-route smoke, strict live mode, RBAC & Rust FFI', () => {
     const incJson = (await incRes.json()) as { incidents: unknown[] };
     expect(incJson.incidents.length).toBe(0);
 
-    const obsRes = await app.request('/observations');
-    expect(obsRes.status).toBe(200);
-    const obsJson = (await obsRes.json()) as { requestsCount: number; logs: unknown[] };
-    expect(obsJson.requestsCount).toBe(0);
-    expect(obsJson.logs.length).toBe(0);
-
     const revRes = await app.request('/revisions');
     expect(revRes.status).toBe(200);
     const revJson = (await revRes.json()) as { revisions: unknown[] };
     expect(revJson.revisions.length).toBe(0);
 
-    const emuRes = await app.request('/emulate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        serviceId: 'edge-gateway',
-        errorRatePct: 12,
-        latencyP99Ms: 850,
-        changeObject: 'edge-gateway',
-        changeField: 'spec.replicas',
-      }),
-    });
+    const emulate = () =>
+      app.request('/emulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          serviceId: 'edge-gateway',
+          errorRatePct: 12,
+          latencyP99Ms: 850,
+          changeObject: 'edge-gateway',
+          changeField: 'spec.replicas',
+        }),
+      });
+    const emuRes = await emulate();
     expect(emuRes.status).toBe(201);
     const emuJson = (await emuRes.json()) as { incidents: Array<{ id: string; scenarioId: string }> };
     expect(emuJson.incidents.length).toBe(1);
@@ -99,6 +95,18 @@ describe('Production 44-route smoke, strict live mode, RBAC & Rust FFI', () => {
     const incAfter = await app.request('/incidents');
     const incAfterJson = (await incAfter.json()) as { incidents: unknown[] };
     expect(incAfterJson.incidents.length).toBe(1);
+
+    // No telemetry stack runs in tests: the first live query trips both metrics paths and 14C read-only mode.
+    for (let i = 0; i < 2; i++) {
+      const obsRes = await app.request('/observations');
+      expect(obsRes.status).toBe(200);
+      const obsJson = (await obsRes.json()) as { requestsCount: number; logs: unknown[] };
+      expect(obsJson.requestsCount).toBe(0);
+      expect(obsJson.logs.length).toBe(0);
+    }
+    const blocked = await emulate();
+    expect(blocked.status).toBe(503);
+    expect(((await blocked.json()) as { error: string }).error).toBe('READ_ONLY_MODE');
   });
 
   test('All core HTTP routes respond cleanly with expected status codes', async () => {

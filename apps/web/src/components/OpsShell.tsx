@@ -3,7 +3,6 @@ import { Link } from "react-router-dom"
 import { Navigate } from "react-router-dom"
 import {
   ActivityIcon,
-  AlertTriangleIcon,
   BellRingIcon,
   BotIcon,
   ClipboardCheckIcon,
@@ -28,7 +27,7 @@ import { NotificationBellDrawer } from "@/components/ops/NotificationBellDrawer"
 import { HeaderGuideMenu, RoleGuideTourDialog } from "@/components/ops/RoleGuideTour"
 import { SidebarUserMenu } from "@/components/ops/SidebarUserMenu"
 import { SystemHealthDialog } from "@/components/ops/SystemHealthDialog"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { DegradedBanner } from "@/components/ops/DegradedBanner"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -88,6 +87,8 @@ export function OpsShell() {
     activeNav,
     setActiveNav,
     degradedMode,
+    serverDegraded,
+    degradedReasons,
   } = useOps()
 
   const [guideOpen, setGuideOpen] = useState(false)
@@ -289,15 +290,9 @@ export function OpsShell() {
         </header>
 
         <div className="flex w-full min-w-0 flex-1 flex-col gap-4 p-4">
-          {degradedMode && (
-            <Alert variant="destructive">
-              <AlertTriangleIcon />
-              <AlertTitle>{t(UI_TEXT.degradedBannerTitle)}</AlertTitle>
-              <AlertDescription>{t(UI_TEXT.degradedBannerDesc)}</AlertDescription>
-            </Alert>
-          )}
-          <div key={activeNav} className="animate-in fade-in duration-200 flex flex-col gap-5">
-            <Suspense fallback={null}>{renderPage()}</Suspense>
+          {degradedMode && <DegradedBanner serverDegraded={serverDegraded} reasons={degradedReasons} />}
+          <div key={activeNav} className="animate-in fade-in duration-200 flex flex-col gap-4">
+            {renderPage()}
           </div>
         </div>
       </SidebarInset>

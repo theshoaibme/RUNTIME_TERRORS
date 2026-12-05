@@ -2,6 +2,7 @@ import { assertTransition } from '../domain/lifecycle/state-machine';
 import type { AuditStore, Clock, Remediation } from '../domain/ports';
 import type { Incident, WorkerLogEntry, WorkerLogEventType, WorkerLogLevel } from '../domain/types/incident';
 import type { LogStreamBus } from './log-stream-bus';
+import type { RemediationGate } from './remediation-gate';
 import type { SelfTelemetryService } from './self-telemetry';
 
 export class WorkerService {
@@ -13,8 +14,13 @@ export class WorkerService {
     private readonly clock: Clock,
     private readonly selfTelemetry: SelfTelemetryService,
     private readonly workerId = 'worker-1',
-    private readonly logBus?: LogStreamBus
+    private readonly logBus?: LogStreamBus,
+    private readonly gate?: RemediationGate
   ) {}
+
+  private async storeWritable(): Promise<boolean> {
+    return this.gate ? this.gate.probe() : this.store.isWritable();
+  }
 
   private async logEvent(
     level: WorkerLogLevel,
@@ -93,11 +99,25 @@ export class WorkerService {
       const bundle = await this.store.getTelemetryBundle(incident.scenarioId);
       const selfHealEnabled = bundle?.changes.some((c) => c.self_heal_enabled) ?? false;
 
-      const result = await this.remediation.execute({
-        action,
-        dryRun: false,
-        selfHealEnabled,
-      });
+      if (!(await this.storeWritable())) {
+        await this.store.retryOutbox(entry.id).catch(() => null);
+        await this.logEvent(
+          'WARN',
+          'outbox_deferred_store_unavailable',
+          `Outbox ${entry.id} released: state store not writable, remediation refused (fail-closed)`,
+          { incidentId: incident.id, actionId: action.id, outboxId: entry.id }
+        ).catch(() => undefined);
+        return { processed: false, outboxId: entry.id };
+      }
+      const writeAhead = { incident, action, actor: this.workerId, role: 'worker', idempotencyKey: entry.idempotencyKey };
+      if (this.gate) await this.gate.writeAhead(writeAhead);
+
+      const gate = this.gate;
+      const result = await this.remediation
+        .execute({ action, dryRun: false, selfHealEnabled })
+        .catch((error: unknown) =>
+          gate ? gate.recordExecutionFailure({ ...writeAhead, error }) : Promise.reject(error)
+        );
 
       if (result.revertedBySelfHeal) {
         this.selfTelemetry.recordSelfHealRevert(action.target);
