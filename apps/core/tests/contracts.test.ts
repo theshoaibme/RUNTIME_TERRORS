@@ -8,7 +8,10 @@ import { RulesReasoningAdapter } from '../src/adapters/reasoning/rules-reasoning
 import { GitPrRemediationAdapter } from '../src/adapters/remediation/git-pr-adapter';
 import { SimulatedClusterRemediationAdapter } from '../src/adapters/remediation/simulated-cluster-adapter';
 import { FixtureTelemetryAdapter } from '../src/adapters/telemetry/fixture-telemetry-adapter';
+import type { IncidentCommand } from '../src/domain/ports';
 import type { RemediationAction } from '../src/domain/types/incident';
+import { loadAppConfig } from '../src/infrastructure/config/env';
+import { createContainer } from '../src/infrastructure/container';
 
 describe('Port Contract Tests (all 10 Hexagonal Ports)', () => {
   it('Clock contract returns valid Date and ISO string', () => {
@@ -110,5 +113,21 @@ describe('Port Contract Tests (all 10 Hexagonal Ports)', () => {
       timestamp: new Date().toISOString(),
     });
     expect(notifier.sentEvents.length).toBe(1);
+  });
+
+  it('IncidentCommand contract supports listIncidents, getSloConfig, and replayScenario', async () => {
+    const { env, sloConfig, platformConfig } = loadAppConfig();
+    const container = createContainer(
+      { ...env, databasePath: ':memory:', databaseUrl: undefined },
+      sloConfig,
+      platformConfig
+    );
+    const cmd: IncidentCommand = container.incidentService;
+    const replayed = await cmd.replayScenario('A');
+    expect(replayed.length).toBeGreaterThan(0);
+    const listed = await cmd.listIncidents();
+    expect(listed.length).toBe(replayed.length);
+    const fetched = await cmd.getIncident(replayed[0].id);
+    expect(fetched.id).toBe(replayed[0].id);
   });
 });

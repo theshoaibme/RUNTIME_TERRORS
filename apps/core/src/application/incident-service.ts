@@ -61,6 +61,7 @@ export { AppError };
 export class IncidentService implements IncidentCommand {
   public readonly eventBus = new DomainEventBus();
   private readonly safetyChain = new SafetyChain();
+  private readonly inFlightActions = new Map<string, Promise<unknown>>();
 
   constructor(
     private readonly deps: {
@@ -1280,6 +1281,41 @@ export class IncidentService implements IncidentCommand {
   }
 
   async executeAction(
+    incidentId: string,
+    payload: {
+      plan_id: string;
+      action_id: string;
+      action: string;
+      target: string;
+      actor: string;
+      role?: OperatorRole;
+      idempotency_key: string;
+      dry_run?: boolean;
+    }
+  ): Promise<{ incident: Incident; replayed: boolean; action: RemediationAction }> {
+    const lockKey = payload.idempotency_key ? `${incidentId}:${payload.idempotency_key}` : '';
+    const prev = lockKey ? this.inFlightActions.get(lockKey) : undefined;
+    const run = async () => {
+      if (prev) {
+        await prev.catch(() => {});
+      }
+      return this.executeActionInternal(incidentId, payload);
+    };
+    if (!lockKey) {
+      return run();
+    }
+    const current = run();
+    this.inFlightActions.set(lockKey, current);
+    try {
+      return await current;
+    } finally {
+      if (this.inFlightActions.get(lockKey) === current) {
+        this.inFlightActions.delete(lockKey);
+      }
+    }
+  }
+
+  private async executeActionInternal(
     incidentId: string,
     payload: {
       plan_id: string;
