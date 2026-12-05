@@ -2360,6 +2360,38 @@ export const UI_TEXT = {
     bn: "বার্ন রেট (×)",
     en: "Burn Rate (×)",
   },
+  pirAbstentionLabel: {
+    bn: "সঠিক বিরতি হার",
+    en: "Abstention Accuracy",
+  },
+  pirEvidenceValidityLabel: {
+    bn: "প্রমাণ পথের বৈধতা",
+    en: "Evidence Validity",
+  },
+  pirBudgetConsumedLabel: {
+    bn: "ব্যবহৃত বাজেট",
+    en: "Budget Consumed",
+  },
+  pirTimelineTitle: {
+    bn: "ঘটনার টাইমলাইন",
+    en: "Incident Timeline",
+  },
+  pirPredictedLabel: {
+    bn: "এআই অনুমান",
+    en: "AI Prediction",
+  },
+  pirEmptyTitle: {
+    bn: "কোনো সক্রিয় ঘটনা নেই",
+    en: "No Active Incident for PIR",
+  },
+  pirEmptyDesc: {
+    bn: "পোস্ট-ইনসিডেন্ট রিভিউ তৈরি করতে প্রথমে একটি ঘটনা অনুকরণ বা ট্রিগার করুন।",
+    en: "Emulate or trigger an incident first to generate a Post-Incident Review.",
+  },
+  pirCorrectionsEmptyDesc: {
+    bn: "এখনো কোনো অপারেটর সংশোধন রেকর্ড করা হয়নি।",
+    en: "No operator corrections have been recorded yet.",
+  },
 }
 
 export const SCENARIO_LABELS: Record<string, LocalizedText> = {

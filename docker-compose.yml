@@ -2,6 +2,18 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    command:
+      - "postgres"
+      - "-c"
+      - "max_connections=200"
+      - "-c"
+      - "shared_buffers=256MB"
+      - "-c"
+      - "effective_cache_size=768MB"
+      - "-c"
+      - "work_mem=16MB"
+      - "-c"
+      - "random_page_cost=1.1"
     environment:
       - POSTGRES_DB=${POSTGRES_DB:-chabagan}
       - POSTGRES_USER=${POSTGRES_USER:-chabagan}
@@ -27,6 +39,10 @@ services:
       - DATABASE_PATH=/app/data/cha-bagan.db
       - DATABASE_URL=${DATABASE_URL:-postgres://chabagan:chabagan@postgres:5432/chabagan}
       - DATABASE_SSL=${DATABASE_SSL:-false}
+      - PG_POOL_MAX=${PG_POOL_MAX:-20}
+      - CACHE_MAX_ENTRIES=${CACHE_MAX_ENTRIES:-512}
+      - CACHE_DEFAULT_TTL_MS=${CACHE_DEFAULT_TTL_MS:-2000}
+      - CACHE_SWR_MS=${CACHE_SWR_MS:-5000}
       - SLO_CONFIG_PATH=/app/config/slo.config.json
       - PLATFORM_CONFIG_PATH=/app/config/platform.config.json
       - REMEDIATION_EXECUTION_MODE=${REMEDIATION_EXECUTION_MODE:-async}
@@ -64,6 +80,10 @@ services:
       - DATABASE_PATH=/app/data/cha-bagan.db
       - DATABASE_URL=${DATABASE_URL:-postgres://chabagan:chabagan@postgres:5432/chabagan}
       - DATABASE_SSL=${DATABASE_SSL:-false}
+      - PG_POOL_MAX=${PG_POOL_MAX:-20}
+      - CACHE_MAX_ENTRIES=${CACHE_MAX_ENTRIES:-512}
+      - CACHE_DEFAULT_TTL_MS=${CACHE_DEFAULT_TTL_MS:-2000}
+      - CACHE_SWR_MS=${CACHE_SWR_MS:-5000}
       - SLO_CONFIG_PATH=/app/config/slo.config.json
       - PLATFORM_CONFIG_PATH=/app/config/platform.config.json
       - REMEDIATION_EXECUTION_MODE=${REMEDIATION_EXECUTION_MODE:-async}
@@ -101,6 +121,10 @@ services:
       - DATABASE_PATH=/app/data/cha-bagan.db
       - DATABASE_URL=${DATABASE_URL:-postgres://chabagan:chabagan@postgres:5432/chabagan}
       - DATABASE_SSL=${DATABASE_SSL:-false}
+      - PG_POOL_MAX=${PG_POOL_MAX:-20}
+      - CACHE_MAX_ENTRIES=${CACHE_MAX_ENTRIES:-512}
+      - CACHE_DEFAULT_TTL_MS=${CACHE_DEFAULT_TTL_MS:-2000}
+      - CACHE_SWR_MS=${CACHE_SWR_MS:-5000}
       - SLO_CONFIG_PATH=/app/config/slo.config.json
       - PLATFORM_CONFIG_PATH=/app/config/platform.config.json
       - REMEDIATION_EXECUTION_MODE=${REMEDIATION_EXECUTION_MODE:-async}

@@ -10,6 +10,7 @@ import { computeCalibrationSummary } from '../../domain/agent/bounded-agent';
 import { exportOpenSloYaml, exportPrometheusRulesYaml } from '../../domain/slo/burn-rate';
 import type { AutonomyLevel, OperatorRole, Severity, SloSystemConfig } from '../../domain/types/services';
 import type { AppContainer } from '../container';
+import { HotCache } from '../cache/hot-cache';
 import { buildOpenApiSpec } from './openapi';
 
 function getLocale(header?: string, queryLang?: string): Locale {
@@ -20,11 +21,9 @@ function getLocale(header?: string, queryLang?: string): Locale {
 
 export function createHttpApp(container: AppContainer): Hono {
   const app = new Hono();
-  const countersCache = new Map<string, { expiresAt: number; payload: unknown }>();
-  const logsCache = new Map<string, { expiresAt: number; payload: unknown }>();
+  const hotCache = new HotCache(container.env.cache);
   const invalidateHotCaches = (broadcast = true) => {
-    countersCache.clear();
-    logsCache.clear();
+    hotCache.clear();
     if (broadcast) {
       void container.store.publishNotification?.('chabagan_cache_invalidate', container.env.instanceId);
     }
@@ -57,6 +56,13 @@ export function createHttpApp(container: AppContainer): Hono {
     container.selfTelemetry.recordHttpRequest(durationMs, c.res.status);
     const method = c.req.method.toUpperCase();
     const path = c.req.path;
+    if (
+      (method === 'POST' || method === 'PATCH' || method === 'PUT' || method === 'DELETE') &&
+      c.res.status < 400 &&
+      !path.endsWith('/test')
+    ) {
+      invalidateHotCaches();
+    }
     if ((method !== 'GET' && method !== 'OPTIONS') || c.res.status >= 400) {
       container.logStreamBus.publish({
         type: 'unified_log',
@@ -150,6 +156,7 @@ export function createHttpApp(container: AppContainer): Hono {
       rustProbeUs: rustProbe.probeUs,
       uptimeSec: Math.round(process.uptime()),
       memoryMb,
+      cache: hotCache.getStats(),
       config: {
         strictLiveMode: container.env.strictLiveMode,
         executionMode: container.env.remediationExecutionMode,
@@ -194,7 +201,6 @@ export function createHttpApp(container: AppContainer): Hono {
     };
     const role = bodyRole ?? c.req.header('X-Actor-Role');
     const updated = await container.incidentService.updateSloConfig(body, role);
-    invalidateHotCaches();
     return c.json(updated);
   });
 
@@ -210,13 +216,9 @@ export function createHttpApp(container: AppContainer): Hono {
       SCENARIO_CATALOG[0]?.id ??
       'A';
     const scenarioId = (c.req.query('scenario') ?? defaultScenario).toUpperCase();
-    const cacheKey = `${serviceId}:${scenarioId}:${windowMinutes}`;
-    const nowMs = Date.now();
-    const cached = countersCache.get(cacheKey);
-    if (cached && cached.expiresAt > nowMs) {
-      return c.json(cached.payload as Record<string, unknown>);
-    }
-    const bundle = await container.store.getTelemetryBundle(scenarioId);
+    const cacheKey = `counters:${serviceId}:${scenarioId}:${windowMinutes}`;
+    const { value: payload, status } = await hotCache.getOrLoad(cacheKey, async () => {
+      const bundle = await container.store.getTelemetryBundle(scenarioId);
     const requestList =
       bundle?.requests && bundle.requests.length > 0
         ? bundle.requests
@@ -295,9 +297,10 @@ export function createHttpApp(container: AppContainer): Hono {
       retryPoints,
       windowMinutes: Number.isFinite(windowMinutes) ? windowMinutes : 4320,
     });
-    const payload = { counters: report, nativeMetrics, scenarioId };
-    countersCache.set(cacheKey, { expiresAt: nowMs + 1000, payload });
-    return c.json(payload);
+      return { counters: report, nativeMetrics, scenarioId };
+    });
+    c.header('X-Cache', status);
+    return c.json(payload as Record<string, unknown>);
   });
 
   app.get('/slo/export', (c) => {
@@ -321,48 +324,67 @@ export function createHttpApp(container: AppContainer): Hono {
       SCENARIO_CATALOG[0]?.id ??
       '';
     const scenarioId = c.req.query('scenario') ?? defaultScenario;
-    const bundle = await container.store.getTelemetryBundle(scenarioId.toUpperCase());
-    if (!bundle) {
-      const [reqRes, metRes, logRes, trcRes] = await Promise.all([
-        container.telemetry.queryRequests({ scenarioId }),
-        container.telemetry.queryMetrics({ scenarioId }),
-        container.telemetry.queryLogs({ scenarioId }),
-        container.telemetry.queryTraces({ scenarioId }),
-      ]);
-      return c.json({
-        scenarioId,
-        requestsCount: reqRes.requests.length,
-        requestsSample: reqRes.requests.slice(0, 50),
-        metrics: metRes.series,
-        logs: logRes.logs,
-        spans: trcRes.spans,
-      });
-    }
-    return c.json({
-      scenarioId: bundle.scenarioId,
-      windowStart: bundle.windowStart,
-      windowEnd: bundle.windowEnd,
-      requestsCount: bundle.requests.length,
-      requestsSample: bundle.requests.slice(0, 50),
-      metrics: bundle.metrics,
-      logs: bundle.logs,
-      spans: bundle.spans,
-    });
+    const { value, status } = await hotCache.getOrLoad(
+      `observations:${scenarioId.toUpperCase()}`,
+      async () => {
+        const bundle = await container.store.getTelemetryBundle(scenarioId.toUpperCase());
+        if (!bundle) {
+          const [reqRes, metRes, logRes, trcRes] = await Promise.all([
+            container.telemetry.queryRequests({ scenarioId }),
+            container.telemetry.queryMetrics({ scenarioId }),
+            container.telemetry.queryLogs({ scenarioId }),
+            container.telemetry.queryTraces({ scenarioId }),
+          ]);
+          return {
+            scenarioId,
+            requestsCount: reqRes.requests.length,
+            requestsSample: reqRes.requests.slice(0, 50),
+            metrics: metRes.series,
+            logs: logRes.logs,
+            spans: trcRes.spans,
+          };
+        }
+        return {
+          scenarioId: bundle.scenarioId,
+          windowStart: bundle.windowStart,
+          windowEnd: bundle.windowEnd,
+          requestsCount: bundle.requests.length,
+          requestsSample: bundle.requests.slice(0, 50),
+          metrics: bundle.metrics,
+          logs: bundle.logs,
+          spans: bundle.spans,
+        };
+      }
+    );
+    c.header('X-Cache', status);
+    return c.json(value as Record<string, unknown>);
   });
 
   app.get('/incidents', async (c) => {
     const severity = c.req.query('severity') as Severity | undefined;
     const status = c.req.query('status');
     const service = c.req.query('service');
-    const incidents = await container.incidentService.listIncidents({ severity, status, service });
-    return c.json({ incidents });
+    const cacheKey = `incidents:list:${severity ?? ''}:${status ?? ''}:${service ?? ''}`;
+    const { value, status: cacheStatus } = await hotCache.getOrLoad(cacheKey, async () => {
+      const incidents = await container.incidentService.listIncidents({ severity, status, service });
+      return { incidents };
+    });
+    c.header('X-Cache', cacheStatus);
+    return c.json(value);
   });
 
   app.get('/incidents/:id', async (c) => {
-    const inc = await container.incidentService.getIncident(c.req.param('id'));
-    const history = await container.store.getHistory(inc.id);
-    const trajectory = await container.store.getTrajectory(inc.id);
-    return c.json({ incident: inc, history, trajectory });
+    const id = c.req.param('id');
+    const { value, status } = await hotCache.getOrLoad(`incidents:detail:${id}`, async () => {
+      const inc = await container.incidentService.getIncident(id);
+      const [history, trajectory] = await Promise.all([
+        container.store.getHistory(inc.id),
+        container.store.getTrajectory(inc.id),
+      ]);
+      return { incident: inc, history, trajectory };
+    });
+    c.header('X-Cache', status);
+    return c.json(value);
   });
 
   app.post('/incidents/:id/attribution', async (c) => {
@@ -542,7 +564,6 @@ export function createHttpApp(container: AppContainer): Hono {
   app.post('/scenarios/:id/replay', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as Partial<SloSystemConfig>;
     const incidents = await container.incidentService.replayScenario(c.req.param('id'), body);
-    invalidateHotCaches();
     return c.json({ incidents });
   });
 
@@ -573,7 +594,6 @@ export function createHttpApp(container: AppContainer): Hono {
       );
     }
     const incidents = await container.incidentService.emulateCustomScenario(body);
-    invalidateHotCaches();
     return c.json({ incidents }, 201);
   });
 
@@ -814,13 +834,8 @@ export function createHttpApp(container: AppContainer): Hono {
     const incidentFilter = c.req.query('incidentId');
     const q = c.req.query('q')?.trim().toLowerCase() ?? '';
     const limit = Math.min(Math.max(Number(c.req.query('limit') ?? 250) || 250, 1), 500);
-    const logCacheKey = `${locale}:${typeFilter}:${levelFilter}:${serviceFilter ?? ''}:${scenarioFilter ?? ''}:${incidentFilter ?? ''}:${q}:${limit}`;
-    const nowMs = Date.now();
-    const cachedLogs = logsCache.get(logCacheKey);
-    if (cachedLogs && cachedLogs.expiresAt > nowMs) {
-      return c.json(cachedLogs.payload as Record<string, unknown>);
-    }
-
+    const logCacheKey = `logs:${locale}:${typeFilter}:${levelFilter}:${serviceFilter ?? ''}:${scenarioFilter ?? ''}:${incidentFilter ?? ''}:${q}:${limit}`;
+    const { value: logPayload, status: cacheStatus } = await hotCache.getOrLoad(logCacheKey, async () => {
     const records: UnifiedLogRecord[] = [];
     const want = (cat: LogStreamCategory) => typeFilter === 'all' || typeFilter === cat;
 
@@ -1008,8 +1023,9 @@ export function createHttpApp(container: AppContainer): Hono {
       .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
       .slice(0, limit);
 
-    const logPayload = { logs: filtered, total: filtered.length };
-    logsCache.set(logCacheKey, { expiresAt: nowMs + 1000, payload: logPayload });
+    return { logs: filtered, total: filtered.length };
+    });
+    c.header('X-Cache', cacheStatus);
     return c.json(logPayload);
   });
 
@@ -1039,13 +1055,19 @@ export function createHttpApp(container: AppContainer): Hono {
   });
 
   app.get('/calibration', async (c) => {
-    const records = await container.store.listCalibrations();
-    const corrections = await container.store.listCorrections();
-    return c.json({
-      summary: computeCalibrationSummary(records),
-      records,
-      corrections,
+    const { value, status } = await hotCache.getOrLoad('calibration:summary', async () => {
+      const [records, corrections] = await Promise.all([
+        container.store.listCalibrations(),
+        container.store.listCorrections(),
+      ]);
+      return {
+        summary: computeCalibrationSummary(records),
+        records,
+        corrections,
+      };
     });
+    c.header('X-Cache', status);
+    return c.json(value);
   });
 
   app.get('/adapter-switch', (c) => {
@@ -1224,7 +1246,6 @@ export function createHttpApp(container: AppContainer): Hono {
     }
     await container.store.setGlobalKillSwitch(false);
     await container.store.resetAll();
-    invalidateHotCaches();
     return c.json({ reset: true });
   });
 
