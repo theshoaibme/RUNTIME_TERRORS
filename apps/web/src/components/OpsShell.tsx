@@ -288,7 +288,7 @@ export function OpsShell() {
           </div>
         </header>
 
-        <div className="flex w-full min-w-0 flex-1 flex-col gap-5 p-3 sm:p-4 md:p-6">
+        <div className="flex w-full min-w-0 flex-1 flex-col gap-4 p-4">
           {degradedMode && (
             <Alert variant="destructive">
               <AlertTriangleIcon />
