@@ -799,8 +799,8 @@ export const UI_TEXT = {
     en: "AI Step Log",
   },
   agentWorkspaceTitle: {
-    bn: "এআই বিশ্লেষণ ও কোড ফিক্স (সেকশন ৭)",
-    en: "AI Investigation & Code Fix (Section 7)",
+    bn: "এআই বিশ্লেষণ ও কোড ফিক্স",
+    en: "AI Investigation & Code Fix",
   },
   agentTaskLogMatch: {
     bn: "১. প্রক্সি লগ ফেইলিওর ম্যাচ",

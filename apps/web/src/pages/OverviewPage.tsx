@@ -96,31 +96,27 @@ export function OverviewPage() {
         </div>
 
         <TourTarget tourId="scenario-replay" className="flex flex-wrap items-center gap-2">
-          {!strictLiveMode && (
-            <>
-              <Select value={selectedCode} onValueChange={(v) => v && setSelectedCode(v)}>
-                <SelectTrigger className="w-64" aria-label={t(UI_TEXT.replayScenarioLabel)}>
-                  <SelectValue>{t(SCENARIO_LABELS[selectedCode] ?? SCENARIO_LABELS.A)}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {scenarioCodes.map((code) => (
-                      <SelectItem key={code} value={code}>
-                        {t(SCENARIO_LABELS[code])}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-              <Button
-                size="sm"
-                disabled={degradedMode}
-                onClick={() => void replayScenario(selectedCode)}
-              >
-                {t(UI_TEXT.replayButton)}
-              </Button>
-            </>
-          )}
+          <Select value={selectedCode} onValueChange={(v) => v && setSelectedCode(v)}>
+            <SelectTrigger className="w-64" aria-label={t(UI_TEXT.replayScenarioLabel)}>
+              <SelectValue>{t(SCENARIO_LABELS[selectedCode] ?? SCENARIO_LABELS.A)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {scenarioCodes.map((code) => (
+                  <SelectItem key={code} value={code}>
+                    {t(SCENARIO_LABELS[code])}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            disabled={degradedMode}
+            onClick={() => void replayScenario(selectedCode)}
+          >
+            {t(UI_TEXT.replayButton)}
+          </Button>
 
           <Dialog open={emulateOpen} onOpenChange={setEmulateOpen}>
             <DialogTrigger
