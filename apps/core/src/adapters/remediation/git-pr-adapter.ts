@@ -382,103 +382,238 @@ export class GitPrRemediationAdapter implements Remediation {
       });
     }
 
-    // If live GitHub integration is enabled & configured, open a real Pull Request
+    // If live Git integration is enabled & configured, open a real Pull/Merge Request
     if (
       this.githubConfig.enabled &&
       this.githubConfig.owner &&
       this.githubConfig.repo &&
       this.githubConfig.token
     ) {
+      const { provider, baseUrl, owner, repo, baseBranch, token } = this.githubConfig;
+      const apiBase = this.resolveApiBase(provider, baseUrl);
+      const headers = this.authHeaders(provider, token);
+      const filePath = `remediations/${params.action.id.toLowerCase()}.json`;
+      const payloadJson = JSON.stringify(
+        {
+          actionId: params.action.id,
+          target: params.action.target,
+          field,
+          beforeValue,
+          revertTo,
+          timestamp: now(),
+        },
+        null,
+        2
+      );
+      const prTitle = `[CHA-BAGAN OPS AI] ${params.action.action} ${params.action.target}`;
+      const prBody = `Automated remediation PR for \`${params.action.target}\` (\`${field}\`: \`${beforeValue}\` → \`${revertTo}\`).`;
+
       try {
-        const { owner, repo, baseBranch, token } = this.githubConfig;
-        const headers = {
-          Accept: 'application/vnd.github+json',
-          Authorization: `Bearer ${token}`,
-          'User-Agent': 'cha-bagan-ops-ai',
-          'Content-Type': 'application/json',
-        };
+        if (provider === 'gitlab') {
+          const projectId = encodeURIComponent(`${owner}/${repo}`);
+          const brRes = await fetch(`${apiBase}/projects/${projectId}/repository/branches`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ branch, ref: baseBranch }),
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!brRes.ok && brRes.status !== 400) {
+            return {
+              executed: false,
+              revertedBySelfHeal: false,
+              prStatus: 'failed',
+              message: `GitLab branch creation failed (${brRes.status})`,
+              beforeValue,
+              afterValue: revertTo,
+              sagaStages,
+            };
+          }
+          const commitRes = await fetch(`${apiBase}/projects/${projectId}/repository/commits`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              branch,
+              commit_message: `chore(ops): ${params.action.action} ${params.action.target}`,
+              actions: [{ action: 'upsert', file_path: filePath, content: payloadJson }],
+            }),
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!commitRes.ok) {
+            return {
+              executed: false,
+              revertedBySelfHeal: false,
+              prStatus: 'failed',
+              message: `GitLab commit failed (${commitRes.status})`,
+              beforeValue,
+              afterValue: revertTo,
+              sagaStages,
+            };
+          }
+          const mrRes = await fetch(`${apiBase}/projects/${projectId}/merge_requests`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              source_branch: branch,
+              target_branch: baseBranch,
+              title: prTitle,
+              description: prBody,
+            }),
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!mrRes.ok) {
+            return {
+              executed: false,
+              revertedBySelfHeal: false,
+              prStatus: 'failed',
+              message: `GitLab MR creation failed (${mrRes.status})`,
+              beforeValue,
+              afterValue: revertTo,
+              sagaStages,
+            };
+          }
+          const mrData = (await mrRes.json()) as { iid?: number; web_url?: string };
+          const livePrNumber = mrData.iid ? `!${mrData.iid}` : prNumber;
+          return {
+            executed: true,
+            revertedBySelfHeal: false,
+            prNumber: livePrNumber,
+            prStatus: 'open',
+            prUrl: mrData.web_url,
+            conflictResolution: conflictingField && conflictingField !== field ? 'field_merged' : 'none',
+            silentRegressionPredicted,
+            message: mrData.web_url
+              ? `Opened GitLab MR ${livePrNumber}: ${mrData.web_url}`
+              : t('en', 'remediation.gitPr.merged', { prNumber: livePrNumber, target: params.action.target }),
+            beforeValue,
+            afterValue: revertTo,
+            sagaStages,
+          };
+        }
+
+        // GitHub, GitHub Enterprise (custom), and Gitea/Forgejo compatible REST flow
+        const repoPrefix =
+          provider === 'gitea'
+            ? `${apiBase}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
+            : `${apiBase}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
         const refRes = await fetch(
-          `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/ref/heads/${encodeURIComponent(baseBranch)}`,
+          `${repoPrefix}/git/ref/heads/${encodeURIComponent(baseBranch)}`,
           { headers, signal: AbortSignal.timeout(5000) }
         );
-        if (refRes.ok) {
-          const refData = (await refRes.json()) as { object?: { sha?: string } };
-          const baseSha = refData.object?.sha;
-          if (baseSha) {
-            await fetch(
-              `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/refs`,
-              {
-                method: 'POST',
-                headers,
-                body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: baseSha }),
-                signal: AbortSignal.timeout(5000),
-              }
-            );
-            const filePath = `remediations/${params.action.id.toLowerCase()}.json`;
-            const contentB64 = Buffer.from(
-              JSON.stringify(
-                {
-                  actionId: params.action.id,
-                  target: params.action.target,
-                  field,
-                  beforeValue,
-                  revertTo,
-                  timestamp: now(),
-                },
-                null,
-                2
-              )
-            ).toString('base64');
-            await fetch(
-              `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${filePath}`,
-              {
-                method: 'PUT',
-                headers,
-                body: JSON.stringify({
-                  message: `chore(ops): ${params.action.action} ${params.action.target}`,
-                  content: contentB64,
-                  branch,
-                }),
-                signal: AbortSignal.timeout(5000),
-              }
-            );
-            const prRes = await fetch(
-              `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls`,
-              {
-                method: 'POST',
-                headers,
-                body: JSON.stringify({
-                  title: `[CHA-BAGAN OPS AI] ${params.action.action} ${params.action.target}`,
-                  head: branch,
-                  base: baseBranch,
-                  body: `Automated remediation PR for \`${params.action.target}\` (\`${field}\`: \`${beforeValue}\` → \`${revertTo}\`).`,
-                }),
-                signal: AbortSignal.timeout(5000),
-              }
-            );
-            if (prRes.ok) {
-              const prData = (await prRes.json()) as { number?: number; html_url?: string };
-              const livePrNumber = prData.number ? `#${prData.number}` : prNumber;
-              return {
-                executed: true,
-                revertedBySelfHeal: false,
-                prNumber: livePrNumber,
-                prStatus: 'open',
-                prUrl: prData.html_url,
-                conflictResolution: conflictingField && conflictingField !== field ? 'field_merged' : 'none',
-                silentRegressionPredicted,
-                message: prData.html_url
-                  ? `Opened GitHub PR ${livePrNumber}: ${prData.html_url}`
-                  : t('en', 'remediation.gitPr.merged', { prNumber: livePrNumber, target: params.action.target }),
-                beforeValue,
-                afterValue: revertTo,
-                sagaStages,
-              };
-            }
-          }
+        if (!refRes.ok) {
+          return {
+            executed: false,
+            revertedBySelfHeal: false,
+            prStatus: 'failed',
+            message: `Git ref lookup failed (${refRes.status})`,
+            beforeValue,
+            afterValue: revertTo,
+            sagaStages,
+          };
         }
-      } catch {
-        // Fall through cleanly to simulated Saga outcome if GitHub API is unreachable
+        const refData = (await refRes.json()) as { object?: { sha?: string } };
+        const baseSha = refData.object?.sha;
+        if (!baseSha) {
+          return {
+            executed: false,
+            revertedBySelfHeal: false,
+            prStatus: 'failed',
+            message: 'Git base branch SHA missing',
+            beforeValue,
+            afterValue: revertTo,
+            sagaStages,
+          };
+        }
+
+        const createRefRes = await fetch(`${repoPrefix}/git/refs`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: baseSha }),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!createRefRes.ok && createRefRes.status !== 422) {
+          return {
+            executed: false,
+            revertedBySelfHeal: false,
+            prStatus: 'failed',
+            message: `Git branch creation failed (${createRefRes.status})`,
+            beforeValue,
+            afterValue: revertTo,
+            sagaStages,
+          };
+        }
+
+        const contentB64 = Buffer.from(payloadJson).toString('base64');
+        const putRes = await fetch(`${repoPrefix}/contents/${filePath}`, {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({
+            message: `chore(ops): ${params.action.action} ${params.action.target}`,
+            content: contentB64,
+            branch,
+          }),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!putRes.ok) {
+          return {
+            executed: false,
+            revertedBySelfHeal: false,
+            prStatus: 'failed',
+            message: `Git file commit failed (${putRes.status})`,
+            beforeValue,
+            afterValue: revertTo,
+            sagaStages,
+          };
+        }
+
+        const prRes = await fetch(`${repoPrefix}/pulls`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            title: prTitle,
+            head: branch,
+            base: baseBranch,
+            body: prBody,
+          }),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!prRes.ok) {
+          return {
+            executed: false,
+            revertedBySelfHeal: false,
+            prStatus: 'failed',
+            message: `Git PR creation failed (${prRes.status})`,
+            beforeValue,
+            afterValue: revertTo,
+            sagaStages,
+          };
+        }
+        const prData = (await prRes.json()) as { number?: number; html_url?: string };
+        const livePrNumber = prData.number ? `#${prData.number}` : prNumber;
+        return {
+          executed: true,
+          revertedBySelfHeal: false,
+          prNumber: livePrNumber,
+          prStatus: 'open',
+          prUrl: prData.html_url,
+          conflictResolution: conflictingField && conflictingField !== field ? 'field_merged' : 'none',
+          silentRegressionPredicted,
+          message: prData.html_url
+            ? `Opened ${provider} PR ${livePrNumber}: ${prData.html_url}`
+            : t('en', 'remediation.gitPr.merged', { prNumber: livePrNumber, target: params.action.target }),
+          beforeValue,
+          afterValue: revertTo,
+          sagaStages,
+        };
+      } catch (err) {
+        return {
+          executed: false,
+          revertedBySelfHeal: false,
+          prStatus: 'failed',
+          message: err instanceof Error ? err.message : 'Git API request failed',
+          beforeValue,
+          afterValue: revertTo,
+          sagaStages,
+        };
       }
     }
 
@@ -503,10 +638,46 @@ export class GitPrRemediationAdapter implements Remediation {
     action: RemediationAction;
     previousResult: RemediationResult;
   }): Promise<{ compensated: boolean; message: string }> {
+    const prRef = params.previousResult.prNumber ?? 'PR';
+    if (
+      this.githubConfig.enabled &&
+      this.githubConfig.owner &&
+      this.githubConfig.repo &&
+      this.githubConfig.token &&
+      (prRef.startsWith('#') || prRef.startsWith('!'))
+    ) {
+      const { provider, baseUrl, owner, repo, token } = this.githubConfig;
+      const apiBase = this.resolveApiBase(provider, baseUrl);
+      const headers = this.authHeaders(provider, token);
+      const num = prRef.slice(1);
+      try {
+        if (provider === 'gitlab' && prRef.startsWith('!')) {
+          const projectId = encodeURIComponent(`${owner}/${repo}`);
+          await fetch(`${apiBase}/projects/${projectId}/merge_requests/${num}`, {
+            method: 'PUT',
+            headers,
+            body: JSON.stringify({ state_event: 'close' }),
+            signal: AbortSignal.timeout(5000),
+          });
+        } else if (prRef.startsWith('#')) {
+          await fetch(
+            `${apiBase}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${num}`,
+            {
+              method: 'PATCH',
+              headers,
+              body: JSON.stringify({ state: 'closed' }),
+              signal: AbortSignal.timeout(5000),
+            }
+          );
+        }
+      } catch {
+        // Best-effort live PR close during Saga compensation
+      }
+    }
     return {
       compensated: true,
       message: t('en', 'remediation.gitPr.compensated', {
-        prNumber: params.previousResult.prNumber ?? 'PR',
+        prNumber: prRef,
         target: params.action.target,
       }),
     };

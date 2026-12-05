@@ -155,7 +155,7 @@ export function createContainer(
   platformConfig: PlatformPolicyConfig
 ): AppContainer {
   const store: PersistableAuditStore = env.databaseUrl
-    ? new PostgresAuditStore(env.databaseUrl)
+    ? new PostgresAuditStore(env.databaseUrl, env.pgPool)
     : new SqliteAuditStore(env.databasePath);
   const clock = new SystemClock();
   const selfTelemetry = new SelfTelemetryService(env.otelExporterOtlpEndpoint, env.instanceId);

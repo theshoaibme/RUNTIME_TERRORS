@@ -36,6 +36,16 @@ export interface AppConfig {
   otelCollectorExporterEndpoint: string;
   strictLiveMode: boolean;
   defaultAutonomy: AutonomyLevel;
+  pgPool: {
+    max: number;
+    idleTimeoutSec: number;
+    connectTimeoutSec: number;
+  };
+  cache: {
+    maxEntries: number;
+    defaultTtlMs: number;
+    staleWhileRevalidateMs: number;
+  };
   agentLimits: {
     maxSteps: number;
     maxToolCalls: number;
@@ -117,6 +127,16 @@ export function loadAppConfig(): {
       process.env.OTEL_COLLECTOR_EXPORTER_ENDPOINT ?? 'http://localhost:8889',
     strictLiveMode: process.env.STRICT_LIVE_MODE === 'true',
     defaultAutonomy: (process.env.AGENT_DEFAULT_AUTONOMY as AutonomyLevel) ?? 'L2',
+    pgPool: {
+      max: Number(process.env.PG_POOL_MAX ?? 20),
+      idleTimeoutSec: Number(process.env.PG_IDLE_TIMEOUT_SEC ?? 20),
+      connectTimeoutSec: Number(process.env.PG_CONNECT_TIMEOUT_SEC ?? 10),
+    },
+    cache: {
+      maxEntries: Number(process.env.CACHE_MAX_ENTRIES ?? 512),
+      defaultTtlMs: Number(process.env.CACHE_DEFAULT_TTL_MS ?? 2000),
+      staleWhileRevalidateMs: Number(process.env.CACHE_SWR_MS ?? 5000),
+    },
     agentLimits: {
       maxSteps: Number(process.env.AGENT_MAX_STEPS ?? budgetDefaults.maxSteps),
       maxToolCalls: Number(process.env.AGENT_MAX_TOOL_CALLS ?? budgetDefaults.maxToolCalls),

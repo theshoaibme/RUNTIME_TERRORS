@@ -25,7 +25,11 @@ export class SqliteAuditStore implements AuditStore {
     }
     this.db = new Database(dbPath);
     this.db.exec('PRAGMA journal_mode = WAL;');
+    this.db.exec('PRAGMA synchronous = NORMAL;');
     this.db.exec('PRAGMA busy_timeout = 5000;');
+    this.db.exec('PRAGMA cache_size = -64000;');
+    this.db.exec('PRAGMA temp_store = MEMORY;');
+    this.db.exec('PRAGMA mmap_size = 268435456;');
     this.initSchema();
   }
 
@@ -101,6 +105,21 @@ export class SqliteAuditStore implements AuditStore {
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS idx_incidents_updated ON incidents(updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_incidents_status_updated ON incidents(status, updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_incidents_severity_updated ON incidents(severity, updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_incidents_service_updated ON incidents(service_id, updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_history_entity_ts ON history_events(entity_id, timestamp ASC);
+      CREATE INDEX IF NOT EXISTS idx_history_incident_ts ON history_events(incident_id, timestamp ASC);
+      CREATE INDEX IF NOT EXISTS idx_history_ts ON history_events(timestamp DESC);
+      CREATE INDEX IF NOT EXISTS idx_idempotency_created ON idempotency_keys(created_at);
+      CREATE INDEX IF NOT EXISTS idx_outbox_status_created ON outbox(status, created_at ASC);
+      CREATE INDEX IF NOT EXISTS idx_outbox_incident ON outbox(incident_id);
+      CREATE INDEX IF NOT EXISTS idx_outbox_created ON outbox(created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_worker_logs_incident_ts ON worker_logs(incident_id, timestamp DESC);
+      CREATE INDEX IF NOT EXISTS idx_worker_logs_level_ts ON worker_logs(level, timestamp DESC);
+      CREATE INDEX IF NOT EXISTS idx_trajectories_inc_step ON trajectories(incident_id, step_number ASC);
+      CREATE INDEX IF NOT EXISTS idx_corrections_service ON corrections(service_id);
     `);
   }
 
@@ -172,14 +191,25 @@ export class SqliteAuditStore implements AuditStore {
     status?: string;
     service?: string;
   }): Promise<Incident[]> {
+    const clauses: string[] = [];
+    const args: string[] = [];
+    if (filter?.severity) {
+      clauses.push('severity = ?');
+      args.push(filter.severity);
+    }
+    if (filter?.status) {
+      clauses.push('status = ?');
+      args.push(filter.status);
+    }
+    if (filter?.service) {
+      clauses.push('service_id = ?');
+      args.push(filter.service);
+    }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = this.db
-      .query('SELECT data_json FROM incidents ORDER BY updated_at DESC')
-      .all() as Array<{ data_json: string }>;
-    let items = rows.map((r) => JSON.parse(r.data_json) as Incident);
-    if (filter?.severity) items = items.filter((i) => i.severity === filter.severity);
-    if (filter?.status) items = items.filter((i) => i.status === filter.status);
-    if (filter?.service) items = items.filter((i) => i.serviceId === filter.service);
-    return items;
+      .query(`SELECT data_json FROM incidents ${where} ORDER BY updated_at DESC`)
+      .all(...args) as Array<{ data_json: string }>;
+    return rows.map((r) => JSON.parse(r.data_json) as Incident);
   }
 
   async appendHistory(event: HistoryEvent): Promise<void> {
@@ -277,7 +307,7 @@ export class SqliteAuditStore implements AuditStore {
 
   async listOutbox(): Promise<OutboxEntry[]> {
     const rows = this.db
-      .query('SELECT data_json FROM outbox ORDER BY created_at DESC')
+      .query('SELECT data_json FROM outbox ORDER BY created_at DESC LIMIT 200')
       .all() as Array<{ data_json: string }>;
     return rows.map((r) => JSON.parse(r.data_json) as OutboxEntry);
   }

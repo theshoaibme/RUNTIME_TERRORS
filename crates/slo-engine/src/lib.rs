@@ -53,7 +53,8 @@ pub unsafe extern "C" fn compute_sli_metrics(
 
     let error_budget_fraction = (1.0 - objective).max(1e-6);
     let single_window_burn_rate_5m = user_visible_error_rate / error_budget_fraction;
-    let error_budget_consumed_percent = (single_window_burn_rate_5m * 5.0).clamp(0.0, 100.0);
+    // Scale 5-minute window burn rate against 30-day (43,200-minute) error budget
+    let error_budget_consumed_percent = (single_window_burn_rate_5m * (5.0 / 43_200.0) * 100.0).clamp(0.0, 100.0);
     let error_budget_remaining_percent = (100.0 - error_budget_consumed_percent).clamp(0.0, 100.0);
 
     let target = &mut *out;
@@ -172,7 +173,7 @@ pub unsafe extern "C" fn eval_counter_series(
             has_prev = true;
         } else {
             let dt = t - prev_ts;
-            if dt > 65_000.0 {
+            if dt > 60_000.0 {
                 scrape_gaps += 1;
             }
             let dv = v - prev_val;

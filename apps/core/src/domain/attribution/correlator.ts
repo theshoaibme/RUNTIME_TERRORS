@@ -133,7 +133,11 @@ export function correlateEvidenceAndAttribute(params: {
     });
   }
 
-  const classification = classifyFailureMode(logs, spans, metrics);
+  const svcLatencyThreshold =
+    sloConfig?.services.find((s) => s.id === serviceId)?.latencyThresholdMs ??
+    sloConfig?.defaultLatencyThresholdMs ??
+    500;
+  const classification = classifyFailureMode(logs, spans, metrics, svcLatencyThreshold);
 
   // Build evidence links (at least 1 metric, 1 log, 1 span when present)
   const evidenceLinks: EvidenceLink[] = [];

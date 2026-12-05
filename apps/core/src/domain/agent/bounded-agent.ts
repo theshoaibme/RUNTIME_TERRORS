@@ -2,10 +2,12 @@ import {
   evaluateBudgetGuardrail,
   evaluateInputGuardrail,
   evaluateOutputGuardrail,
+  evaluatePolicyGuardrail,
   evaluateToolGuardrail,
   type AgentBudgetLimits,
   type AgentBudgetUsage,
 } from '../safety/guardrails';
+import type { SafetyContext } from '../safety/safety-chain';
 import type {
   AgentTrajectoryStep,
   BlastRadius,
@@ -217,6 +219,7 @@ export function runBoundedAgentStep(params: {
   usage: AgentBudgetUsage;
   limits: AgentBudgetLimits;
   guardrailPolicy: GuardrailPolicyConfig;
+  policyContext?: SafetyContext;
   tokensUsed: number;
   durationMs: number;
   reasoningSummary: string;
@@ -245,6 +248,10 @@ export function runBoundedAgentStep(params: {
 
   const budgetCheck = evaluateBudgetGuardrail(params.usage, params.limits);
   decisions.push(budgetCheck);
+
+  if (params.policyContext) {
+    decisions.push(evaluatePolicyGuardrail(params.policyContext));
+  }
 
   const blocked = decisions.some((d) => !d.allowed && d.layer !== 'Input');
   const shouldEscalate = !budgetCheck.allowed;

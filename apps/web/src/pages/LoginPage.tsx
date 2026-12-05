@@ -1,11 +1,11 @@
 import { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { LanguagesIcon, LogInIcon, MoonIcon, SunIcon } from "lucide-react"
+import { LogInIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
+import { LandingHeader } from "@/components/landing/LandingHeader"
 import { BrandLogo } from "@/components/ops/BrandLogo"
 import { useOps } from "@/context/OpsContext"
-import { useTheme } from "@/components/theme-provider"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -23,19 +23,12 @@ import { Separator } from "@/components/ui/separator"
 
 export function LoginPage() {
   const navigate = useNavigate()
-  const { lang, setLang, t } = useLanguage()
-  const { theme, setTheme } = useTheme()
+  const { t } = useLanguage()
   const { users, loginWithCredentials, loginAsDemoUser } = useOps()
 
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
-
-  const isDark =
-    theme === "dark" ||
-    (theme === "system" &&
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches)
 
   const enterApp = () => {
     navigate("/", { replace: true })
@@ -49,37 +42,13 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-svh flex-col justify-between p-4 md:p-6">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => navigate("/")}>
-            {t(UI_TEXT.loginBack)}
-          </Button>
-          <Link to="/" className="inline-flex">
-            <BrandLogo compact />
-          </Link>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label={isDark ? t(UI_TEXT.switchToLight) : t(UI_TEXT.switchToDark)}
-            onClick={() => setTheme(isDark ? "light" : "dark")}
-          >
-            {isDark ? <SunIcon /> : <MoonIcon />}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setLang(lang === "bn" ? "en" : "bn")}
-          >
-            <LanguagesIcon data-icon="inline-start" />
-            {t(UI_TEXT.langToggleLabel)}
-          </Button>
-        </div>
-      </div>
+    <div className="flex min-h-svh flex-col bg-background">
+      <LandingHeader />
 
-      <div className="mx-auto flex w-full max-w-md flex-col gap-4 py-8">
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 px-4 py-8">
+        <Link to="/" className="mx-auto inline-flex justify-center">
+          <BrandLogo />
+        </Link>
         <Card>
           <CardHeader>
             <CardTitle className="text-xl">{t(UI_TEXT.loginTitle)}</CardTitle>

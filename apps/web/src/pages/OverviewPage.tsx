@@ -40,6 +40,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { KpiSparklineGrid } from "@/components/ops/KpiSparklineGrid"
+import { DailyMultiLineOverviewCard } from "@/components/ops/DailyMultiLineOverviewCard"
 import { RadialServiceRingsCard } from "@/components/ops/RadialCharts"
 import { TourTarget } from "@/components/ui/tour"
 import { IncidentDataGrid } from "@/components/ops/IncidentDataGrid"
@@ -240,6 +241,9 @@ export function OverviewPage() {
 
       {/* ReUI Radial Service SLO Rings */}
       <RadialServiceRingsCard services={services} />
+
+      {/* Full-Width Daily Multi-Line Overview Chart */}
+      <DailyMultiLineOverviewCard />
 
       {/* Role 1: SRE On-Call — War-room Quick Actions + Incident Grid */}
       {role === "sre" && (

@@ -16,6 +16,7 @@ import {
 } from "@/lib/backend-sync"
 import {
   canRoleAccessNav,
+  hasPermission,
   LOGIN_PATH,
   NAV_TO_PATH,
   pathToNav,
@@ -818,23 +819,25 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   const updateExclusions = (patch: Partial<ExclusionConfig>) => {
     setState((p) => {
       const nextExclusions = { ...p.exclusions, ...patch }
-      runBackendSync(() =>
-        postBackendAction("/slo/config", "PATCH", {
-          exclusions: [
-            { id: "EXC-CANARY", name: "canary_route", enabled: nextExclusions.excludeCanary },
-            {
-              id: "EXC-RL",
-              name: "mesh_local_ratelimit",
-              enabled: nextExclusions.excludeRateLimited,
-            },
-            { id: "EXC-RETRY", name: "retry_deduplication", enabled: nextExclusions.excludeRetries },
-          ],
-          services: p.services.map((s) => ({
-            id: s.id,
-            objective: nextExclusions.sloObjective / 100,
-          })),
-        })
-      )
+      if (hasPermission(role, "slo:configure")) {
+        runBackendSync(() =>
+          postBackendAction("/slo/config", "PATCH", {
+            exclusions: [
+              { id: "EXC-CANARY", name: "canary_route", enabled: nextExclusions.excludeCanary },
+              {
+                id: "EXC-RL",
+                name: "mesh_local_ratelimit",
+                enabled: nextExclusions.excludeRateLimited,
+              },
+              { id: "EXC-RETRY", name: "retry_deduplication", enabled: nextExclusions.excludeRetries },
+            ],
+            services: p.services.map((s) => ({
+              id: s.id,
+              objective: nextExclusions.sloObjective / 100,
+            })),
+          })
+        )
+      }
       return { ...p, exclusions: nextExclusions }
     })
   }

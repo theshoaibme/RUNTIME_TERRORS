@@ -85,8 +85,14 @@ export function evaluateOutputGuardrail(params: {
     return { parsed: null, decisions };
   }
 
-  // Reject invented probabilities (e.g. confidence: 95 or "92% sure")
-  if (typeof parsed['confidence_percent'] === 'number' || typeof parsed['probability'] === 'number') {
+  // Reject invented probabilities (numeric or string forms like confidence: 95 or "92% sure")
+  const hasInventedProb =
+    typeof parsed['confidence_percent'] === 'number' ||
+    typeof parsed['probability'] === 'number' ||
+    (typeof parsed['confidence_percent'] === 'string' && /\d+\s*%?/.test(parsed['confidence_percent'])) ||
+    (typeof parsed['probability'] === 'string' && /\d+\s*%?/.test(parsed['probability'])) ||
+    (typeof parsed['confidence'] === 'string' && /\d+\s*%/.test(parsed['confidence']));
+  if (hasInventedProb) {
     decisions.push({
       layer: 'Output',
       allowed: false,
@@ -95,8 +101,21 @@ export function evaluateOutputGuardrail(params: {
     return { parsed: null, decisions };
   }
 
-  // Verify every cited evidence ID exists in the store
+  // Verify every cited evidence ID exists in the store (and require evidence if attribution claimed)
   const cited = Array.isArray(parsed['evidence_ids']) ? (parsed['evidence_ids'] as unknown[]) : [];
+  if (
+    (parsed['attribution'] || parsed['objectName']) &&
+    cited.length === 0 &&
+    params.validEvidenceIds.size > 0
+  ) {
+    decisions.push({
+      layer: 'Output',
+      allowed: false,
+      reasonKey: 'guardrail.output.unknownEvidence',
+      params: { id: 'missing_evidence_ids' },
+    });
+    return { parsed: null, decisions };
+  }
   for (const id of cited) {
     if (typeof id !== 'string' || !params.validEvidenceIds.has(id)) {
       decisions.push({

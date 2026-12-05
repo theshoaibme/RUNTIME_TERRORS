@@ -6,6 +6,8 @@ import type { RemediationGate } from './remediation-gate';
 import type { SelfTelemetryService } from './self-telemetry';
 
 export class WorkerService {
+  private lastHeartbeatWriteMs = 0;
+
   constructor(
     private readonly store: AuditStore,
     private readonly remediation: Remediation,
@@ -49,17 +51,20 @@ export class WorkerService {
 
   async processOnce(options: { recordIdleHeartbeat?: boolean } = {}): Promise<{ processed: boolean; outboxId?: string }> {
     this.selfTelemetry.recordWorkerHeartbeat();
-    if (!(await this.storeWritable())) {
-      return { processed: false };
-    }
-    await this.store.setSystemFlag('worker_last_heartbeat_ms', String(Date.now()));
+    const nowMs = Date.now();
     const entry = await this.store.claimNextOutbox(this.workerId);
     if (!entry) {
+      if (options.recordIdleHeartbeat || nowMs - this.lastHeartbeatWriteMs >= 5000) {
+        this.lastHeartbeatWriteMs = nowMs;
+        await this.store.setSystemFlag('worker_last_heartbeat_ms', String(nowMs));
+      }
       if (options.recordIdleHeartbeat) {
         await this.logEvent('INFO', 'heartbeat', 'Worker heartbeat: outbox queue idle');
       }
       return { processed: false };
     }
+    this.lastHeartbeatWriteMs = nowMs;
+    await this.store.setSystemFlag('worker_last_heartbeat_ms', String(nowMs));
 
     await this.logEvent('INFO', 'outbox_claimed', `Claimed outbox ${entry.id} for action ${entry.actionId}`, {
       incidentId: entry.incidentId,
@@ -188,6 +193,7 @@ export class WorkerService {
   }
 
   private async escalateIncident(incident: Incident, reason: string): Promise<void> {
+    if (incident.status === 'RESOLVED' || incident.status === 'ESCALATED') return;
     assertTransition(incident.status, 'ESCALATED');
     incident.status = 'ESCALATED';
     incident.updatedAt = this.clock.nowIso();
