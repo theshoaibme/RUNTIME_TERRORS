@@ -30,7 +30,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         : "CHA-BAGAN OPS AI — Kolapata Pay"
   }, [lang])
 
-  const t = (text: LocalizedText) => text[lang]
+  const t = (text?: LocalizedText | null) => text?.[lang] ?? text?.en ?? ""
 
   return (
     <LanguageContext.Provider value={{ lang, setLang, t }}>
