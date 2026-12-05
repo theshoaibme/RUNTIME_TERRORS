@@ -28,6 +28,7 @@ services:
 
   pgbouncer:
     image: edoburu/pgbouncer:v1.23.1-p3
+    profiles: ["pooling"]
     restart: unless-stopped
     environment:
       - DB_HOST=postgres
@@ -59,7 +60,7 @@ services:
       - CORE_PORT=4001
       - CORE_INSTANCE_ID=core-api-1
       - DATABASE_PATH=/app/data/cha-bagan.db
-      - DATABASE_URL=${DATABASE_URL:-postgres://chabagan:chabagan@pgbouncer:5432/chabagan}
+      - DATABASE_URL=${DATABASE_URL:-postgres://chabagan:chabagan@postgres:5432/chabagan}
       - DATABASE_SSL=${DATABASE_SSL:-false}
       - PG_POOL_MAX=${PG_POOL_MAX:-20}
       - CACHE_MAX_ENTRIES=${CACHE_MAX_ENTRIES:-512}
@@ -101,7 +102,7 @@ services:
       - CORE_PORT=4001
       - CORE_INSTANCE_ID=core-api-2
       - DATABASE_PATH=/app/data/cha-bagan.db
-      - DATABASE_URL=${DATABASE_URL:-postgres://chabagan:chabagan@pgbouncer:5432/chabagan}
+      - DATABASE_URL=${DATABASE_URL:-postgres://chabagan:chabagan@postgres:5432/chabagan}
       - DATABASE_SSL=${DATABASE_SSL:-false}
       - PG_POOL_MAX=${PG_POOL_MAX:-20}
       - CACHE_MAX_ENTRIES=${CACHE_MAX_ENTRIES:-512}
@@ -143,7 +144,7 @@ services:
       - NODE_ENV=production
       - CORE_INSTANCE_ID=core-worker-1
       - DATABASE_PATH=/app/data/cha-bagan.db
-      - DATABASE_URL=${DATABASE_URL:-postgres://chabagan:chabagan@pgbouncer:5432/chabagan}
+      - DATABASE_URL=${DATABASE_URL:-postgres://chabagan:chabagan@postgres:5432/chabagan}
       - DATABASE_SSL=${DATABASE_SSL:-false}
       - PG_POOL_MAX=${PG_POOL_MAX:-20}
       - CACHE_MAX_ENTRIES=${CACHE_MAX_ENTRIES:-512}
