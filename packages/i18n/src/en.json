@@ -237,6 +237,7 @@
   "attribution.classifier.canary": "Canary rollout route failing without impacting stable user-visible SLO",
   "attribution.classifier.latencyGray": "Tail-latency gray failure on subset of routes while health probes remain green",
   "attribution.classifier.upstreamError": "Genuine upstream application 503 observed at both source and destination reporters",
+  "attribution.classifier.loadShedding": "Upstream adaptive load shedding triggered under overload (503 / x-envoy-overloaded)",
   "attribution.classifier.unknown": "Insufficient signal to classify failure mode definitively",
 
   "attribution.correlator.scrapeGap": "Metric scrape gap detected in observation window",
@@ -449,5 +450,17 @@
   "landing.killSwitch.note": "Kill switch and human checkpoints can stop the agent at any time.",
   "landing.footer.tagline": "Service-mesh SLO, attribution & bounded remediation for Kolapata Pay.",
   "landing.footer.copyright": "© 2026 Runtime Terrors — CHA-BAGAN OPS AI",
-  "landing.footer.status": "Demo platform ready"
+  "landing.footer.status": "Demo platform ready",
+  "telemetry.degraded.path": "Telemetry path {path} unavailable: {error}",
+  "telemetry.degraded.allMetricsPathsDown": "All live metrics paths are down; analysis is read-only",
+  "telemetry.degraded.fixtureReplay": "Live telemetry unavailable; serving labelled fixture replay data",
+  "platform.degraded.storeUnwritable": "State store or audit trail is not writable; remediation is refused",
+  "incident.service.analysisHalted": "Analysis of scenario {scenarioId} halted: every live telemetry path failed ({errors})",
+  "incident.service.actionExecuting": "Executing {action} on {target} (write-ahead audit record)",
+  "incident.service.actionPersistFailed": "Action {action} ran but its result could not be persisted; idempotency key {key} retained",
+  "incident.service.actionExecutionFailed": "Action {action} failed in the remediation adapter: {error}; idempotency key {key} retained, retry with a new key",
+  "error.telemetryUnavailable": "Every telemetry path failed; analysis stopped and the platform is read-only",
+  "error.readOnlyMode": "Platform is in read-only degraded mode; changes are refused until it recovers",
+  "error.storeUnavailable": "State store or audit trail unreachable; remediation refused (fail-closed)",
+  "error.remediationFailed": "Remediation failed; the action was not confirmed"
 }

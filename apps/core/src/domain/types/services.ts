@@ -156,7 +156,20 @@ export interface DomainDefaultsConfig {
   systemObservationActor: string;
 }
 
+export type MetricsPathId = 'prometheus' | 'collector-exporter';
+
+export interface TelemetryResilienceConfig {
+  metricsPathOrder: MetricsPathId[];
+  metricNames: string[];
+  timeoutMs: number;
+  breakerThreshold: number;
+  breakerResetMs: number;
+  cacheTtlMs: number;
+  maxQueriesPerCycle: number;
+}
+
 export interface PlatformPolicyConfig {
+  telemetry?: TelemetryResilienceConfig;
   defaultRole: OperatorRole;
   defaultActor: string;
   approvalRole: OperatorRole;

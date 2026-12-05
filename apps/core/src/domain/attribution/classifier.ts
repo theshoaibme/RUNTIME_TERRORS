@@ -83,6 +83,22 @@ export function classifyFailureMode(
   const hasLatencyGrayFailure =
     metrics.some((m) => m.name.includes('duration_ms_p99') && m.value > latencyThresholdMs) ||
     spans.some((s) => s.duration_ms > latencyThresholdMs && s.status_code < 500);
+  const hasLoadShedding =
+    metrics.some(
+      (m) =>
+        (m.name.includes('load_shed') || m.name.includes('upstream_rq_shed')) && m.value > 0
+    ) ||
+    errorLogs.some(
+      (l) =>
+        l.message.toLowerCase().includes('load shed') ||
+        l.message.toLowerCase().includes('load_shed') ||
+        l.message.toLowerCase().includes('x-envoy-overloaded')
+    ) ||
+    spans.some(
+      (s) =>
+        s.attributes['x-envoy-overloaded'] === true ||
+        String(s.attributes['shed_reason'] ?? '').length > 0
+    );
 
   if (dominantFlag === 'UO' || hasRqPendingOverflow || hasCxOverflow) {
     return {
@@ -162,6 +178,16 @@ export function classifyFailureMode(
       isMeshSidecarCaused: false,
       summary: 'attribution.classifier.canary',
       summaryMessage: { key: 'attribution.classifier.canary' },
+    };
+  }
+  if (hasLoadShedding) {
+    return {
+      failureMode: 'upstream_load_shedding',
+      responseFlag: dominantFlag,
+      reporter: reporterSummary === 'unknown' ? 'destination' : reporterSummary,
+      isMeshSidecarCaused: false,
+      summary: 'attribution.classifier.loadShedding',
+      summaryMessage: { key: 'attribution.classifier.loadShedding' },
     };
   }
   if (hasLatencyGrayFailure) {

@@ -165,6 +165,7 @@ export interface ScenarioIncident {
   clarificationOptions?: LocalizedText[]
   history: HistoryEvent[]
   verifiedRecovered: boolean
+  autonomyLevel?: AutonomyLevel
 }
 
 export interface ServiceBudget {
@@ -223,6 +224,7 @@ export type WorkerLogEventType =
   | "incident_escalated"
   | "outbox_failed"
   | "outbox_retried"
+  | "outbox_deferred_store_unavailable"
 
 export interface WorkerLogItem {
   id: string

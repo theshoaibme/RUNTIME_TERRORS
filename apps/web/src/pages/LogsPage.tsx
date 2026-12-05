@@ -7,6 +7,7 @@ import { API_BASE_URL } from "@/lib/api"
 import { fetchUnifiedLogs } from "@/lib/backend-sync"
 import type { LogCategory, UnifiedLogItem } from "@/types/ops"
 import { LogDetailSheet } from "@/components/ops/LogDetailSheet"
+import { LogsTerminalView } from "@/components/ops/LogsTerminalView"
 import { RadialTrafficClockCard } from "@/components/ops/RadialCharts"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -40,6 +41,19 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TourTarget } from "@/components/ui/tour"
 
 type CategoryTab = "all" | LogCategory
+type LogViewMode = "terminal" | "table"
+
+function formatTableTime(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso || "--:--:--"
+  return d.toLocaleTimeString("en-GB", {
+    timeZone: "Asia/Dhaka",
+    hour12: false,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  })
+}
 
 export function LogsPage() {
   const { lang, t } = useLanguage()
@@ -52,6 +66,7 @@ export function LogsPage() {
   const [query, setQuery] = useState("")
   const [liveEnabled, setLiveEnabled] = useState(true)
   const [paused, setPaused] = useState(false)
+  const [viewMode, setViewMode] = useState<LogViewMode>("terminal")
   const [backendLogs, setBackendLogs] = useState<UnifiedLogItem[]>([])
   const [inspected, setInspected] = useState<UnifiedLogItem | null>(null)
 
@@ -421,9 +436,21 @@ export function LogsPage() {
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <CardTitle className="text-base tabular-nums">
-              {t(UI_TEXT.logsTitle)} ({filteredLogs.length})
-            </CardTitle>
+            <div className="flex flex-wrap items-center gap-3">
+              <CardTitle className="text-base tabular-nums">
+                {t(UI_TEXT.logsTitle)} ({filteredLogs.length})
+              </CardTitle>
+              <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as LogViewMode)}>
+                <TabsList className="h-8 p-0.5">
+                  <TabsTrigger value="terminal" className="h-7 px-2.5 text-xs">
+                    {t(UI_TEXT.logsViewTerminal)}
+                  </TabsTrigger>
+                  <TabsTrigger value="table" className="h-7 px-2.5 text-xs">
+                    {t(UI_TEXT.logsViewTable)}
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <Input
                 className="w-56"
@@ -486,14 +513,21 @@ export function LogsPage() {
                 <EmptyDescription>{t(UI_TEXT.logsEmptyDesc)}</EmptyDescription>
               </EmptyHeader>
             </Empty>
+          ) : viewMode === "terminal" ? (
+            <LogsTerminalView
+              logs={filteredLogs}
+              liveEnabled={liveEnabled}
+              paused={paused}
+              onInspect={setInspected}
+            />
           ) : (
             <Table containerClassName="max-h-[520px]" className="w-full table-fixed">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-40">{t(UI_TEXT.tableTime)}</TableHead>
+                    <TableHead className="w-24">{t(UI_TEXT.tableTime)}</TableHead>
                     <TableHead className="w-24">{t(UI_TEXT.logsColCategory)}</TableHead>
                     <TableHead className="w-24">{t(UI_TEXT.logsColLevel)}</TableHead>
-                    <TableHead className="w-32">{t(UI_TEXT.logsColSource)}</TableHead>
+                    <TableHead className="w-36">{t(UI_TEXT.logsColSource)}</TableHead>
                     <TableHead>{t(UI_TEXT.logsColMessage)}</TableHead>
                     <TableHead className="w-24 text-right">{t(UI_TEXT.inspectAction)}</TableHead>
                   </TableRow>
@@ -524,8 +558,8 @@ export function LogsPage() {
                           : undefined
                     return (
                       <TableRow key={item.id} className={rowAccent}>
-                        <TableCell className="truncate font-mono text-xs tabular-nums text-muted-foreground">
-                          {item.timestamp}
+                        <TableCell title={item.timestamp} className="truncate font-mono text-xs tabular-nums text-muted-foreground">
+                          {formatTableTime(item.timestamp)}
                         </TableCell>
                         <TableCell>
                           <Badge variant="secondary" className={categoryStyle}>

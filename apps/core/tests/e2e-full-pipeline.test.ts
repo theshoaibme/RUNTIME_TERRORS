@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -46,6 +46,19 @@ describe('End-to-End Production Pipeline & Rust FFI 100% Parity', () => {
   });
 
   test('Full E2E strict-live lifecycle: Emulate -> Agent -> Approve -> Execute -> Worker -> Verify -> Close -> PIR -> Logs', async () => {
+    // Strict live mode needs a reachable metrics path; otherwise 14C correctly turns the platform read-only.
+    const prometheus = Bun.serve({
+      port: 0,
+      fetch: () =>
+        Response.json({
+          status: 'success',
+          data: {
+            resultType: 'vector',
+            result: [{ metric: { __name__: 'edge_requests_total', service: 'edge-gateway' }, value: [Date.now() / 1000, '1000'] }],
+          },
+        }),
+    });
+    afterAll(() => prometheus.stop(true));
     const baseCfg = loadAppConfig();
     const sloConfigPath = resolve(import.meta.dir, '../../../config/slo.config.json');
     const platformConfigPath = resolve(import.meta.dir, '../../../config/platform.config.json');
@@ -64,6 +77,7 @@ describe('End-to-End Production Pipeline & Rust FFI 100% Parity', () => {
         fixturesDir: resolve(import.meta.dir, '../../../fixtures'),
         remediationExecutionMode: 'async',
         strictLiveMode: true,
+        otelPrometheusEndpoint: prometheus.url.origin,
         adapters: {
           metrics: 'live-otel',
           remediation: 'simulated',

@@ -22,13 +22,29 @@ export interface PlatformAlert {
   lastTransitionAt: string;
 }
 
+export interface DegradedReason {
+  id: string;
+  key: string;
+  params?: Record<string, string | number>;
+  since: string;
+}
+
+export type ReadOnlyCause = 'telemetry' | 'store';
+
+export interface TelemetryPathState {
+  id: string;
+  consecutiveFailures: number;
+  lastError: string | null;
+}
+
 export class SelfTelemetryService {
   private requestCount = 0;
   private errorCount = 0;
   private latenciesMs: number[] = [];
   private workerLastHeartbeatMs = Date.now();
   private selfHealReverts = 0;
-  private degradedReasons = new Set<string>();
+  private degradedReasons = new Map<string, DegradedReason>();
+  private readOnlyCauses = new Set<ReadOnlyCause>();
   private alerts: Map<string, PlatformAlert> = new Map();
   private otlpExportedSpans = 0;
   private otlpExportedMetrics = 0;
@@ -158,12 +174,66 @@ export class SelfTelemetryService {
     );
   }
 
-  setDegraded(reason: string | null): void {
-    if (reason) this.degradedReasons.add(reason);
+  setDegraded(key: string, params?: Record<string, string | number>, id = key): void {
+    const existing = this.degradedReasons.get(id);
+    this.degradedReasons.set(id, {
+      id,
+      key,
+      params,
+      since: existing?.since ?? new Date().toISOString(),
+    });
   }
 
-  clearDegraded(reason: string): void {
-    this.degradedReasons.delete(reason);
+  clearDegraded(id: string): void {
+    this.degradedReasons.delete(id);
+  }
+
+  clearDegradedByPrefix(prefix: string): void {
+    for (const id of Array.from(this.degradedReasons.keys())) {
+      if (id.startsWith(prefix)) this.degradedReasons.delete(id);
+    }
+  }
+
+  setReadOnlyCause(cause: ReadOnlyCause, active: boolean): void {
+    if (active) this.readOnlyCauses.add(cause);
+    else this.readOnlyCauses.delete(cause);
+  }
+
+  isReadOnly(): boolean {
+    return this.readOnlyCauses.size > 0;
+  }
+
+  hasReadOnlyCause(cause: ReadOnlyCause): boolean {
+    return this.readOnlyCauses.has(cause);
+  }
+
+  /** Mirrors live telemetry path health into degraded reasons and the telemetry read-only cause. */
+  applyTelemetryHealth(paths: TelemetryPathState[], allLiveMetricsPathsDown: boolean, fixtureFallbackActive: boolean): void {
+    for (const path of paths) {
+      const id = `telemetry.path:${path.id}`;
+      if (path.consecutiveFailures > 0) {
+        this.setDegraded('telemetry.degraded.path', { path: path.id, error: path.lastError ?? '' }, id);
+      } else {
+        this.clearDegraded(id);
+      }
+    }
+    if (allLiveMetricsPathsDown) this.setDegraded('telemetry.degraded.allMetricsPathsDown');
+    else this.clearDegraded('telemetry.degraded.allMetricsPathsDown');
+    if (fixtureFallbackActive) this.setDegraded('telemetry.degraded.fixtureReplay');
+    else this.clearDegraded('telemetry.degraded.fixtureReplay');
+    this.setReadOnlyCause('telemetry', allLiveMetricsPathsDown);
+  }
+
+  clearTelemetryHealth(): void {
+    this.clearDegradedByPrefix('telemetry.');
+    this.setReadOnlyCause('telemetry', false);
+  }
+
+  getDegradedReasons(locale: Locale = 'en'): Array<DegradedReason & { message: string }> {
+    return Array.from(this.degradedReasons.values()).map((r) => ({
+      ...r,
+      message: t(locale, r.key, r.params),
+    }));
   }
 
   emitOtelSpan(
@@ -438,7 +508,7 @@ export class SelfTelemetryService {
     }));
   }
 
-  getMetricsSnapshot() {
+  getMetricsSnapshot(locale: Locale = 'en') {
     const sorted = [...this.latenciesMs].sort((a, b) => a - b);
     const p99 = sorted.length > 0 ? sorted[Math.floor(sorted.length * 0.99)] : 0;
     const selfSloObserved =
@@ -455,7 +525,9 @@ export class SelfTelemetryService {
       selfSloBurning,
       selfHealReverts: this.selfHealReverts,
       degraded: this.degradedReasons.size > 0,
-      degradedReasons: Array.from(this.degradedReasons),
+      degradedReasons: this.getDegradedReasons(locale),
+      readOnly: this.isReadOnly(),
+      readOnlyCauses: Array.from(this.readOnlyCauses),
       workerHeartbeatAgeMs: Date.now() - this.workerLastHeartbeatMs,
       otlpExportedSpans: this.otlpExportedSpans,
       otlpExportedMetrics: this.otlpExportedMetrics,
@@ -479,6 +551,9 @@ export class SelfTelemetryService {
       `# HELP cha_bagan_degraded_mode 1 if platform is in degraded mode`,
       `# TYPE cha_bagan_degraded_mode gauge`,
       `cha_bagan_degraded_mode ${snap.degraded ? 1 : 0}`,
+      `# HELP cha_bagan_read_only_mode 1 if platform mutations are refused (all live telemetry paths down or store unwritable)`,
+      `# TYPE cha_bagan_read_only_mode gauge`,
+      `cha_bagan_read_only_mode ${snap.readOnly ? 1 : 0}`,
       `# HELP cha_bagan_otlp_exported_spans_total Total OTel spans emitted by platform`,
       `# TYPE cha_bagan_otlp_exported_spans_total counter`,
       `cha_bagan_otlp_exported_spans_total ${snap.otlpExportedSpans}`,

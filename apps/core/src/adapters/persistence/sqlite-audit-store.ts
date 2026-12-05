@@ -132,6 +132,15 @@ export class SqliteAuditStore implements AuditStore {
     }
   }
 
+  async isWritable(): Promise<boolean> {
+    try {
+      await this.setSystemFlag('store_write_probe_ms', String(Date.now()));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async saveTelemetryBundle(bundle: TelemetryBundle): Promise<void> {
     this.db
       .query(

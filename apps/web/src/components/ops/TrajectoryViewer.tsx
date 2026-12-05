@@ -1,4 +1,5 @@
-import { Fragment, useMemo, useRef, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
+import { CheckCircle2Icon, WrenchIcon, XCircleIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { STAT_TONE } from "@/lib/status-styles"
 import { UI_TEXT } from "@/i18n/translations"
@@ -7,6 +8,15 @@ import type { AgentTrajectoryStep } from "@/types/ops"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
 import { Input } from "@/components/ui/input"
 import {
   Table,
@@ -16,6 +26,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
 
 type VerdictFilter = "all" | "pass" | "warn" | "blocked"
 
@@ -42,12 +63,19 @@ export function TrajectoryViewer({
 }: TrajectoryViewerProps) {
   const { t } = useLanguage()
   const [filter, setFilter] = useState<VerdictFilter>("all")
+  const [viewMode, setViewMode] = useState<"trace" | "table">("trace")
   const [query, setQuery] = useState("")
   const [expandedStep, setExpandedStep] = useState<number | null>(null)
   const [extraSteps, setExtraSteps] = useState<AgentTrajectoryStep[]>([])
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(true)
   const scrollRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    setExtraSteps([])
+    setHasMore(true)
+    setExpandedStep(null)
+  }, [incidentId])
 
   const mergedSteps = useMemo(() => {
     const byStep = new Map<number, AgentTrajectoryStep>()
@@ -142,7 +170,19 @@ export function TrajectoryViewer({
   return (
     <Card>
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <CardTitle className="text-base">{t(UI_TEXT.trajectoryTitle)}</CardTitle>
+        <div className="flex flex-wrap items-center gap-3">
+          <CardTitle className="text-base">{t(UI_TEXT.trajectoryTitle)}</CardTitle>
+          <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "trace" | "table")}>
+            <TabsList className="h-8 p-0.5">
+              <TabsTrigger value="trace" className="h-7 px-2.5 text-xs">
+                {t(UI_TEXT.trajectoryTraceView)}
+              </TabsTrigger>
+              <TabsTrigger value="table" className="h-7 px-2.5 text-xs">
+                {t(UI_TEXT.trajectoryTableView)}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap items-center gap-1">
             {filterButtons.map((btn) => (
@@ -168,6 +208,88 @@ export function TrajectoryViewer({
       <CardContent className="p-0">
         {filteredSteps.length === 0 ? (
           <p className="px-6 pb-6 text-sm text-muted-foreground">{t(UI_TEXT.trajectoryEmptyHint)}</p>
+        ) : viewMode === "trace" ? (
+          <div
+            ref={scrollRef}
+            onScroll={handleScroll}
+            className="max-h-[420px] w-full overflow-auto px-6 pb-6"
+          >
+            <Trace>
+              {filteredSteps.map((step) => {
+                const isBlocked = step.guardrailStatus === "blocked"
+                const verdicts = step.guardrailVerdicts ?? [
+                  {
+                    layer: step.guardrailCategory,
+                    allowed: step.guardrailStatus === "pass",
+                  },
+                ]
+                return (
+                  <TraceCollapsible key={step.step} defaultOpen={isBlocked}>
+                    <TraceCollapsibleTrigger>
+                      <TraceLine status={isBlocked ? "error" : undefined}>
+                        <TraceIcon>
+                          {isBlocked ? (
+                            <XCircleIcon className="size-3.5 text-destructive" />
+                          ) : (
+                            <CheckCircle2Icon className="size-3.5 text-emerald-500" />
+                          )}
+                        </TraceIcon>
+                        <Badge
+                          variant={isBlocked ? "destructive" : "secondary"}
+                          className="font-mono text-[11px]"
+                        >
+                          S{step.step}
+                        </Badge>
+                        <TraceTitle className="font-mono text-xs font-medium">
+                          {step.tool}
+                        </TraceTitle>
+                        <TraceDescription className="text-xs">
+                          {step.durationMs}ms · {step.tokens} tok
+                        </TraceDescription>
+                      </TraceLine>
+                    </TraceCollapsibleTrigger>
+                    <TraceCollapsibleContent>
+                      <div className="flex flex-col gap-2">
+                        <p className="text-xs text-foreground">
+                          {isBlocked ? t(UI_TEXT.guardrailBlockedSummary) : t(step.summary)}
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {verdicts.map((gv, i) => (
+                            <Badge
+                              key={i}
+                              variant={gv.allowed ? "secondary" : "destructive"}
+                              className={gv.allowed ? STAT_TONE.healthy : undefined}
+                            >
+                              {gv.layer}
+                            </Badge>
+                          ))}
+                        </div>
+                        <CodeBlock size="sm">
+                          <CodeBlockHeader>
+                            <CodeBlockTitle>
+                              <WrenchIcon className="size-3" />
+                              {t(UI_TEXT.argumentsLabel)}
+                            </CodeBlockTitle>
+                            <CodeBlockActions>
+                              <CodeBlockCopyButton value={step.arguments} />
+                            </CodeBlockActions>
+                          </CodeBlockHeader>
+                          <CodeBlockContent>
+                            <CodeBlockLine>{step.arguments}</CodeBlockLine>
+                          </CodeBlockContent>
+                        </CodeBlock>
+                      </div>
+                    </TraceCollapsibleContent>
+                  </TraceCollapsible>
+                )
+              })}
+            </Trace>
+            {loadingMore && (
+              <p className="py-2 text-center text-xs text-muted-foreground">
+                {t(UI_TEXT.trajectoryLoadingMore)}
+              </p>
+            )}
+          </div>
         ) : (
           <div
             ref={scrollRef}

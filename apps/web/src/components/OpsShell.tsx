@@ -1,9 +1,8 @@
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import { Link } from "react-router-dom"
 import { Navigate } from "react-router-dom"
 import {
   ActivityIcon,
-  AlertTriangleIcon,
   BellRingIcon,
   BotIcon,
   ClipboardCheckIcon,
@@ -28,7 +27,7 @@ import { NotificationBellDrawer } from "@/components/ops/NotificationBellDrawer"
 import { HeaderGuideMenu, RoleGuideTourDialog } from "@/components/ops/RoleGuideTour"
 import { SidebarUserMenu } from "@/components/ops/SidebarUserMenu"
 import { SystemHealthDialog } from "@/components/ops/SystemHealthDialog"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { DegradedBanner } from "@/components/ops/DegradedBanner"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -53,17 +52,17 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar"
-import { OverviewPage } from "@/pages/OverviewPage"
-import { SliBudgetPage } from "@/pages/SliBudgetPage"
-import { AttributionPage } from "@/pages/AttributionPage"
-import { RecoveryPage } from "@/pages/RecoveryPage"
-import { AgentControlPage } from "@/pages/AgentControlPage"
-import { WorkersPage } from "@/pages/WorkersPage"
-import { LogsPage } from "@/pages/LogsPage"
-import { ObservabilityPage } from "@/pages/ObservabilityPage"
-import { PirLearningPage } from "@/pages/PirLearningPage"
-import { AlertsHistoryPage } from "@/pages/AlertsHistoryPage"
-import { ProfilePage } from "@/pages/ProfilePage"
+const OverviewPage = lazy(() => import("@/pages/OverviewPage").then((m) => ({ default: m.OverviewPage })))
+const SliBudgetPage = lazy(() => import("@/pages/SliBudgetPage").then((m) => ({ default: m.SliBudgetPage })))
+const AttributionPage = lazy(() => import("@/pages/AttributionPage").then((m) => ({ default: m.AttributionPage })))
+const RecoveryPage = lazy(() => import("@/pages/RecoveryPage").then((m) => ({ default: m.RecoveryPage })))
+const AgentControlPage = lazy(() => import("@/pages/AgentControlPage").then((m) => ({ default: m.AgentControlPage })))
+const WorkersPage = lazy(() => import("@/pages/WorkersPage").then((m) => ({ default: m.WorkersPage })))
+const LogsPage = lazy(() => import("@/pages/LogsPage").then((m) => ({ default: m.LogsPage })))
+const ObservabilityPage = lazy(() => import("@/pages/ObservabilityPage").then((m) => ({ default: m.ObservabilityPage })))
+const PirLearningPage = lazy(() => import("@/pages/PirLearningPage").then((m) => ({ default: m.PirLearningPage })))
+const AlertsHistoryPage = lazy(() => import("@/pages/AlertsHistoryPage").then((m) => ({ default: m.AlertsHistoryPage })))
+const ProfilePage = lazy(() => import("@/pages/ProfilePage").then((m) => ({ default: m.ProfilePage })))
 
 const NAV_ITEMS: { id: NavSection; icon: React.ComponentType; labelKey: keyof typeof UI_TEXT }[] = [
   { id: "overview", icon: LayoutDashboardIcon, labelKey: "navOverview" },
@@ -88,6 +87,8 @@ export function OpsShell() {
     activeNav,
     setActiveNav,
     degradedMode,
+    serverDegraded,
+    degradedReasons,
   } = useOps()
 
   const [guideOpen, setGuideOpen] = useState(false)
@@ -289,13 +290,7 @@ export function OpsShell() {
         </header>
 
         <div className="flex w-full min-w-0 flex-1 flex-col gap-4 p-4">
-          {degradedMode && (
-            <Alert variant="destructive">
-              <AlertTriangleIcon />
-              <AlertTitle>{t(UI_TEXT.degradedBannerTitle)}</AlertTitle>
-              <AlertDescription>{t(UI_TEXT.degradedBannerDesc)}</AlertDescription>
-            </Alert>
-          )}
+          {degradedMode && <DegradedBanner serverDegraded={serverDegraded} reasons={degradedReasons} />}
           <div key={activeNav} className="animate-in fade-in duration-200 flex flex-col gap-4">
             {renderPage()}
           </div>

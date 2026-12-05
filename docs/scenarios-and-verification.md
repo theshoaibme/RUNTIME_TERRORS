@@ -61,6 +61,26 @@ Fixtures: `fixtures/advanced/`, `advanced/variants/`, and `fixtures/agentic/`.
 ### Rules of Evidence (Section 14D)
 Document environment, workload, test steps, expected result, observed result, logs/metrics, and limitations. Label each result **`implemented`**, **`simulated`**, **`measured`**, or **`proposed`**.
 
+#### 14C network resilience evidence (`implemented`, `measured`)
+- **Environment:** `docker compose up` with Prometheus (`:9090`), the OTel Collector Prometheus exporter (`:8889`), Loki, Tempo, core API and web. Set `METRICS_ADAPTER=live-otel`. Use `STRICT_LIVE_MODE=true` to see analysis halt; without it, fixture replay is the labelled last resort.
+- **Step 1, failover:** Run `docker compose stop prometheus`, then replay or emulate an incident.
+  - *Expected:* the incident's `telemetryPath` is `collector-exporter`. `/readyz` `telemetryPaths` shows the `prometheus` breaker failing. Degraded reason `telemetry.degraded.path` appears, and writes still work.
+- **Step 2, both paths down:** Also run `docker compose stop otel-collector`, then replay.
+  - *Expected (strict):* `503 TELEMETRY_UNAVAILABLE` and an `analysis_halted_degraded` history event.
+  - *Expected (any mode):* `/alerts` shows `platform.readOnly: true` with `telemetry.degraded.allMetricsPathsDown` and its `since` time. The web banner lists the reasons. Every write route answers `503 READ_ONLY_MODE`, and reads keep working.
+- **Step 3, recovery:** Run `docker compose start prometheus otel-collector`. After `breakerResetMs`, the next write attempt re-probes, read-only mode clears, and new incidents record `telemetryPath: prometheus` again.
+- **Step 4, fail-closed store:** Make the store unwritable (for example, revoke write permission on the SQLite file or stop Postgres), then execute an approved action.
+  - *Expected:* `503 STORE_UNAVAILABLE`, no `action_executing`/`action_executed` events, the idempotency key not consumed, and degraded reason `platform.degraded.storeUnwritable`.
+- **Step 5, request rate:** After a replay, read `/metrics`:
+  - `cha_bagan_telemetry_queries_last_cycle` must be ≤ `cha_bagan_telemetry_max_queries_per_cycle`.
+  - `cha_bagan_telemetry_outbound_queries_total{path}`, `cha_bagan_telemetry_queries_last_minute` and `cha_bagan_telemetry_cache_hits_total` give the outbound rate per path.
+  - The Observability page **Telemetry Query Budget** card shows the same numbers.
+- **Automated evidence:** `apps/core/tests/telemetry-failover.test.ts`, `fail-closed.test.ts`, `read-only-mode.test.ts`, `query-budget.test.ts`, `chaos.test.ts`.
+- **Limitations:**
+  - Telemetry read-only state is held per API process; a separately deployed worker enforces only the store gate.
+  - Breaker state is in memory and resets on restart.
+  - Exporter series are point-in-time values, not range queries.
+
 ### Required Tests (Section 19 & 14D)
 - **Architecture test:** Fails the build if the domain core imports an adapter.
 - **Contract tests:** Per port (`MetricsQuery`, `LogQuery`, `TraceQuery`, `ChangeEvent`, `Remediation`, `Reasoning`, `Notification`, `AuditStore`, `Clock`, `IncidentCommand`).

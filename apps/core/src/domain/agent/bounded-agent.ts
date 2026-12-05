@@ -140,40 +140,55 @@ export function buildRecoveryLadderPlan(params: {
     via?: string;
   }> = [];
 
-  // Ordered least-to-most invasive
-  if (incident.sliReport.retryAmplificationFactor > retryThreshold) {
-    const cfg = findStepConfig('circuit_break');
+  const pushStep = (step: RecoveryLadderStep, via?: string) => {
+    if (steps.some((s) => s.step === step)) return;
+    const cfg = findStepConfig(step);
     steps.push({
-      step: 'circuit_break',
+      step,
       idempotencyClass: cfg?.defaultIdempotencyClass ?? 'idempotent',
       reversibility: cfg?.defaultReversibility ?? 'reversible',
       scope: cfg?.defaultScope ?? 'single_route',
       requiresApproval: cfg?.defaultRequiresApproval ?? false,
+      via,
     });
+  };
+
+  // Ordered least-to-most invasive (R4 7-step recovery ladder)
+  const failureMode = attr?.failureMode;
+  if (failureMode === 'upstream_load_shedding' || failureMode === 'deadline_exceeded') {
+    pushStep('retry_with_backoff');
+  }
+
+  if (failureMode === 'pod_crash_subset' || failureMode === 'connection_termination') {
+    pushStep('refresh');
+  }
+
+  if (
+    incident.sliReport.retryAmplificationFactor > retryThreshold ||
+    failureMode === 'upstream_load_shedding'
+  ) {
+    pushStep('circuit_break');
+  }
+
+  if (failureMode === 'canary_failure') {
+    pushStep('fall_back');
   }
 
   if (attr && attr.changeEventId !== 'NONE') {
-    const cfg = findStepConfig('roll_back');
-    steps.push({
-      step: 'roll_back',
-      idempotencyClass: cfg?.defaultIdempotencyClass ?? 'non_idempotent',
-      reversibility: cfg?.defaultReversibility ?? 'reversible',
-      scope: cfg?.defaultScope ?? 'service',
-      requiresApproval: cfg?.defaultRequiresApproval ?? true,
-      via: viaGitPr ? 'git_pr' : 'direct',
-    });
+    pushStep('roll_back', viaGitPr ? 'git_pr' : 'direct');
+  }
+
+  if (failureMode === 'pod_crash_subset' && (!attr || attr.changeEventId === 'NONE')) {
+    pushStep('quarantine');
   }
 
   if (steps.length === 0) {
-    const cfg = findStepConfig('escalate_to_human');
-    steps.push({
-      step: 'escalate_to_human',
-      idempotencyClass: cfg?.defaultIdempotencyClass ?? 'idempotent',
-      reversibility: cfg?.defaultReversibility ?? 'reversible',
-      scope: cfg?.defaultScope ?? 'service',
-      requiresApproval: cfg?.defaultRequiresApproval ?? false,
-    });
+    pushStep('escalate_to_human');
   }
+
+  // Ensure steps remain ordered from least to most invasive according to recoveryLadder
+  const ladderOrder = new Map(platformConfig.recoveryLadder.map((l) => [l.step, l.level]));
+  steps.sort((a, b) => (ladderOrder.get(a.step) ?? 99) - (ladderOrder.get(b.step) ?? 99));
 
   const actions: RemediationAction[] = steps.map((s, idx) => {
     const ladderCfg = findStepConfig(s.step);

@@ -40,7 +40,9 @@ export type HistoryEventType =
   | 'agent_takeover'
   | 'clarification_answered'
   | 'self_rollback'
-  | 'pir_generated';
+  | 'pir_generated'
+  | 'action_executing'
+  | 'analysis_halted_degraded';
 
 export interface LocalizedMessage {
   key: string;
@@ -175,7 +177,16 @@ export interface RemediationAction {
   blastRadiusScope: 'single_route' | 'single_pod' | 'service' | 'mesh_wide';
   idempotencyKey: string;
   requiresApproval: boolean;
-  status: 'pending' | 'approved' | 'rejected' | 'queued' | 'executed' | 'replayed' | 'refused' | 'compensated';
+  status:
+    | 'pending'
+    | 'approved'
+    | 'rejected'
+    | 'queued'
+    | 'executing'
+    | 'executed'
+    | 'replayed'
+    | 'refused'
+    | 'compensated';
   refusalReason?: LocalizedMessage;
 }
 
@@ -222,6 +233,9 @@ export interface Incident {
   closure: ClosureRecord | null;
   reopenHistory: Array<{ reopenedAt: string; reopenedBy: string; reason: string; previousClosure: ClosureRecord }>;
   recurrenceOfIncidentId?: string;
+  /** Telemetry path that supplied the metric series for this analysis (live path id, 'fixture-replay', ...). */
+  telemetryPath?: string;
+  analysisDegraded?: boolean;
   clarificationPrompt?: string;
   clarificationAnswer?: string;
   createdAt: string;
@@ -328,7 +342,8 @@ export type WorkerLogEventType =
   | 'self_heal_revert'
   | 'incident_escalated'
   | 'outbox_failed'
-  | 'outbox_retried';
+  | 'outbox_retried'
+  | 'outbox_deferred_store_unavailable';
 
 export interface WorkerLogEntry {
   id: string;

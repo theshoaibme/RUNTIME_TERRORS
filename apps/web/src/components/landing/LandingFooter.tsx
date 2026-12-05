@@ -16,7 +16,7 @@ export function LandingFooter() {
     | { label: string; hash: string; to?: undefined }
   > = [
     { label: t(UI_TEXT.landingNavArchitecture), hash: "#architecture" },
-    { label: t(UI_TEXT.landingVideoTitle), hash: "#overview-video" },
+    { label: t(UI_TEXT.landingShowcaseTitle), hash: "#product-showcase" },
     { label: t(UI_TEXT.landingNavLogin), to: "/login" },
   ]
 

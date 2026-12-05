@@ -41,13 +41,73 @@ export const UI_TEXT = {
     bn: "পূর্ণ ভিউ",
     en: "Full view",
   },
-  landingVideoTitle: {
-    bn: "প্ল্যাটফর্ম ওভারভিউ",
-    en: "Platform overview",
+  landingShowcaseTitle: {
+    bn: "প্রোডাক্ট ট্যুর",
+    en: "Product tour",
   },
-  landingVideoSubtitle: {
-    bn: "চা-বাগান অপস এআই কীভাবে এসএলও, অ্যাট্রিবিউশন ও নিরাপদ রিমিডিয়েশন একসাথে কাজ করে — সংক্ষেপে।",
-    en: "A short walkthrough of how CHA-BAGAN OPS AI ties SLO truth, attribution, and safe remediation together.",
+  landingShowcasePrev: {
+    bn: "আগের স্ক্রিন",
+    en: "Previous screen",
+  },
+  landingShowcaseNext: {
+    bn: "পরের স্ক্রিন",
+    en: "Next screen",
+  },
+  landingSlideDashboardTitle: {
+    bn: "ওভারভিউ ড্যাশবোর্ড",
+    en: "Overview dashboard",
+  },
+  landingSlideDashboardDesc: {
+    bn: "লাইভ এসএলও স্বাস্থ্য, বাজেট ও ইনসিডেন্ট স্ট্যাটাস এক নজরে।",
+    en: "Live SLO health, error budget, and incident status at a glance.",
+  },
+  landingSlideSliTitle: {
+    bn: "এসএলআই ও বাজেট",
+    en: "SLI & budget",
+  },
+  landingSlideSliDesc: {
+    bn: "ইউজার-ভিজিবল ত্রুটি ও এক্সক্লুশন রুল — ড্যাশবোর্ড নয়, গ্রাহকের সত্য।",
+    en: "User-visible errors and exclusion rules — customer truth, not dashboard noise.",
+  },
+  landingSlideAttributionTitle: {
+    bn: "রুট-কজ অ্যাট্রিবিউশন",
+    en: "Root-cause attribution",
+  },
+  landingSlideAttributionDesc: {
+    bn: "মেট্রিক, লগ ও ট্রেস প্রমাণ দিয়ে কনফিগ পরিবর্তন চিহ্নিত করুন।",
+    en: "Pin the config change with metric, log, and trace evidence.",
+  },
+  landingSlideRecoveryTitle: {
+    bn: "নিরাপদ রিকভারি",
+    en: "Safe recovery",
+  },
+  landingSlideRecoveryDesc: {
+    bn: "সেফটি গেট ও ধাপে ধাপে রোলব্যাক — মানুষের নিয়ন্ত্রণে।",
+    en: "Safety gates and staged rollback under human control.",
+  },
+  landingSlideAgentTitle: {
+    bn: "এজেন্ট কন্ট্রোল",
+    en: "Agent control",
+  },
+  landingSlideAgentDesc: {
+    bn: "অটোনমি লেভেল, গার্ডরেল ও ট্র্যাজেক্টরি — বাউন্ডেড টুলিং।",
+    en: "Autonomy levels, guardrails, and trajectories — bounded tooling.",
+  },
+  landingSlideLogsTitle: {
+    bn: "সিস্টেম লগ",
+    en: "System logs",
+  },
+  landingSlideLogsDesc: {
+    bn: "লাইভ স্ট্রিম, ক্যাটাগরি ট্যাব ও রেডিয়াল ট্রাফিক ভিউ।",
+    en: "Live stream, category tabs, and radial traffic views.",
+  },
+  landingSlideObservabilityTitle: {
+    bn: "অবজারভেবিলিটি",
+    en: "Observability",
+  },
+  landingSlideObservabilityDesc: {
+    bn: "ওয়ার্কার হেলথ, অ্যাকশন পাস/ফেল ও সিস্টেম গেজ।",
+    en: "Worker health, action pass/fail, and system gauges.",
   },
   landingCloseView: {
     bn: "বন্ধ",
@@ -393,6 +453,58 @@ export const UI_TEXT = {
     bn: "নতুন কোনো পরিবর্তন করা যাবে না।",
     en: "Changes are paused, but all data is safe to view.",
   },
+  degradedBannerServerDesc: {
+    bn: "প্ল্যাটফর্ম নিজে থেকে এই মোড চালু করেছে। কারণ ঠিক হলে এটি নিজেই বন্ধ হবে।",
+    en: "The platform turned this on automatically. It clears on its own once the cause recovers.",
+  },
+  degradedReasonSince: {
+    bn: "শুরু",
+    en: "since",
+  },
+  degradedModeServerLocked: {
+    bn: "প্ল্যাটফর্ম সমস্যার কারণে চালু; ম্যানুয়ালি বন্ধ করা যাবে না",
+    en: "On because of a platform fault; cannot be turned off manually",
+  },
+  obsTelemetryBudgetTitle: {
+    bn: "টেলিমেট্রি কোয়েরি বাজেট",
+    en: "Telemetry Query Budget",
+  },
+  obsTelemetryBudgetDesc: {
+    bn: "মনিটর করা ব্যাকএন্ডে প্ল্যাটফর্ম নিজে কত কোয়েরি পাঠায়",
+    en: "How many queries the platform itself sends to monitored backends",
+  },
+  obsActivePathLabel: {
+    bn: "সক্রিয় পথ",
+    en: "Active path",
+  },
+  obsQueriesLastCycleLabel: {
+    bn: "শেষ বিশ্লেষণ চক্রে কোয়েরি",
+    en: "Queries in last analysis cycle",
+  },
+  obsQueriesPerMinuteLabel: {
+    bn: "গত ৬০ সেকেন্ডে কোয়েরি",
+    en: "Queries in last 60 seconds",
+  },
+  obsCacheHitRatioLabel: {
+    bn: "ক্যাশ হিট অনুপাত",
+    en: "Cache hit ratio",
+  },
+  obsBudgetCapLabel: {
+    bn: "প্রতি চক্রের সীমা",
+    en: "Per-cycle cap",
+  },
+  obsNoActivePath: {
+    bn: "কোনো লাইভ পথ নেই",
+    en: "No live path",
+  },
+  obsTelemetryBudgetEmpty: {
+    bn: "লাইভ টেলিমেট্রি বন্ধ; ফিক্সচার মোডে মনিটর করা সিস্টেমে কোনো কোয়েরি যায় না।",
+    en: "Live telemetry is off; fixture mode sends no queries to the monitored system.",
+  },
+  obsTelemetryBudgetError: {
+    bn: "টেলিমেট্রি বাজেট লোড করা যায়নি।",
+    en: "Could not load the telemetry budget.",
+  },
   killSwitch: {
     bn: "জরুরি থামান",
     en: "Kill Switch",
@@ -658,6 +770,78 @@ export const UI_TEXT = {
     bn: "এআই কী কী করেছে",
     en: "AI Step Log",
   },
+  agentWorkspaceTitle: {
+    bn: "এআই বিশ্লেষণ ও কোড ফিক্স (সেকশন ৭)",
+    en: "AI Investigation & Code Fix (Section 7)",
+  },
+  agentTaskLogMatch: {
+    bn: "১. প্রক্সি লগ ফেইলিওর ম্যাচ",
+    en: "1. Proxy Log Failure-Mode Match",
+  },
+  agentTaskDiffIntent: {
+    bn: "২. কনফিগ ডিফ ও কমিট ইন্টেন্ট",
+    en: "2. Config Diff & Commit Intent",
+  },
+  agentTaskTraceOwner: {
+    bn: "৩. ট্রেস মালিকানা যাচাই",
+    en: "3. Trace Ownership Correlation",
+  },
+  agentTaskNarrative: {
+    bn: "৪. কারণ ও অনিশ্চয়তা বিবরণ",
+    en: "4. Causal Narrative & Uncertainty",
+  },
+  agentProposedDiffTitle: {
+    bn: "প্রস্তাবিত কোড / কনফিগ ফিক্স প্যাচ",
+    en: "Proposed Code / Config Fix Patch",
+  },
+  agentOutageFallbackTitle: {
+    bn: "এআই সার্ভিস অনুপলব্ধ — ম্যানুয়াল রিভিউ মোড",
+    en: "AI Service Degraded — Routed to Manual Review",
+  },
+  agentOutageFallbackDesc: {
+    bn: "মূল পর্যবেক্ষণ ও প্রমাণ সংরক্ষিত হয়েছে। কোনো অনুমানকৃত শতাংশ দেখানো হয়নি; নিচে মানব অনুমোদন বা এডিট ব্যবহার করুন।",
+    en: "Original observations and evidence IDs are preserved with zero invented probabilities. Complete human review below.",
+  },
+  agentNoIncidentPrompt: {
+    bn: "বিশ্লেষণ শুরু করতে একটি সক্রিয় ঘটনা নির্বাচন করুন বা ইমুলেট করুন।",
+    en: "Select or emulate an active incident to run AI investigation.",
+  },
+  humanReviewTitle: {
+    bn: "মানব পর্যালোচনা ও অনুমোদন",
+    en: "Human Review & Approval Gate",
+  },
+  humanReviewNeedsInput: {
+    bn: "এআই অনিশ্চিত — অনুগ্রহ করে নিশ্চিত করুন",
+    en: "Clarification Needed (NEEDS_REVIEW)",
+  },
+  humanReviewAwaitingApproval: {
+    bn: "কাজ চালানোর আগে মানব অনুমোদন প্রয়োজন",
+    en: "Awaiting Human Approval",
+  },
+  humanReviewAllClear: {
+    bn: "এই ঘটনার জন্য কোনো মানব রিভিউ বাকি নেই।",
+    en: "No pending human review checkpoints for this incident.",
+  },
+  trajectoryTraceView: {
+    bn: "ট্রেস ভিউ",
+    en: "Trace View",
+  },
+  trajectoryTableView: {
+    bn: "টেবিল ভিউ",
+    en: "Table View",
+  },
+  workerAgentTaskBadge: {
+    bn: "এজেন্ট টাস্ক",
+    en: "Agent Task",
+  },
+  workerFilterAgentTasks: {
+    bn: "শুধু এজেন্ট টাস্ক",
+    en: "Agent Tasks Only",
+  },
+  agentWorkerDispatchTitle: {
+    bn: "ওয়ার্কার টাস্ক এক্সিকিউশন",
+    en: "Worker Task Execution",
+  },
   // Alerts & History
   alertsTitle: {
     bn: "৩টি মূল সতর্কতা",
@@ -867,6 +1051,30 @@ export const UI_TEXT = {
   serviceBudgetsTitle: {
     bn: "সার্ভিস বাজেট",
     en: "Service Budgets",
+  },
+  offEdgeServicesTitle: {
+    bn: "অফ-এজ সার্ভিস (ইন্টারনাল মেট্রিক্স)",
+    en: "Off-Edge Services (Internal Metrics)",
+  },
+  tablePathScope: {
+    bn: "পাথ স্কোপ",
+    en: "Path Scope",
+  },
+  pathEdge: {
+    bn: "এজ পাথ",
+    en: "Edge Path",
+  },
+  pathOffEdge: {
+    bn: "অফ-এজ",
+    en: "Off-Edge",
+  },
+  tableInternalErrorRate: {
+    bn: "ইন্টারনাল এরর রেট",
+    en: "Internal Error Rate",
+  },
+  tableIncidentCount: {
+    bn: "ইনসিডেন্ট",
+    en: "Incidents",
   },
   longWindowLabel: {
     bn: "১ ঘন্টা",
@@ -1372,6 +1580,30 @@ export const UI_TEXT = {
     bn: "সার্ভিস মেট্রিক্স",
     en: "Service Metrics",
   },
+  obsEvidenceLabel: {
+    bn: "প্রমাণ",
+    en: "Evidence",
+  },
+  obsRequestRateLabel: {
+    bn: "রিকোয়েস্ট",
+    en: "Requests",
+  },
+  obsUserErrorLabel: {
+    bn: "ইউজার এরর",
+    en: "User Error",
+  },
+  obsExcludedLabel: {
+    bn: "বাদ দেওয়া",
+    en: "Excluded",
+  },
+  obsBurnWindowsLabel: {
+    bn: "বার্ন (১ঘ / ৫মি)",
+    en: "Burn (1h / 5m)",
+  },
+  obsLatencyMetaFootnote: {
+    bn: "p99 • /api/* (GET/POST) • concurrency 1 • ৩সে পোল",
+    en: "p99 • /api/* (GET/POST) • concurrency 1 • 3s poll",
+  },
   pirPageTitle: {
     bn: "পোস্ট-ইনসিডেন্ট রিভিউ",
     en: "Post-Incident Review",
@@ -1831,6 +2063,26 @@ export const UI_TEXT = {
   logsColMessage: {
     bn: "বার্তা ও মেটাডাটা",
     en: "Message & Metadata",
+  },
+  logsViewTerminal: {
+    bn: "টার্মিনাল",
+    en: "Terminal",
+  },
+  logsViewTable: {
+    bn: "টেবিল",
+    en: "Table",
+  },
+  logsTerminalLive: {
+    bn: "লাইভ স্ট্রিম",
+    en: "LIVE STREAM",
+  },
+  logsTerminalPaused: {
+    bn: "বিরতি",
+    en: "PAUSED",
+  },
+  logsTerminalAutoScroll: {
+    bn: "অটো-স্ক্রল",
+    en: "Auto-scroll",
   },
   logsDetailTitle: {
     bn: "লগ বিস্তারিত",

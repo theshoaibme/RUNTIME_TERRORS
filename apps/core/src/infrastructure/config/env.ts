@@ -33,6 +33,7 @@ export interface AppConfig {
   otelPrometheusEndpoint: string;
   otelLokiEndpoint: string;
   otelTempoEndpoint: string;
+  otelCollectorExporterEndpoint: string;
   strictLiveMode: boolean;
   defaultAutonomy: AutonomyLevel;
   pgPool: {
@@ -122,6 +123,8 @@ export function loadAppConfig(): {
     otelPrometheusEndpoint: process.env.OTEL_PROMETHEUS_ENDPOINT ?? 'http://localhost:9090',
     otelLokiEndpoint: process.env.OTEL_LOKI_ENDPOINT ?? 'http://localhost:3100',
     otelTempoEndpoint: process.env.OTEL_TEMPO_ENDPOINT ?? 'http://localhost:3200',
+    otelCollectorExporterEndpoint:
+      process.env.OTEL_COLLECTOR_EXPORTER_ENDPOINT ?? 'http://localhost:8889',
     strictLiveMode: process.env.STRICT_LIVE_MODE === 'true',
     defaultAutonomy: (process.env.AGENT_DEFAULT_AUTONOMY as AutonomyLevel) ?? 'L2',
     pgPool: {

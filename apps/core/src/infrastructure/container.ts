@@ -8,8 +8,13 @@ import { LlmReasoningAdapter } from '../adapters/reasoning/llm-reasoning-adapter
 import { RulesReasoningAdapter } from '../adapters/reasoning/rules-reasoning-adapter';
 import { GitPrRemediationAdapter, type GitProvider } from '../adapters/remediation/git-pr-adapter';
 import { SimulatedClusterRemediationAdapter } from '../adapters/remediation/simulated-cluster-adapter';
+import { CollectorExporterPath } from '../adapters/telemetry/collector-exporter-path';
 import { FixtureTelemetryAdapter } from '../adapters/telemetry/fixture-telemetry-adapter';
-import { LiveOtelTelemetryAdapter } from '../adapters/telemetry/live-otel-adapter';
+import { createLokiFetcher, createTempoFetcher } from '../adapters/telemetry/log-trace-fetchers';
+import type { MetricsPath } from '../adapters/telemetry/metrics-path';
+import { PrometheusQueryPath } from '../adapters/telemetry/prometheus-query-path';
+import { QueryBudget, type TelemetryBudgetSnapshot } from '../adapters/telemetry/query-budget';
+import { TelemetryPathRouter, type TelemetryHealth } from '../adapters/telemetry/telemetry-path-router';
 import { IncidentService } from '../application/incident-service';
 import { LogStreamBus } from '../application/log-stream-bus';
 import { SelfTelemetryService } from '../application/self-telemetry';
@@ -21,10 +26,11 @@ import type {
   MetricsQuery,
   Reasoning,
   Remediation,
+  TelemetryCycleTracker,
   TraceQuery,
 } from '../domain/ports';
 import type { AppConfig } from './config/env';
-import type { PlatformPolicyConfig, SloSystemConfig } from '../domain/types/services';
+import type { MetricsPathId, PlatformPolicyConfig, SloSystemConfig } from '../domain/types/services';
 
 export type PersistableAuditStore = AuditStore & {
   getPersistedLlmConfig?: () => Promise<{
@@ -137,6 +143,10 @@ export interface AppContainer {
   }>;
   telemetry: MetricsQuery & LogQuery & TraceQuery;
   changes: ChangeEvent;
+  getTelemetryHealth: () => TelemetryHealth | null;
+  getTelemetryBudget: () => TelemetryBudgetSnapshot | null;
+  /** Re-probes only the active read-only causes so the platform can leave read-only mode once they recover. */
+  refreshReadOnlyState: () => Promise<boolean>;
 }
 
 export function createContainer(
@@ -180,14 +190,52 @@ export function createContainer(
   });
 
   const fixtureTelemetry = new FixtureTelemetryAdapter(store, env.fixturesDir);
-  const liveOtelTelemetry = new LiveOtelTelemetryAdapter(
-    env.otelPrometheusEndpoint,
-    fixtureTelemetry,
-    2000,
-    env.otelLokiEndpoint,
-    env.otelTempoEndpoint,
-    env.strictLiveMode
-  );
+  const telemetryCfg = platformConfig.telemetry;
+  if (!telemetryCfg) {
+    throw new Error('platform config is missing the required "telemetry" block');
+  }
+  const metricsPathFactories: Record<MetricsPathId, () => MetricsPath> = {
+    prometheus: () =>
+      new PrometheusQueryPath(env.otelPrometheusEndpoint, telemetryCfg.metricNames, telemetryCfg.timeoutMs),
+    'collector-exporter': () =>
+      new CollectorExporterPath(env.otelCollectorExporterEndpoint, telemetryCfg.metricNames, telemetryCfg.timeoutMs),
+  };
+  const isLiveTelemetryActive = () => activeAdapters.metrics === 'live-otel';
+  const telemetryRouter = new TelemetryPathRouter({
+    metricsPaths: telemetryCfg.metricsPathOrder.map((id) => metricsPathFactories[id]()),
+    fetchLogs: createLokiFetcher(env.otelLokiEndpoint, telemetryCfg.timeoutMs, platformConfig.defaultServiceId),
+    fetchTraces: createTempoFetcher(env.otelTempoEndpoint, telemetryCfg.timeoutMs, platformConfig.defaultServiceId),
+    fixture: fixtureTelemetry,
+    strictLiveMode: env.strictLiveMode,
+    breakerThreshold: telemetryCfg.breakerThreshold,
+    breakerResetMs: telemetryCfg.breakerResetMs,
+    onHealthChange: (health) => {
+      if (!isLiveTelemetryActive()) return;
+      selfTelemetry.applyTelemetryHealth(
+        health.paths,
+        health.allLiveMetricsPathsDown,
+        health.fixtureFallbackActive
+      );
+    },
+  });
+  const liveOtelTelemetry = new QueryBudget(telemetryRouter, {
+    cacheTtlMs: telemetryCfg.cacheTtlMs,
+    maxQueriesPerCycle: telemetryCfg.maxQueriesPerCycle,
+  });
+  const telemetryCycle: TelemetryCycleTracker = {
+    beginCycle: (label) => {
+      if (isLiveTelemetryActive()) liveOtelTelemetry.beginCycle(label);
+    },
+    endCycle: () => liveOtelTelemetry.endCycle(),
+  };
+  const syncTelemetryHealth = () => {
+    if (!isLiveTelemetryActive()) {
+      selfTelemetry.clearTelemetryHealth();
+      return;
+    }
+    const health = telemetryRouter.getHealth();
+    selfTelemetry.applyTelemetryHealth(health.paths, health.allLiveMetricsPathsDown, health.fixtureFallbackActive);
+  };
   const changeEvents = new MultiSourceChangeEventAdapter(store, env.fixturesDir, env.strictLiveMode);
 
   const simulatedRemediation = new SimulatedClusterRemediationAdapter();
@@ -281,6 +329,7 @@ export function createContainer(
     agentLimits: env.agentLimits,
     defaultAutonomy: env.defaultAutonomy,
     remediationExecutionMode: env.remediationExecutionMode,
+    telemetryCycle,
   });
 
   const workerService = new WorkerService(
@@ -289,7 +338,8 @@ export function createContainer(
     clock,
     selfTelemetry,
     `worker-${env.instanceId}`,
-    logStreamBus
+    logStreamBus,
+    incidentService.remediationGate
   );
 
   return {
@@ -303,6 +353,16 @@ export function createContainer(
     logStreamBus,
     telemetry: dynamicTelemetry,
     changes: changeEvents,
+    getTelemetryHealth: () => (isLiveTelemetryActive() ? telemetryRouter.getHealth() : null),
+    getTelemetryBudget: () => (isLiveTelemetryActive() ? liveOtelTelemetry.snapshot() : null),
+    async refreshReadOnlyState() {
+      if (selfTelemetry.hasReadOnlyCause('store')) await incidentService.remediationGate.probe();
+      if (selfTelemetry.hasReadOnlyCause('telemetry')) {
+        if (isLiveTelemetryActive()) await telemetryRouter.queryMetrics({ limit: 1 });
+        else selfTelemetry.clearTelemetryHealth();
+      }
+      return selfTelemetry.isReadOnly();
+    },
     async hydrateConfig() {
       const [ghCfg, llmCfg, adpRaw] = await Promise.all([
         store.getPersistedGitHubConfig?.() ?? Promise.resolve(null),
@@ -333,6 +393,7 @@ export function createContainer(
       if (next.metrics) activeAdapters.metrics = next.metrics;
       if (next.remediation) activeAdapters.remediation = next.remediation;
       if (next.reasoning) activeAdapters.reasoning = next.reasoning;
+      syncTelemetryHealth();
       void store.setSystemFlag('platform:adapters', JSON.stringify(activeAdapters)).catch(() => {});
       return { ...activeAdapters };
     },

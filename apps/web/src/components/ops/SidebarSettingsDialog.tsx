@@ -57,6 +57,7 @@ const FONT_SIZES: Record<FontSizeKey, string> = {
 
 interface SidebarSettingsDialogProps {
   degradedMode: boolean
+  degradedModeLocked?: boolean
   onDegradedModeChange: (checked: boolean) => void
   canConfigureSystem?: boolean
   showBreadcrumb?: boolean
@@ -68,6 +69,7 @@ interface SidebarSettingsDialogProps {
 
 export function SidebarSettingsDialog({
   degradedMode,
+  degradedModeLocked = false,
   onDegradedModeChange,
   canConfigureSystem = true,
   showBreadcrumb = false,
@@ -364,12 +366,20 @@ export function SidebarSettingsDialog({
 
           <TabsContent value="preferences" className="flex flex-col gap-4 pt-3">
             <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="sidebar-degraded-mode" className="text-sm font-normal">
-                {t(UI_TEXT.degradedMode)}
-              </Label>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="sidebar-degraded-mode" className="text-sm font-normal">
+                  {t(UI_TEXT.degradedMode)}
+                </Label>
+                {degradedModeLocked && (
+                  <span className="text-xs text-muted-foreground">
+                    {t(UI_TEXT.degradedModeServerLocked)}
+                  </span>
+                )}
+              </div>
               <Switch
                 id="sidebar-degraded-mode"
                 checked={degradedMode}
+                disabled={degradedModeLocked}
                 onCheckedChange={onDegradedModeChange}
               />
             </div>

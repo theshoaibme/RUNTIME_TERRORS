@@ -113,6 +113,24 @@
     "ConfigMap",
     "FeatureFlag"
   ],
+  "telemetry": {
+    "metricsPathOrder": ["prometheus", "collector-exporter"],
+    "metricNames": [
+      "edge_requests_total",
+      "edge_requests_failed",
+      "upstream_rq_total",
+      "upstream_rq_retry",
+      "upstream_rq_pending_overflow",
+      "canary_requests_total",
+      "mesh_ratelimited_total",
+      "latency_p99_ms"
+    ],
+    "timeoutMs": 2000,
+    "breakerThreshold": 2,
+    "breakerResetMs": 15000,
+    "cacheTtlMs": 5000,
+    "maxQueriesPerCycle": 12
+  },
   "adapterOptions": {
     "reasoning": ["rules", "llm", "fault"],
     "remediation": ["simulated", "git-pr"],

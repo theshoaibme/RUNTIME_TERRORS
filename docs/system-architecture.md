@@ -29,7 +29,7 @@ flowchart LR
   Api2 <--> Store
   Worker["core-worker (src/worker.ts)"] <--> Store
 
-  Api1 -->|"Metrics / Logs / Traces"| OTel["LiveOtelTelemetryAdapter"]
+  Api1 -->|"Metrics / Logs / Traces"| OTel["TelemetryPathRouter + QueryBudget<br/>Prometheus → Collector exporter"]
   OTel --> Prom["Prometheus (:9090)"]
   OTel --> Loki["Loki (:3100)"]
   OTel --> Tempo["Tempo (:3200)"]
@@ -75,7 +75,7 @@ flowchart TB
   end
 
   subgraph Adapters["Driven Adapters (src/adapters/)"]
-    TelAdp["FixtureTelemetryAdapter / LiveOtelTelemetryAdapter"]
+    TelAdp["FixtureTelemetryAdapter / TelemetryPathRouter (QueryBudget)"]
     ChgAdp["MultiSourceChangeEventAdapter"]
     ReasAdp["Rules / LLM / Fault Reasoning Adapters"]
     RemAdp["SimulatedCluster / GitPr Remediation Adapters"]
@@ -99,9 +99,9 @@ flowchart TB
 | Direction | Port (`src/domain/ports/index.ts`) | Concrete Implementations (`src/adapters/`) |
 | :--- | :--- | :--- |
 | **Driving** | `IncidentCommand` | `IncidentService` invoked by Hono routes (`server.ts`) and `WorkerService` |
-| **Driven** | `MetricsQuery` | `FixtureTelemetryAdapter`, `LiveOtelTelemetryAdapter` |
-| **Driven** | `LogQuery` | `FixtureTelemetryAdapter`, `LiveOtelTelemetryAdapter` |
-| **Driven** | `TraceQuery` | `FixtureTelemetryAdapter`, `LiveOtelTelemetryAdapter` |
+| **Driven** | `MetricsQuery` | `FixtureTelemetryAdapter`, `TelemetryPathRouter` (wrapped by `QueryBudget`) |
+| **Driven** | `LogQuery` | `FixtureTelemetryAdapter`, `TelemetryPathRouter` (wrapped by `QueryBudget`) |
+| **Driven** | `TraceQuery` | `FixtureTelemetryAdapter`, `TelemetryPathRouter` (wrapped by `QueryBudget`) |
 | **Driven** | `ChangeEvent` | `MultiSourceChangeEventAdapter` |
 | **Driven** | `Remediation` | `SimulatedClusterRemediationAdapter`, `GitPrRemediationAdapter` |
 | **Driven** | `Reasoning` | `RulesReasoningAdapter`, `LlmReasoningAdapter`, `FaultReasoningAdapter` |

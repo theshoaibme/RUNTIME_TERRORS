@@ -103,45 +103,75 @@ export interface IncidentCommand {
   ): Promise<Incident>;
 }
 
+// Telemetry query metadata shared by MetricsQuery, LogQuery and TraceQuery results.
+export interface TelemetryPathError {
+  path: string;
+  error: string;
+}
+
+export interface TelemetryQueryMeta {
+  degraded?: boolean;
+  error?: string;
+  /** Which path answered: a live path id, 'fixture-replay', or 'none'. */
+  pathUsed?: string;
+  pathErrors?: TelemetryPathError[];
+  /** True when every path failed and no data source answered at all. */
+  allPathsFailed?: boolean;
+}
+
+export interface MetricsQueryParams {
+  scenarioId?: string;
+  service?: string;
+  metricName?: string;
+  promql?: string;
+  limit?: number;
+}
+
+export interface RequestsQueryParams {
+  scenarioId?: string;
+  service?: string;
+  limit?: number;
+}
+
+export interface LogsQueryParams {
+  scenarioId?: string;
+  service?: string;
+  traceId?: string;
+  logql?: string;
+  limit?: number;
+}
+
+export interface TracesQueryParams {
+  scenarioId?: string;
+  service?: string;
+  traceId?: string;
+  traceql?: string;
+  limit?: number;
+}
+
 // 2. Driven Port: MetricsQuery
 export interface MetricsQuery {
   readonly adapterName: string;
-  queryMetrics(params: {
-    scenarioId?: string;
-    service?: string;
-    metricName?: string;
-    promql?: string;
-    limit?: number;
-  }): Promise<{ series: MetricSeries[]; degraded?: boolean; error?: string }>;
-  queryRequests(params: {
-    scenarioId?: string;
-    service?: string;
-    limit?: number;
-  }): Promise<{ requests: RequestObservation[]; degraded?: boolean; error?: string }>;
+  queryMetrics(params: MetricsQueryParams): Promise<{ series: MetricSeries[] } & TelemetryQueryMeta>;
+  queryRequests(params: RequestsQueryParams): Promise<{ requests: RequestObservation[] } & TelemetryQueryMeta>;
 }
 
 // 3. Driven Port: LogQuery
 export interface LogQuery {
   readonly adapterName: string;
-  queryLogs(params: {
-    scenarioId?: string;
-    service?: string;
-    traceId?: string;
-    logql?: string;
-    limit?: number;
-  }): Promise<{ logs: LogLine[]; degraded?: boolean; error?: string }>;
+  queryLogs(params: LogsQueryParams): Promise<{ logs: LogLine[] } & TelemetryQueryMeta>;
 }
 
 // 4. Driven Port: TraceQuery
 export interface TraceQuery {
   readonly adapterName: string;
-  queryTraces(params: {
-    scenarioId?: string;
-    service?: string;
-    traceId?: string;
-    traceql?: string;
-    limit?: number;
-  }): Promise<{ spans: TraceSpan[]; degraded?: boolean; error?: string }>;
+  queryTraces(params: TracesQueryParams): Promise<{ spans: TraceSpan[] } & TelemetryQueryMeta>;
+}
+
+// Groups telemetry queries into one analysis cycle so outbound load can be bounded and measured.
+export interface TelemetryCycleTracker {
+  beginCycle(label: string): void;
+  endCycle(): void;
 }
 
 // 5. Driven Port: ChangeEvent
@@ -238,6 +268,8 @@ export interface Notification {
 // 9. Driven Port: AuditStore
 export interface AuditStore {
   isHealthy(): Promise<boolean>;
+  /** Write probe: true only if the store accepts a durable write right now. */
+  isWritable(): Promise<boolean>;
   saveTelemetryBundle(bundle: TelemetryBundle): Promise<void>;
   getTelemetryBundle(scenarioId: string): Promise<TelemetryBundle | null>;
   saveIncident(incident: Incident): Promise<void>;
