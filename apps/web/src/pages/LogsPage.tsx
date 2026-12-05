@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { RefreshCwIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { SCENARIO_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
@@ -325,7 +326,7 @@ export function LogsPage() {
   }, [category, filteredLogs, t])
 
   return (
-    <div className="animate-in fade-in duration-200 flex flex-col gap-6">
+    <div className="animate-in fade-in duration-200 flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-0.5">
           <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.logsTitle)}</h1>
@@ -352,11 +353,13 @@ export function LogsPage() {
           </Button>
           <Button
             type="button"
-            size="sm"
+            size="icon-sm"
             variant="outline"
+            aria-label={t(UI_TEXT.logsRefreshBtn)}
+            title={t(UI_TEXT.logsRefreshBtn)}
             onClick={() => void loadLogs()}
           >
-            {t(UI_TEXT.logsRefreshBtn)}
+            <RefreshCwIcon className="size-4" />
           </Button>
         </div>
       </div>
@@ -496,58 +499,84 @@ export function LogsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredLogs.map((item) => (
-                    <TableRow key={item.id}>
-                      <TableCell className="truncate font-mono text-xs tabular-nums">
-                        {item.timestamp}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline">{item.category}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            item.level === "ERROR" || item.level === "BLOCKED"
-                              ? "destructive"
-                              : item.level === "WARN"
-                                ? "secondary"
-                                : "outline"
-                          }
-                        >
-                          {item.level}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="truncate font-mono text-xs">
-                        {item.source}
-                      </TableCell>
-                      <TableCell className="min-w-0 whitespace-normal break-words text-sm">
-                        <div className="flex flex-col gap-1">
-                          <span>{item.message}</span>
-                          {(item.traceId || item.responseFlags || item.incidentId) && (
-                            <span className="font-mono text-xs text-muted-foreground">
-                              {[
-                                item.incidentId ? `inc:${item.incidentId}` : null,
-                                item.responseFlags ? `flag:${item.responseFlags}` : null,
-                                item.traceId ? `trace:${item.traceId.slice(0, 12)}` : null,
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </span>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setInspected(item)}
-                        >
-                          {t(UI_TEXT.inspectAction)}
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {filteredLogs.map((item) => {
+                    const categoryStyle =
+                      item.category === "service"
+                        ? "bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                        : item.category === "worker"
+                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                          : item.category === "audit"
+                            ? "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
+                            : item.category === "agent"
+                              ? "bg-purple-500/10 text-purple-600 dark:text-purple-400"
+                              : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                    const levelStyle =
+                      item.level === "ERROR" || item.level === "BLOCKED"
+                        ? "bg-red-500/15 text-red-600 dark:text-red-400"
+                        : item.level === "WARN"
+                          ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                          : "bg-sky-500/10 text-sky-600 dark:text-sky-400"
+                    const rowAccent =
+                      item.level === "ERROR" || item.level === "BLOCKED"
+                        ? "bg-red-500/[0.03]"
+                        : item.level === "WARN"
+                          ? "bg-amber-500/[0.03]"
+                          : undefined
+                    return (
+                      <TableRow key={item.id} className={rowAccent}>
+                        <TableCell className="truncate font-mono text-xs tabular-nums text-muted-foreground">
+                          {item.timestamp}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="secondary" className={categoryStyle}>
+                            {item.category}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="secondary" className={levelStyle}>
+                            {item.level}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="truncate font-mono text-xs font-medium text-foreground">
+                          {item.source}
+                        </TableCell>
+                        <TableCell className="min-w-0 whitespace-normal break-words text-sm">
+                          <div className="flex flex-col gap-1.5">
+                            <span>{item.message}</span>
+                            {(item.traceId || item.responseFlags || item.incidentId) && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {item.incidentId && (
+                                  <Badge variant="secondary" className="font-mono text-[11px] bg-primary/10 text-primary">
+                                    {item.incidentId}
+                                  </Badge>
+                                )}
+                                {item.responseFlags && (
+                                  <Badge variant="secondary" className="font-mono text-[11px] bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                                    {item.responseFlags}
+                                  </Badge>
+                                )}
+                                {item.traceId && (
+                                  <Badge variant="secondary" className="font-mono text-[11px]">
+                                    {item.traceId.slice(0, 12)}
+                                  </Badge>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setInspected(item)}
+                          >
+                            {t(UI_TEXT.inspectAction)}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
                 </TableBody>
               </Table>
           )}

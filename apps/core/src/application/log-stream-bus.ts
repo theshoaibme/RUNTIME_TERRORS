@@ -27,6 +27,8 @@ type StreamListener = (event: StreamEvent) => void;
 
 export class LogStreamBus {
   private readonly listeners = new Set<StreamListener>();
+  private readonly recentUnifiedLogs: UnifiedLogRecord[] = [];
+  private readonly maxRecent = 200;
 
   subscribe(listener: StreamListener): () => void {
     this.listeners.add(listener);
@@ -35,7 +37,17 @@ export class LogStreamBus {
     };
   }
 
+  listRecentUnifiedLogs(): UnifiedLogRecord[] {
+    return [...this.recentUnifiedLogs];
+  }
+
   publish(event: StreamEvent): void {
+    if (event.type === 'unified_log') {
+      this.recentUnifiedLogs.unshift(event.entry);
+      if (this.recentUnifiedLogs.length > this.maxRecent) {
+        this.recentUnifiedLogs.length = this.maxRecent;
+      }
+    }
     for (const listener of this.listeners) {
       try {
         listener(event);

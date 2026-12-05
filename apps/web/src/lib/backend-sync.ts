@@ -520,15 +520,17 @@ export async function markAllNotificationsReadApi(): Promise<void> {
   await apiFetch("/notifications/read-all", { method: "POST" })
 }
 
-export async function fetchBackendState(): Promise<{
+export async function fetchBackendState(activeIncidentId?: string): Promise<{
   services: ServiceBudget[]
   incidents: ScenarioIncident[]
   alerts: PlatformAlert[]
   notifications: NotificationItem[]
   reasoningAdapter: ReasoningAdapter
   telemetryAdapter: TelemetryAdapter
+  strictLiveMode: boolean
+  killSwitchActive: boolean
 }> {
-  const [svcRes, incRes, alertRes, notifRes, adpRes] = await Promise.all([
+  const [svcRes, incRes, alertRes, notifRes, adpRes, cfgRes] = await Promise.all([
     apiFetch<{ services: BackendService[] }>("/services"),
     apiFetch<{ incidents: BackendIncident[] }>("/incidents"),
     apiFetch<{ alerts: BackendAlert[] }>("/alerts"),
@@ -538,10 +540,18 @@ export async function fetchBackendState(): Promise<{
     apiFetch<{ adapters: { reasoning?: string; metrics?: string; telemetry?: string } }>(
       "/adapter-switch"
     ),
+    apiFetch<{ strictLiveMode?: boolean; killSwitchActive?: boolean }>("/config/platform").catch(() => ({
+      strictLiveMode: false,
+      killSwitchActive: false,
+    })),
   ])
 
+  const rawIncidents = incRes.incidents ?? []
   const detailed = await Promise.all(
-    (incRes.incidents ?? []).map(async (inc) => {
+    rawIncidents.map(async (inc, idx) => {
+      if (idx >= 5 && inc.id !== activeIncidentId) {
+        return { incident: inc, history: [], trajectory: [] }
+      }
       try {
         return await apiFetch<{
           incident: BackendIncident
@@ -656,8 +666,8 @@ export async function fetchBackendState(): Promise<{
       },
       isActuallyBurning: (sli.singleWindowBurnRate5m ?? 0) >= 14.4,
       isAutoFixSafe: mappedPlan.some((p) => !p.requiresApproval),
-      budgetRemainingPct: Number((sli.errorBudgetRemainingPercent ?? 100).toFixed(1)),
-      budgetConsumedPct: Number((sli.errorBudgetConsumedPercent ?? 0).toFixed(1)),
+      budgetRemainingPct: Number((sli.errorBudgetRemainingPercent ?? 100).toFixed(2)),
+      budgetConsumedPct: Number((sli.errorBudgetConsumedPercent ?? 0).toFixed(2)),
       retryAmplification: Number((sli.retryAmplificationFactor ?? 1).toFixed(2)),
       requestBreakdown: {
         totalRawRequests: totalRaw,
@@ -749,7 +759,16 @@ export async function fetchBackendState(): Promise<{
   const telemetryAdapter: TelemetryAdapter =
     rawTelemetry === "live" || rawTelemetry === "live-otel" ? "live" : "fixture"
 
-  return { services, incidents, alerts, notifications, reasoningAdapter, telemetryAdapter }
+  return {
+    services,
+    incidents,
+    alerts,
+    notifications,
+    reasoningAdapter,
+    telemetryAdapter,
+    strictLiveMode: Boolean(cfgRes?.strictLiveMode),
+    killSwitchActive: Boolean(cfgRes?.killSwitchActive),
+  }
 }
 
 let activeFrontendRole: RoleId = "sre"
@@ -776,10 +795,12 @@ export async function postBackendAction(
   path: string,
   method = "POST",
   body?: unknown,
-  roleOverride?: RoleId
+  roleOverride?: RoleId,
+  timeoutMs?: number
 ) {
   return apiFetch<unknown>(path, {
     method,
+    timeoutMs,
     headers: {
       "X-Actor-Role": toBackendRole(roleOverride ?? activeFrontendRole),
     },

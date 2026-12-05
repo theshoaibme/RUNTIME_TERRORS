@@ -6,6 +6,16 @@ import { STAT_TONE } from "@/lib/status-styles"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
   Card,
   CardContent,
   CardFooter,
@@ -41,14 +51,25 @@ export function OverviewPage() {
   const {
     activeScenario,
     services,
+    scenarios,
     role,
     degradedMode,
+    strictLiveMode,
+    agentBusy,
     setActiveNav,
     replayScenario,
+    emulateCustomIncident,
     approveAction,
   } = useOps()
 
   const [selectedCode, setSelectedCode] = useState(activeScenario.code || "A")
+  const [emulateOpen, setEmulateOpen] = useState(false)
+  const [emuServiceId, setEmuServiceId] = useState(services[0]?.id ?? "edge-gateway")
+  const [emuErrorRate, setEmuErrorRate] = useState("12")
+  const [emuLatency, setEmuLatency] = useState("850")
+  const [emuChangeObject, setEmuChangeObject] = useState("edge-gateway")
+  const [emuChangeField, setEmuChangeField] = useState("spec.replicas")
+  const [emuSummary, setEmuSummary] = useState("")
   const scenarioCodes = Object.keys(SCENARIO_LABELS)
 
   const pendingApprovalAction = activeScenario.plan.find(
@@ -57,7 +78,7 @@ export function OverviewPage() {
   const gitOpsGate = activeScenario.safetyGates.find((g) => g.id === "g3")
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {/* Active Scenario Header + 18-Scenario Replay Control */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
@@ -66,32 +87,149 @@ export function OverviewPage() {
               {activeScenario.severity}
             </Badge>
             <Badge variant="outline">{t(STATUS_LABELS[activeScenario.status])}</Badge>
+            {strictLiveMode && scenarios.length === 0 && (
+              <Badge variant="secondary">{t(UI_TEXT.strictLiveEmptyBadge)}</Badge>
+            )}
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">{t(activeScenario.title)}</h1>
         </div>
 
         <TourTarget tourId="scenario-replay" className="flex flex-wrap items-center gap-2">
-          <Select value={selectedCode} onValueChange={(v) => v && setSelectedCode(v)}>
-            <SelectTrigger className="w-64" aria-label={t(UI_TEXT.replayScenarioLabel)}>
-              <SelectValue>{t(SCENARIO_LABELS[selectedCode] ?? SCENARIO_LABELS.A)}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {scenarioCodes.map((code) => (
-                  <SelectItem key={code} value={code}>
-                    {t(SCENARIO_LABELS[code])}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-          <Button
-            size="sm"
-            disabled={degradedMode}
-            onClick={() => void replayScenario(selectedCode)}
-          >
-            {t(UI_TEXT.replayButton)}
-          </Button>
+          {!strictLiveMode && (
+            <>
+              <Select value={selectedCode} onValueChange={(v) => v && setSelectedCode(v)}>
+                <SelectTrigger className="w-64" aria-label={t(UI_TEXT.replayScenarioLabel)}>
+                  <SelectValue>{t(SCENARIO_LABELS[selectedCode] ?? SCENARIO_LABELS.A)}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {scenarioCodes.map((code) => (
+                      <SelectItem key={code} value={code}>
+                        {t(SCENARIO_LABELS[code])}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <Button
+                size="sm"
+                disabled={degradedMode}
+                onClick={() => void replayScenario(selectedCode)}
+              >
+                {t(UI_TEXT.replayButton)}
+              </Button>
+            </>
+          )}
+
+          <Dialog open={emulateOpen} onOpenChange={setEmulateOpen}>
+            <DialogTrigger
+              render={
+                <Button size="sm" variant="outline" disabled={degradedMode || agentBusy}>
+                  {t(UI_TEXT.emulateIncidentButton)}
+                </Button>
+              }
+            />
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>{t(UI_TEXT.emulateDialogTitle)}</DialogTitle>
+              </DialogHeader>
+              <div className="grid gap-3 py-2">
+                <div className="grid gap-1.5">
+                  <Label>{t(UI_TEXT.emulateServiceLabel)}</Label>
+                  <Select
+                    value={emuServiceId}
+                    onValueChange={(v) => {
+                      if (v) {
+                        setEmuServiceId(v)
+                        setEmuChangeObject(v)
+                      }
+                    }}
+                  >
+                    <SelectTrigger>
+                      <SelectValue>{emuServiceId}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {services.map((svc) => (
+                          <SelectItem key={svc.id} value={svc.id}>
+                            {svc.id}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-1.5">
+                    <Label>{t(UI_TEXT.emulateErrorRateLabel)}</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="0.5"
+                      value={emuErrorRate}
+                      onChange={(e) => setEmuErrorRate(e.target.value)}
+                    />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label>{t(UI_TEXT.emulateLatencyLabel)}</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      step="10"
+                      value={emuLatency}
+                      onChange={(e) => setEmuLatency(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-1.5">
+                    <Label>{t(UI_TEXT.emulateChangeObjectLabel)}</Label>
+                    <Input
+                      value={emuChangeObject}
+                      onChange={(e) => setEmuChangeObject(e.target.value)}
+                    />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label>{t(UI_TEXT.emulateChangeFieldLabel)}</Label>
+                    <Input
+                      value={emuChangeField}
+                      onChange={(e) => setEmuChangeField(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="grid gap-1.5">
+                  <Label>{t(UI_TEXT.emulateSummaryLabel)}</Label>
+                  <Input
+                    value={emuSummary}
+                    onChange={(e) => setEmuSummary(e.target.value)}
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button
+                  size="sm"
+                  disabled={agentBusy}
+                  onClick={async () => {
+                    const ok = await emulateCustomIncident({
+                      serviceId: emuServiceId,
+                      errorRatePct: Number(emuErrorRate) || 5,
+                      latencyP99Ms: Number(emuLatency) || 500,
+                      changeObject: emuChangeObject.trim() || emuServiceId,
+                      changeField: emuChangeField.trim() || "spec.replicas",
+                      summary: emuSummary.trim() || undefined,
+                    })
+                    if (ok) {
+                      setEmulateOpen(false)
+                      setEmuSummary("")
+                    }
+                  }}
+                >
+                  {agentBusy ? t(UI_TEXT.emulateRunningButton) : t(UI_TEXT.emulateSubmitButton)}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </TourTarget>
       </div>
 

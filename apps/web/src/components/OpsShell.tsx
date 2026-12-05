@@ -13,12 +13,9 @@ import {
   LayoutDashboardIcon,
   MoonIcon,
   ScrollTextIcon,
-  ShieldAlertIcon,
   ShieldCheckIcon,
   SunIcon,
   UserIcon,
-  WifiIcon,
-  WifiOffIcon,
 } from "lucide-react"
 import { useTheme } from "@/components/theme-provider"
 import { useLanguage } from "@/i18n/context"
@@ -30,6 +27,7 @@ import { BrandLogo } from "@/components/ops/BrandLogo"
 import { NotificationBellDrawer } from "@/components/ops/NotificationBellDrawer"
 import { HeaderGuideMenu, RoleGuideTourDialog } from "@/components/ops/RoleGuideTour"
 import { SidebarUserMenu } from "@/components/ops/SidebarUserMenu"
+import { SystemHealthDialog } from "@/components/ops/SystemHealthDialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   Breadcrumb,
@@ -40,11 +38,6 @@ import {
 } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
 import {
   Sidebar,
   SidebarContent,
@@ -92,11 +85,9 @@ export function OpsShell() {
   const {
     currentUser,
     role,
-    backendConnected,
     activeNav,
     setActiveNav,
     degradedMode,
-    autonomy,
   } = useOps()
 
   const [guideOpen, setGuideOpen] = useState(false)
@@ -264,61 +255,7 @@ export function OpsShell() {
               </>
             )}
             <div className="flex items-center gap-1">
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={
-                        backendConnected
-                          ? t(UI_TEXT.backendLiveBadge)
-                          : t(UI_TEXT.backendOfflineBadge)
-                      }
-                    />
-                  }
-                >
-                  {backendConnected ? (
-                    <WifiIcon className="text-emerald-600 dark:text-emerald-400" />
-                  ) : (
-                    <WifiOffIcon className="text-muted-foreground" />
-                  )}
-                </TooltipTrigger>
-                <TooltipContent side="bottom">
-                  {backendConnected ? t(UI_TEXT.backendLiveBadge) : t(UI_TEXT.backendOfflineBadge)}
-                </TooltipContent>
-              </Tooltip>
-
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={
-                        degradedMode
-                          ? t(UI_TEXT.degradedBadge)
-                          : autonomy === "L0"
-                            ? t(UI_TEXT.killSwitchActiveBadge)
-                            : `${autonomy} • ${t(UI_TEXT.liveHealthyBadge)}`
-                      }
-                    />
-                  }
-                >
-                  {degradedMode || autonomy === "L0" ? (
-                    <ShieldAlertIcon className="text-destructive" />
-                  ) : (
-                    <ShieldCheckIcon className="text-emerald-600 dark:text-emerald-400" />
-                  )}
-                </TooltipTrigger>
-                <TooltipContent side="bottom">
-                  {degradedMode
-                    ? t(UI_TEXT.degradedBadge)
-                    : autonomy === "L0"
-                      ? t(UI_TEXT.killSwitchActiveBadge)
-                      : `${autonomy} • ${t(UI_TEXT.liveHealthyBadge)}`}
-                </TooltipContent>
-              </Tooltip>
+              <SystemHealthDialog />
             </div>
           </div>
 

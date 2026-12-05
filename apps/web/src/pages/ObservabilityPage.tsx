@@ -53,6 +53,7 @@ export function ObservabilityPage() {
   const { t } = useLanguage()
   const { services, backendConnected } = useOps()
   const [health, setHealth] = useState<PlatformHealthPayload | null>(null)
+  const [healthSamples, setHealthSamples] = useState<Array<{ label: string; score: number; p99: number }>>([])
   const [alertRules, setAlertRules] = useState<BackendAlertRule[]>([])
 
   useEffect(() => {
@@ -62,7 +63,18 @@ export function ObservabilityPage() {
       void apiFetch<{ platformHealth: PlatformHealthPayload; alerts: BackendAlertRule[] }>("/alerts")
         .then((res) => {
           if (!active) return
-          if (res?.platformHealth) setHealth(res.platformHealth)
+          if (res?.platformHealth) {
+            const ph = res.platformHealth
+            setHealth(ph)
+            setHealthSamples((prev) => [
+              ...prev.slice(-11),
+              {
+                label: `T-${prev.length + 1}`,
+                score: ph.workerHealthy ? 100 : 20,
+                p99: ph.platformP99LatencyMs ?? 0,
+              },
+            ])
+          }
           if (Array.isArray(res?.alerts)) setAlertRules(res.alerts)
         })
         .catch(() => {
@@ -80,7 +92,7 @@ export function ObservabilityPage() {
   const workerHealthy = health?.workerHealthy !== false
 
   return (
-    <div className="animate-in fade-in duration-200 flex flex-col gap-6">
+    <div className="animate-in fade-in duration-200 flex flex-col gap-4">
       <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.obsPageTitle)}</h1>
 
       {/* 14B Platform Health Sparkline Stats */}
@@ -91,11 +103,14 @@ export function ObservabilityPage() {
           value={workerHealthy ? t(UI_TEXT.statusClear) : t(UI_TEXT.statusActive)}
           footnote={`${t(UI_TEXT.obsQueueDepthLabel)}: ${health?.queueDepth ?? 0}`}
           color={workerHealthy ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 25)"}
-          data={[
-            { label: "T-3", val: workerHealthy ? 95 : 30 },
-            { label: "T-2", val: workerHealthy ? 98 : 25 },
-            { label: "T-1", val: workerHealthy ? 100 : 20 },
-          ]}
+          data={
+            healthSamples.length >= 2
+              ? healthSamples.map((s) => ({ label: s.label, val: s.score }))
+              : [
+                  { label: "T-1", val: workerHealthy ? 100 : 20 },
+                  { label: "Now", val: workerHealthy ? 100 : 20 },
+                ]
+          }
           badge={{
             label: workerHealthy ? t(UI_TEXT.workerHealthyBadge) : t(UI_TEXT.workerStalledBadge),
             tone: workerHealthy ? "healthy" : "critical",
@@ -122,11 +137,14 @@ export function ObservabilityPage() {
           value={`${health?.platformP99LatencyMs ?? 0}ms`}
           threshold={300}
           color={(health?.platformErrorCount ?? 0) > 0 ? "oklch(0.62 0.22 25)" : "oklch(0.62 0.19 255)"}
-          data={[
-            { label: "T-3", val: Math.max(10, Math.round((health?.platformP99LatencyMs ?? 40) * 0.8)) },
-            { label: "T-2", val: Math.max(12, Math.round((health?.platformP99LatencyMs ?? 40) * 0.9)) },
-            { label: "T-1", val: health?.platformP99LatencyMs ?? 0 },
-          ]}
+          data={
+            healthSamples.length >= 2
+              ? healthSamples.map((s) => ({ label: s.label, val: s.p99 }))
+              : [
+                  { label: "T-1", val: health?.platformP99LatencyMs ?? 0 },
+                  { label: "Now", val: health?.platformP99LatencyMs ?? 0 },
+                ]
+          }
           badge={{
             label: `${health?.platformRequestCount ?? 0} req`,
             tone: (health?.platformErrorCount ?? 0) > 0 ? "critical" : "healthy",

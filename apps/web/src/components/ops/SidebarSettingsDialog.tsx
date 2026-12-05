@@ -97,6 +97,7 @@ export function SidebarSettingsDialog({
   const [llmHasKey, setLlmHasKey] = useState(false)
 
   useEffect(() => {
+    if (open === false) return
     try {
       localStorage.removeItem("chabagan-ops-llm-client")
     } catch {
@@ -116,7 +117,7 @@ export function SidebarSettingsDialog({
       .catch(() => {
         // backend offline
       })
-  }, [])
+  }, [open])
 
   const handleSaveLlm = async () => {
     try {

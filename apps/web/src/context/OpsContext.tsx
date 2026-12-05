@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react"
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { INITIAL_ALERTS, INITIAL_SCENARIOS, INITIAL_SERVICES } from "@/data/scenarios"
 import { INITIAL_USERS } from "@/data/users"
 import { useLanguage } from "@/i18n/context"
@@ -79,6 +79,9 @@ interface OpsContextValue extends OpsState {
   currentUser: UserAccount | null
   role: RoleId
   backendConnected: boolean
+  strictLiveMode: boolean
+  killSwitchActive: boolean
+  agentBusy: boolean
   liveSamples: LiveSample[]
   activeScenario: ScenarioIncident
   computedSli: ComputedSli
@@ -89,12 +92,6 @@ interface OpsContextValue extends OpsState {
   setActiveNav: (nav: NavSection) => void
   loginWithCredentials: (email: string, password: string) => boolean
   loginAsDemoUser: (userId: string) => void
-  loginWithGitToken: (params: {
-    provider: "github" | "gitlab" | "gitea" | "bitbucket" | "custom"
-    baseUrl?: string
-    token: string
-    role?: RoleId
-  }) => Promise<{ ok: boolean; message?: string }>
   logout: () => void
   updateProfile: (patch: {
     nameBn: string
@@ -105,9 +102,18 @@ interface OpsContextValue extends OpsState {
   }) => void
   setAutonomy: (level: AutonomyLevel) => void
   triggerKillSwitch: () => void
+  clearKillSwitch: () => Promise<void>
   setDegradedMode: (enabled: boolean) => void
   setActiveScenarioId: (id: string) => void
   replayScenario: (code: string) => Promise<void>
+  emulateCustomIncident: (input: {
+    serviceId: string
+    errorRatePct: number
+    latencyP99Ms: number
+    changeObject?: string
+    changeField?: string
+    summary?: string
+  }) => Promise<boolean>
   runAgentOnActive: () => Promise<void>
   updateExclusions: (patch: Partial<ExclusionConfig>) => void
   approveAction: (actionId: string) => void
@@ -199,21 +205,86 @@ function loadInitialState(): OpsState {
   }
 }
 
+const EMPTY_LIVE_SCENARIO: ScenarioIncident = {
+  id: "NONE",
+  code: "LIVE",
+  title: { bn: "কোনো সক্রিয় ঘটনা নেই", en: "No active incidents" },
+  service: "edge-gateway",
+  severity: "SEV-3",
+  severityReason: { bn: "কোনো সক্রিয় ত্রুটি নেই", en: "No active faults" },
+  isActuallyBurning: false,
+  isAutoFixSafe: true,
+  status: "RESOLVED",
+  budgetRemainingPct: 100,
+  budgetConsumedPct: 0,
+  retryAmplification: 1,
+  plainSummary: {
+    bn: "লাইভ মোড চালু আছে এবং কোনো সক্রিয় ঘটনা পাওয়া যায়নি।",
+    en: "Strict live mode is active with zero active incidents.",
+  },
+  requestBreakdown: {
+    totalRawRequests: 0,
+    rawFailedRequests: 0,
+    canaryRequests: 0,
+    canaryFailedRequests: 0,
+    rateLimitedRequests: 0,
+    duplicateRetryRequests: 0,
+    userVisibleFailedRequests: 0,
+  },
+  attribution: {
+    hasCause: false,
+    objectKind: "service",
+    objectName: "none",
+    field: "status",
+    previousValue: "ok",
+    currentValue: "ok",
+    commitSha: "—",
+    author: "system",
+    committedAt: "—",
+    plainReason: { bn: "কোনো ত্রুটি শনাক্ত হয়নি", en: "No faults detected" },
+    ruledOut: [],
+    evidenceMetric: "—",
+    evidenceLog: "—",
+    evidenceTrace: "—",
+    evidenceQuery: "—",
+  },
+  affectedRoutes: [],
+  safetyGates: [],
+  plan: [],
+  trajectory: [],
+  history: [],
+  verifiedRecovered: true,
+}
+
 export function OpsProvider({ children }: { children: React.ReactNode }) {
   const { t } = useLanguage()
   const [state, setState] = useState<OpsState>(loadInitialState)
   const [backendConnected, setBackendConnected] = useState(false)
+  const [strictLiveMode, setStrictLiveMode] = useState(false)
+  const [killSwitchActive, setKillSwitchActive] = useState(false)
+  const [agentBusy, setAgentBusy] = useState(false)
   const [liveSamples, setLiveSamples] = useState<LiveSample[]>([])
+  const activeScenarioIdRef = useRef(state.activeScenarioId)
+  useEffect(() => {
+    activeScenarioIdRef.current = state.activeScenarioId
+  }, [state.activeScenarioId])
 
-  const syncFromBackend = async (preferScenarioCode?: string) => {
+  const syncFromBackend = async (preferScenarioCode?: string, targetIncidentId?: string) => {
     try {
-      let data = await fetchBackendState()
-      if (data.incidents.length === 0) {
+      let data = await fetchBackendState(targetIncidentId ?? activeScenarioIdRef.current)
+      setStrictLiveMode(data.strictLiveMode)
+      setKillSwitchActive(data.killSwitchActive)
+      if (data.incidents.length === 0 && !data.strictLiveMode) {
         await postBackendAction("/scenarios/A/replay", "POST", {})
-        data = await fetchBackendState()
+        data = await fetchBackendState(targetIncidentId ?? activeScenarioIdRef.current)
+        setKillSwitchActive(data.killSwitchActive)
       }
       setState((p) => {
-        const nextScenarios = data.incidents.length > 0 ? data.incidents : p.scenarios
+        const nextScenarios = data.strictLiveMode
+          ? data.incidents
+          : data.incidents.length > 0
+            ? data.incidents
+            : p.scenarios
         const preferred = preferScenarioCode
           ? nextScenarios.find((i) => i.code.toUpperCase() === preferScenarioCode.toUpperCase())
           : undefined
@@ -221,27 +292,40 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
           ? preferred.id
           : data.incidents.length > 0 && !data.incidents.some((i) => i.id === p.activeScenarioId)
             ? data.incidents[0].id
-            : p.activeScenarioId
+            : data.strictLiveMode && nextScenarios.length === 0
+              ? "NONE"
+              : p.activeScenarioId
         const active = nextScenarios.find((s) => s.id === nextId) ?? nextScenarios[0]
         const activeCount = nextScenarios.filter((s) => s.status !== "RESOLVED").length
-        const errPct =
-          (active.requestBreakdown.userVisibleFailedRequests /
-            Math.max(1, active.requestBreakdown.totalRawRequests)) *
-          100
-        const sli = Number(Math.max(0, 100 - errPct).toFixed(2))
-        const burnRate = Number(
-          (errPct / Math.max(0.01, 100 - p.exclusions.sloObjective)).toFixed(1)
-        )
-        setLiveSamples((prev) => [
-          ...prev.slice(-7),
-          { sli, budget: active.budgetRemainingPct, burnRate, activeCount },
-        ])
+        if (active) {
+          const errPct =
+            (active.requestBreakdown.userVisibleFailedRequests /
+              Math.max(1, active.requestBreakdown.totalRawRequests)) *
+            100
+          const sli = Number(Math.max(0, 100 - errPct).toFixed(2))
+          const burnRate = Number(
+            (errPct / Math.max(0.01, 100 - p.exclusions.sloObjective)).toFixed(1)
+          )
+          setLiveSamples((prev) => [
+            ...prev.slice(-11),
+            { sli, budget: active.budgetRemainingPct, burnRate, activeCount },
+          ])
+        } else {
+          setLiveSamples((prev) => [
+            ...prev.slice(-11),
+            { sli: 100, budget: 100, burnRate: 0, activeCount: 0 },
+          ])
+        }
         return {
           ...p,
           services: data.services.length > 0 ? data.services : p.services,
           scenarios: nextScenarios,
           activeScenarioId: nextId,
-          alerts: data.alerts.length > 0 ? data.alerts : p.alerts,
+          alerts: data.strictLiveMode
+            ? data.alerts
+            : data.alerts.length > 0
+              ? data.alerts
+              : p.alerts,
           notifications: data.notifications,
           reasoningAdapter: data.reasoningAdapter,
           telemetryAdapter: data.telemetryAdapter,
@@ -273,14 +357,20 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  const showBackendError = (err: unknown) => {
+    if (err instanceof ApiError) {
+      toast.add({ title: `${err.status}: ${err.message}`, type: "error" })
+      return
+    }
+    toast.add({ title: t(UI_TEXT.toastNetworkError), type: "error" })
+  }
+
   const runBackendSync = (fn: () => Promise<unknown>) => {
     if (!backendConnected) return
     void fn()
       .then(() => syncFromBackend())
       .catch((err) => {
-        if (err instanceof ApiError) {
-          toast.add({ title: `${err.status}: ${err.message}`, type: "error" })
-        }
+        showBackendError(err)
         void syncFromBackend()
       })
   }
@@ -301,7 +391,10 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   }, [role])
 
   const activeScenario = useMemo(
-    () => state.scenarios.find((s) => s.id === state.activeScenarioId) ?? state.scenarios[0],
+    () =>
+      state.scenarios.find((s) => s.id === state.activeScenarioId) ??
+      state.scenarios[0] ??
+      EMPTY_LIVE_SCENARIO,
     [state.scenarios, state.activeScenarioId]
   )
 
@@ -414,11 +507,15 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   // Sync URL on mount, auth state change, or disallowed route for active role
   useEffect(() => {
     if (typeof window === "undefined") return
+    const path = window.location.pathname
+    if (path === "/docs" || path === "/api-docs") return
     if (!currentUser) {
-      syncUrlPath(LOGIN_PATH, true)
+      if (path !== "/" && path !== LOGIN_PATH) {
+        syncUrlPath(LOGIN_PATH, true)
+      }
       return
     }
-    const { nav, known } = pathToNav(window.location.pathname)
+    const { nav, known } = pathToNav(path)
     if (!known) {
       syncUrlPath(NAV_TO_PATH[state.activeNav] ?? NAV_TO_PATH.overview, true)
       return
@@ -456,11 +553,15 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined") return
     const handlePopState = () => {
+      const path = window.location.pathname
+      if (path === "/docs" || path === "/api-docs") return
       if (!currentUser) {
-        syncUrlPath(LOGIN_PATH, true)
+        if (path !== "/" && path !== LOGIN_PATH) {
+          syncUrlPath(LOGIN_PATH, true)
+        }
         return
       }
-      const { nav, known } = pathToNav(window.location.pathname)
+      const { nav, known } = pathToNav(path)
       if (!known || !canRoleAccessNav(role, nav)) {
         syncUrlPath(NAV_TO_PATH.overview, true)
         setState((p) => ({ ...p, activeNav: "overview" }))
@@ -518,52 +619,6 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
       return next
     })
-  }
-
-  const loginWithGitToken = async (params: {
-    provider: "github" | "gitlab" | "gitea" | "bitbucket" | "custom"
-    baseUrl?: string
-    token: string
-    role?: RoleId
-  }): Promise<{ ok: boolean; message?: string }> => {
-    try {
-      const res = (await postBackendAction("/auth/git", "POST", {
-        provider: params.provider,
-        baseUrl: params.baseUrl?.trim() || undefined,
-        token: params.token.trim(),
-        role: params.role ? toBackendRole(params.role) : undefined,
-      })) as {
-        authenticated: boolean
-        user: { id: string; name: string; email: string; provider: string }
-      }
-      if (!res?.authenticated || !res.user) {
-        return { ok: false, message: "Git authentication failed" }
-      }
-      const assignedRole: RoleId = params.role ?? "platform"
-      const newUser: UserAccount = {
-        id: res.user.id,
-        name: { bn: res.user.name, en: res.user.name },
-        email: res.user.email,
-        password: "",
-        role: assignedRole,
-        team: `GIT-${res.user.provider.toUpperCase()}`,
-        phone: "",
-      }
-      localStorage.setItem(USER_STORAGE_KEY, newUser.id)
-      syncUrlPath(NAV_TO_PATH.overview)
-      setState((p) => {
-        const exists = p.users.some((u) => u.id === newUser.id)
-        const users = exists
-          ? p.users.map((u) => (u.id === newUser.id ? newUser : u))
-          : [newUser, ...p.users]
-        const next = { ...p, users, currentUserId: newUser.id, activeNav: "overview" as const }
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-        return next
-      })
-      return { ok: true }
-    } catch (err) {
-      return { ok: false, message: err instanceof Error ? err.message : "Git authentication failed" }
-    }
   }
 
   const logout = () => {
@@ -641,12 +696,36 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       ),
     }))
     notifyKey("toastKillSwitch", "error")
+    setKillSwitchActive(true)
     runBackendSync(() =>
       postBackendAction("/agent/kill-switch", "POST", {
         active: true,
         actor: currentUser?.email ?? role,
       })
     )
+  }
+
+  const clearKillSwitch = async () => {
+    if (blockIfReadOnly()) return
+    if (agentBusy) return
+    if (!backendConnected) {
+      setKillSwitchActive(false)
+      return
+    }
+    setAgentBusy(true)
+    try {
+      await postBackendAction("/agent/kill-switch", "POST", {
+        active: false,
+        actor: currentUser?.email ?? role,
+      })
+      setKillSwitchActive(false)
+      await syncFromBackend()
+      notifyKey("toastKillSwitchCleared", "success")
+    } catch (err) {
+      showBackendError(err)
+    } finally {
+      setAgentBusy(false)
+    }
   }
 
   const setDegradedMode = (degradedMode: boolean) => {
@@ -656,6 +735,9 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
 
   const setActiveScenarioId = (activeScenarioId: string) => {
     setState((p) => ({ ...p, activeScenarioId }))
+    if (backendConnected) {
+      void syncFromBackend(undefined, activeScenarioId)
+    }
   }
 
   const replayScenario = async (code: string) => {
@@ -666,9 +748,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         await syncFromBackend(code)
         notifyKey("toastScenarioReplayed", "success")
       } catch (err) {
-        if (err instanceof ApiError) {
-          toast.add({ title: `${err.status}: ${err.message}`, type: "error" })
-        }
+        showBackendError(err)
       }
       return
     }
@@ -679,20 +759,52 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     notifyKey("toastScenarioReplayed", "info")
   }
 
+  const emulateCustomIncident = async (input: {
+    serviceId: string
+    errorRatePct: number
+    latencyP99Ms: number
+    changeObject?: string
+    changeField?: string
+    summary?: string
+  }): Promise<boolean> => {
+    if (blockIfReadOnly()) return false
+    if (!backendConnected) {
+      showBackendError(new Error("Offline"))
+      return false
+    }
+    setAgentBusy(true)
+    try {
+      const res = (await postBackendAction("/emulate", "POST", input)) as {
+        incidents?: Array<{ scenarioId?: string }>
+      }
+      const createdCode = res?.incidents?.[0]?.scenarioId
+      await syncFromBackend(createdCode)
+      notifyKey("toastEmulated", "success")
+      return true
+    } catch (err) {
+      showBackendError(err)
+      return false
+    } finally {
+      setAgentBusy(false)
+    }
+  }
+
   const runAgentOnActive = async () => {
     if (blockIfReadOnly()) return
+    if (agentBusy) return
     if (!backendConnected) {
       notifyKey("toastAgentRan", "info")
       return
     }
+    setAgentBusy(true)
     try {
-      await postBackendAction(`/incidents/${activeScenario.id}/agent/run`, "POST", {})
+      await postBackendAction(`/incidents/${activeScenario.id}/agent/run`, "POST", {}, undefined, 35000)
       await syncFromBackend()
       notifyKey("toastAgentRan", "success")
     } catch (err) {
-      if (err instanceof ApiError) {
-        toast.add({ title: `${err.status}: ${err.message}`, type: "error" })
-      }
+      showBackendError(err)
+    } finally {
+      setAgentBusy(false)
     }
   }
 
@@ -1114,26 +1226,37 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     )
   }
 
-  const resetDemo = () => {
+  const resetDemo = async () => {
     if (blockIfReadOnly()) return
     localStorage.removeItem(STORAGE_KEY)
+    setLiveSamples([])
+    setKillSwitchActive(false)
+    if (backendConnected) {
+      try {
+        await postBackendAction("/admin/reset", "POST", {})
+        await syncFromBackend()
+        notifyKey("toastDemoReset", "info")
+      } catch (err) {
+        showBackendError(err)
+      }
+      return
+    }
     setState((p) => ({
       activeNav: "overview",
       currentUserId: p.currentUserId,
       users: INITIAL_USERS,
       autonomy: "L2",
-      reasoningAdapter: "llm",
-      telemetryAdapter: "fixture",
+      reasoningAdapter: strictLiveMode ? "rules" : "llm",
+      telemetryAdapter: strictLiveMode ? "live" : "fixture",
       degradedMode: false,
-      activeScenarioId: INITIAL_SCENARIOS[0].id,
+      activeScenarioId: strictLiveMode ? "NONE" : INITIAL_SCENARIOS[0].id,
       exclusions: DEFAULT_EXCLUSIONS,
-      scenarios: INITIAL_SCENARIOS,
-      services: INITIAL_SERVICES,
-      alerts: INITIAL_ALERTS,
+      scenarios: strictLiveMode ? [] : INITIAL_SCENARIOS,
+      services: strictLiveMode ? p.services : INITIAL_SERVICES,
+      alerts: strictLiveMode ? [] : INITIAL_ALERTS,
       notifications: [],
     }))
     notifyKey("toastDemoReset", "info")
-    runBackendSync(() => postBackendAction("/admin/reset", "POST"))
   }
 
   const unreadNotificationCount = useMemo(
@@ -1176,20 +1299,24 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         currentUser,
         role,
         backendConnected,
+        strictLiveMode,
+        killSwitchActive,
+        agentBusy,
         liveSamples,
         activeScenario,
         computedSli,
         setActiveNav,
         loginWithCredentials,
         loginAsDemoUser,
-        loginWithGitToken,
         logout,
         updateProfile,
         setAutonomy,
         triggerKillSwitch,
+        clearKillSwitch,
         setDegradedMode,
         setActiveScenarioId,
         replayScenario,
+        emulateCustomIncident,
         runAgentOnActive,
         updateExclusions,
         approveAction,

@@ -1,14 +1,57 @@
+# Dependencies & Package Managers
 node_modules/
+.pnp
+.pnp.js
+
+# Build & Cache Outputs
 dist/
+build/
 .turbo/
+.vite/
+*.tsbuildinfo
+coverage/
+.nyc_output/
+
+# Rust Build Artifacts
+target/
+**/target/
+**/*.rs.bk
+
+# Environment & Secrets (keep *.example)
 .env
+.env.local
+.env.*.local
+!.env.example
+!.env.production.example
+
+# Local Databases & Runtime Data
 /data/
 *.db
 *.db-wal
 *.db-shm
-.DS_Store
-.agents/
-skills-lock.json
+*.sqlite
+*.sqlite3
 
-# Generated demo videos
+# Logs
+logs/
+*.log
+npm-debug.log*
+bun-debug.log*
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# AI Agent Tooling & Generated Outputs
+.agents/
+.claude/
+.cursor/
+.gemini/
+.opencode/
+.mcp.json
+opencode.json
+skills-lock.json
 output/

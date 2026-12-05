@@ -426,7 +426,7 @@ export function RadialTrafficClockCard({
                 strokeDashoffset={arc.dashOffset}
                 strokeOpacity={hoveredId && hoveredId !== arc.id ? 0.3 : 1}
                 transform="rotate(-90 120 120)"
-                className="transition-opacity duration-200"
+                className="transition-all duration-300 ease-out"
               />
             ))}
 
@@ -437,6 +437,7 @@ export function RadialTrafficClockCard({
               fill="var(--background)"
               stroke="var(--foreground)"
               strokeWidth="2.5"
+              className="transition-all duration-300 ease-out"
             />
 
             {Array.from({ length: spokesCount }).map((_, idx) => {
@@ -462,6 +463,10 @@ export function RadialTrafficClockCard({
                   strokeLinecap="round"
                   strokeOpacity={dimmed ? 0.25 : 0.9}
                   className="transition-opacity duration-200"
+                  style={{
+                    transformOrigin: "120px 120px",
+                    animation: `flower-spoke-bloom 260ms cubic-bezier(0.22, 1, 0.36, 1) ${idx * 14}ms both`,
+                  }}
                   onMouseEnter={() => seg && setHoveredId(seg.id)}
                   onMouseLeave={() => setHoveredId(null)}
                 />

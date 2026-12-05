@@ -1,54 +1,73 @@
+import { useMemo } from "react"
 import { useLanguage } from "@/i18n/context"
 import { UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
-import { SparklineMiniLineCard } from "@/components/ops/SparklineStats"
+import {
+  SparklineCapsuleBarsCard,
+  SparklineDottedAreaCard,
+  SparklineMiniLineCard,
+  SparklineThresholdCard,
+} from "@/components/ops/SparklineStats"
 
 export function KpiSparklineGrid() {
   const { t } = useLanguage()
   const { activeScenario, computedSli, scenarios, liveSamples, exclusions } = useOps()
 
-  const activeCount = scenarios.filter((s) => s.status !== "RESOLVED").length
+  const activeCount = useMemo(
+    () => scenarios.filter((s) => s.status !== "RESOLVED").length,
+    [scenarios]
+  )
   const resolvedCount = scenarios.length - activeCount
 
-  const sliSeries =
-    liveSamples.length >= 2
-      ? liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: s.sli }))
-      : [
-          { label: "T-3", val: Number(Math.min(100, computedSli.sliSuccessPct + 2.4).toFixed(2)) },
-          { label: "T-2", val: Number(Math.min(100, computedSli.sliSuccessPct + 1.1).toFixed(2)) },
-          { label: "T-1", val: computedSli.sliSuccessPct },
-        ]
-
-  const budgetSeries =
-    liveSamples.length >= 2
-      ? liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: s.budget }))
-      : [
-          { label: "T-3", val: Number(Math.min(100, activeScenario.budgetRemainingPct + 8).toFixed(1)) },
-          { label: "T-2", val: Number(Math.min(100, activeScenario.budgetRemainingPct + 3).toFixed(1)) },
-          { label: "T-1", val: activeScenario.budgetRemainingPct },
-        ]
-
-  const burnSeries =
-    liveSamples.length >= 2
-      ? liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: s.burnRate }))
-      : [
-          { label: "T-3", val: Number(Math.max(0.1, computedSli.burnRate * 0.4).toFixed(1)) },
-          { label: "T-2", val: Number(Math.max(0.1, computedSli.burnRate * 0.75).toFixed(1)) },
-          { label: "T-1", val: computedSli.burnRate },
-        ]
-
-  const incidentSeries =
-    liveSamples.length >= 2
-      ? liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: s.activeCount }))
-      : [
-          { label: "T-3", val: Math.max(0, activeCount - 1) },
-          { label: "T-2", val: activeCount },
-          { label: "T-1", val: activeCount },
-        ]
+  const { sliSeries, budgetSeries, burnSeries, incidentSeries } = useMemo(() => {
+    if (liveSamples.length >= 2) {
+      return {
+        sliSeries: liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: s.sli })),
+        budgetSeries: liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: s.budget })),
+        burnSeries: liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: s.burnRate })),
+        incidentSeries: liveSamples.map((s, idx) => ({ label: `T-${liveSamples.length - idx}`, val: s.activeCount })),
+      }
+    }
+    if (activeScenario.id === "NONE") {
+      return {
+        sliSeries: [],
+        budgetSeries: [],
+        burnSeries: [],
+        incidentSeries: [],
+      }
+    }
+    return {
+      sliSeries: [
+        { label: "T-1", val: computedSli.sliSuccessPct },
+        { label: "Now", val: computedSli.sliSuccessPct },
+      ],
+      budgetSeries: [
+        { label: "T-1", val: activeScenario.budgetRemainingPct },
+        { label: "Now", val: activeScenario.budgetRemainingPct },
+      ],
+      burnSeries: [
+        { label: "T-1", val: computedSli.burnRate },
+        { label: "Now", val: computedSli.burnRate },
+      ],
+      incidentSeries: [
+        { label: t(UI_TEXT.kpiActiveIncidents), val: activeCount },
+        { label: t(UI_TEXT.statResolvedLabel), val: resolvedCount },
+      ],
+    }
+  }, [
+    liveSamples,
+    activeScenario.id,
+    computedSli.sliSuccessPct,
+    computedSli.burnRate,
+    activeScenario.budgetRemainingPct,
+    activeCount,
+    resolvedCount,
+    t,
+  ])
 
   const sliHealthy = computedSli.userVisibleErrorRatePct <= 1
-  const budgetHealthy = activeScenario.budgetRemainingPct >= 50
   const burnHealthy = !computedSli.isBurningAboveTarget
+  const budgetHealthy = activeScenario.budgetRemainingPct >= 50 && burnHealthy
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -65,12 +84,13 @@ export function KpiSparklineGrid() {
         }}
       />
 
-      <SparklineMiniLineCard
+      <SparklineDottedAreaCard
+        id="overview-budget"
         label={t(UI_TEXT.kpiBudgetLeft)}
         value={`${activeScenario.budgetRemainingPct}%`}
-        caption={`${t(UI_TEXT.statConsumedLabel)}: ${activeScenario.budgetConsumedPct}%`}
+        footnote={`${t(UI_TEXT.statConsumedLabel)}: ${activeScenario.budgetConsumedPct}%`}
         data={budgetSeries}
-        strokeColor={budgetHealthy ? "oklch(0.62 0.19 255)" : "oklch(0.75 0.16 70)"}
+        color={budgetHealthy ? "oklch(0.62 0.19 255)" : "oklch(0.75 0.16 70)"}
         badge={{
           label: `-${activeScenario.budgetConsumedPct}%`,
           tone: budgetHealthy ? "healthy" : "warning",
@@ -78,25 +98,27 @@ export function KpiSparklineGrid() {
         }}
       />
 
-      <SparklineMiniLineCard
+      <SparklineThresholdCard
+        id="overview-burn"
         label={t(UI_TEXT.kpiBurnRate)}
         value={`${computedSli.burnRate}×`}
-        caption={`${activeScenario.service}`}
+        footnote={`${t(UI_TEXT.statTargetLabel)}: ≤14.4×`}
+        threshold={14.4}
         data={burnSeries}
-        strokeColor={burnHealthy ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 25)"}
+        color={burnHealthy ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 25)"}
         badge={{
-          label: `${computedSli.burnRate}× / ${(computedSli.burnRate * 1.1).toFixed(1)}×`,
+          label: activeScenario.service,
           tone: burnHealthy ? "healthy" : "critical",
           pulse: burnHealthy,
         }}
       />
 
-      <SparklineMiniLineCard
+      <SparklineCapsuleBarsCard
         label={t(UI_TEXT.kpiActiveIncidents)}
         value={String(activeCount)}
-        caption={`${t(UI_TEXT.statResolvedLabel)}: ${resolvedCount}`}
+        footnote={`${t(UI_TEXT.statResolvedLabel)}: ${resolvedCount}`}
         data={incidentSeries}
-        strokeColor={activeCount === 0 ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 300)"}
+        color={activeCount === 0 ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 300)"}
         badge={{
           label: activeScenario.severity,
           tone:

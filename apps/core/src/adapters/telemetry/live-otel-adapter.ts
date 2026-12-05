@@ -12,7 +12,8 @@ export class LiveOtelTelemetryAdapter implements MetricsQuery, LogQuery, TraceQu
     private readonly fallback: FixtureTelemetryAdapter,
     private readonly timeoutMs = 2000,
     private readonly lokiEndpoint = 'http://localhost:3100',
-    private readonly tempoEndpoint = 'http://localhost:3200'
+    private readonly tempoEndpoint = 'http://localhost:3200',
+    private readonly strictLiveMode = false
   ) {}
 
   private isCircuitOpen(): boolean {
@@ -77,12 +78,18 @@ export class LiveOtelTelemetryAdapter implements MetricsQuery, LogQuery, TraceQu
             });
             return { series };
           }
-          const fallbackRes = await this.fallback.queryMetrics(params);
-          return { series: fallbackRes.series };
+          return { series: [] };
         }
         this.recordFailure();
       } catch (err) {
         this.recordFailure();
+        if (this.strictLiveMode) {
+          return {
+            series: [],
+            degraded: true,
+            error: err instanceof Error ? err.message : 'OTel/Prometheus unreachable',
+          };
+        }
         const fb = await this.fallback.queryMetrics(params);
         return {
           series: fb.series,
@@ -90,6 +97,9 @@ export class LiveOtelTelemetryAdapter implements MetricsQuery, LogQuery, TraceQu
           error: err instanceof Error ? err.message : 'OTel/Prometheus unreachable',
         };
       }
+    }
+    if (this.strictLiveMode) {
+      return { series: [], degraded: true, error: 'Live OTel circuit breaker open' };
     }
     const fb = await this.fallback.queryMetrics(params);
     return { series: fb.series, degraded: true, error: 'Live OTel circuit breaker open' };
@@ -100,6 +110,9 @@ export class LiveOtelTelemetryAdapter implements MetricsQuery, LogQuery, TraceQu
     service?: string;
     limit?: number;
   }): Promise<{ requests: RequestObservation[]; degraded?: boolean; error?: string }> {
+    if (this.strictLiveMode) {
+      return { requests: [] };
+    }
     return this.fallback.queryRequests(params);
   }
 
@@ -149,11 +162,18 @@ export class LiveOtelTelemetryAdapter implements MetricsQuery, LogQuery, TraceQu
             }
             if (logs.length > 0) return { logs };
           }
-          return this.fallback.queryLogs(params);
+          return { logs: [] };
         }
         this.recordFailure();
       } catch (err) {
         this.recordFailure();
+        if (this.strictLiveMode) {
+          return {
+            logs: [],
+            degraded: true,
+            error: err instanceof Error ? err.message : 'Loki unreachable',
+          };
+        }
         const fb = await this.fallback.queryLogs(params);
         return {
           logs: fb.logs,
@@ -161,6 +181,9 @@ export class LiveOtelTelemetryAdapter implements MetricsQuery, LogQuery, TraceQu
           error: err instanceof Error ? err.message : 'Loki unreachable',
         };
       }
+    }
+    if (this.strictLiveMode) {
+      return { logs: [], degraded: true, error: 'Live OTel circuit breaker open' };
     }
     const fb = await this.fallback.queryLogs(params);
     return { logs: fb.logs, degraded: true, error: 'Live OTel circuit breaker open' };
@@ -210,11 +233,18 @@ export class LiveOtelTelemetryAdapter implements MetricsQuery, LogQuery, TraceQu
             }));
             return { spans };
           }
-          return this.fallback.queryTraces(params);
+          return { spans: [] };
         }
         this.recordFailure();
       } catch (err) {
         this.recordFailure();
+        if (this.strictLiveMode) {
+          return {
+            spans: [],
+            degraded: true,
+            error: err instanceof Error ? err.message : 'Tempo unreachable',
+          };
+        }
         const fb = await this.fallback.queryTraces(params);
         return {
           spans: fb.spans,
@@ -222,6 +252,9 @@ export class LiveOtelTelemetryAdapter implements MetricsQuery, LogQuery, TraceQu
           error: err instanceof Error ? err.message : 'Tempo unreachable',
         };
       }
+    }
+    if (this.strictLiveMode) {
+      return { spans: [], degraded: true, error: 'Live OTel circuit breaker open' };
     }
     const fb = await this.fallback.queryTraces(params);
     return { spans: fb.spans, degraded: true, error: 'Live OTel circuit breaker open' };

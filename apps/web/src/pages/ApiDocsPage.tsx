@@ -17,7 +17,6 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 interface OpenApiParam {
@@ -174,6 +173,16 @@ export function ApiDocsPage() {
     })
   }, [endpoints, query, selectedTag])
 
+  const grouped = useMemo(() => {
+    const map = new Map<string, EndpointItem[]>()
+    for (const ep of filtered) {
+      const list = map.get(ep.tag) ?? []
+      list.push(ep)
+      map.set(ep.tag, list)
+    }
+    return Array.from(map.entries())
+  }, [filtered])
+
   const handleTryGet = async (ep: EndpointItem) => {
     if (ep.method !== "GET" || ep.path.includes("{") || ep.path.endsWith("/stream")) return
     setTestingId(ep.id)
@@ -211,9 +220,9 @@ export function ApiDocsPage() {
 
   return (
     <div className="animate-in fade-in duration-200 min-h-screen bg-background text-foreground">
-      <header className="bg-card px-4 py-3 sm:px-6">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+      <header className="sticky top-0 z-20 bg-card/95 px-4 py-3 backdrop-blur sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
             <BrandLogo />
             <Badge variant="secondary" className={STAT_TONE.healthy}>
               {t(UI_TEXT.apiDocsPublicBadge)}
@@ -254,21 +263,22 @@ export function ApiDocsPage() {
         </div>
       </header>
 
-      <main className="mx-auto flex max-w-6xl flex-col gap-6 p-4 sm:p-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex flex-col gap-1">
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex min-w-0 flex-col gap-1">
             <h1 className="text-2xl font-semibold tracking-tight">{t(UI_TEXT.apiDocsTitle)}</h1>
             <p className="text-sm text-muted-foreground">{t(UI_TEXT.apiDocsSubtitle)}</p>
           </div>
           <Input
-            className="w-64"
+            className="w-full sm:w-72"
             placeholder={t(UI_TEXT.searchPlaceholder)}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
 
-        <Tabs value={selectedTag} onValueChange={setSelectedTag} className="w-full min-w-0">
+        {/* Mobile & Tablet Tag Filter */}
+        <Tabs value={selectedTag} onValueChange={setSelectedTag} className="w-full min-w-0 lg:hidden">
           <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1.5 p-1">
             <TabsTrigger value="ALL" className="gap-1.5">
               <span>{t(UI_TEXT.apiDocsAllTags)}</span>
@@ -287,103 +297,147 @@ export function ApiDocsPage() {
           </TabsList>
         </Tabs>
 
-        {filtered.length === 0 ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyTitle>{t(UI_TEXT.apiDocsEmptyTitle)}</EmptyTitle>
-              <EmptyDescription>{t(UI_TEXT.apiDocsEmptyDesc)}</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <ScrollArea className="h-[calc(100vh-280px)] w-full pr-3">
-            <div className="flex flex-col gap-3">
-              {filtered.map((ep) => {
-                const tone = methodTone(ep.method)
-                const canTry =
-                  ep.method === "GET" && !ep.path.includes("{") && !ep.path.endsWith("/stream")
-                const result = liveResults[ep.id]
-                return (
-                  <Card key={ep.id} size="sm">
-                    <CardHeader className="pb-2">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-                          <Badge variant={tone.variant} className={`font-mono ${tone.className ?? ""}`}>
-                            {ep.method}
-                          </Badge>
-                          <CardTitle className="font-mono text-sm">{ep.path}</CardTitle>
-                          <Badge variant="outline">{ep.tag}</Badge>
-                        </div>
-                        {canTry && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={testingId === ep.id}
-                            onClick={() => void handleTryGet(ep)}
-                          >
-                            {testingId === ep.id
-                              ? t(UI_TEXT.apiDocsTestingBtn)
-                              : t(UI_TEXT.apiDocsTryBtn)}
-                          </Button>
-                        )}
-                      </div>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-3 text-sm">
-                      <p className="text-muted-foreground">{ep.summary}</p>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
+          {/* Desktop Tag Sidebar */}
+          <aside className="hidden lg:sticky lg:top-20 lg:flex lg:flex-col lg:gap-1.5 lg:self-start">
+            <Button
+              type="button"
+              variant={selectedTag === "ALL" ? "secondary" : "ghost"}
+              size="sm"
+              className="w-full justify-between"
+              onClick={() => setSelectedTag("ALL")}
+            >
+              <span className="truncate">{t(UI_TEXT.apiDocsAllTags)}</span>
+              <Badge variant="secondary" className="tabular-nums">
+                {endpoints.length}
+              </Badge>
+            </Button>
+            {tags.map((tag) => (
+              <Button
+                key={tag}
+                type="button"
+                variant={selectedTag === tag ? "secondary" : "ghost"}
+                size="sm"
+                className="w-full justify-between"
+                onClick={() => setSelectedTag(tag)}
+              >
+                <span className="truncate">{tag}</span>
+                <Badge variant="secondary" className="tabular-nums">
+                  {endpoints.filter((e) => e.tag === tag).length}
+                </Badge>
+              </Button>
+            ))}
+          </aside>
 
-                      {ep.parameters.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="font-medium text-muted-foreground">
-                            {t(UI_TEXT.apiDocsParamsLabel)}:
-                          </span>
-                          {ep.parameters.map((p) => (
-                            <Badge key={`${p.in}-${p.name}`} variant="outline" className="font-mono">
-                              {p.name} ({p.in})
-                            </Badge>
-                          ))}
-                        </div>
-                      )}
+          {/* Grouped Endpoints List */}
+          <div className="min-w-0 flex flex-col gap-6">
+            {filtered.length === 0 ? (
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>{t(UI_TEXT.apiDocsEmptyTitle)}</EmptyTitle>
+                  <EmptyDescription>{t(UI_TEXT.apiDocsEmptyDesc)}</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              grouped.map(([tagName, items]) => (
+                <section key={tagName} className="flex min-w-0 flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-base font-semibold tracking-tight">{tagName}</h2>
+                    <Badge variant="secondary" className="tabular-nums">
+                      {items.length}
+                    </Badge>
+                  </div>
+                  <div className="flex flex-col gap-3">
+                    {items.map((ep) => {
+                      const tone = methodTone(ep.method)
+                      const canTry =
+                        ep.method === "GET" && !ep.path.includes("{") && !ep.path.endsWith("/stream")
+                      const result = liveResults[ep.id]
+                      return (
+                        <Card key={ep.id} size="sm" className="min-w-0">
+                          <CardHeader className="pb-2">
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                <Badge variant={tone.variant} className={`shrink-0 font-mono ${tone.className ?? ""}`}>
+                                  {ep.method}
+                                </Badge>
+                                <CardTitle className="break-all font-mono text-sm">{ep.path}</CardTitle>
+                              </div>
+                              {canTry && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="self-start sm:self-auto"
+                                  disabled={testingId === ep.id}
+                                  onClick={() => void handleTryGet(ep)}
+                                >
+                                  {testingId === ep.id
+                                    ? t(UI_TEXT.apiDocsTestingBtn)
+                                    : t(UI_TEXT.apiDocsTryBtn)}
+                                </Button>
+                              )}
+                            </div>
+                          </CardHeader>
+                          <CardContent className="flex flex-col gap-3 text-sm">
+                            <p className="text-muted-foreground">{ep.summary}</p>
 
-                      {ep.responses.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="font-medium text-muted-foreground">
-                            {t(UI_TEXT.apiDocsResponsesLabel)}:
-                          </span>
-                          {ep.responses.map((r) => (
-                            <Badge key={r.code} variant="secondary" className="font-mono">
-                              {r.code} {r.description ? `· ${r.description}` : ""}
-                            </Badge>
-                          ))}
-                        </div>
-                      )}
+                            {ep.parameters.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                <span className="font-medium text-muted-foreground">
+                                  {t(UI_TEXT.apiDocsParamsLabel)}:
+                                </span>
+                                {ep.parameters.map((p) => (
+                                  <Badge key={`${p.in}-${p.name}`} variant="outline" className="font-mono">
+                                    {p.name} ({p.in})
+                                  </Badge>
+                                ))}
+                              </div>
+                            )}
 
-                      {result && (
-                        <div className="flex flex-col gap-1">
-                          <div className="flex items-center gap-2 text-xs">
-                            <span className="font-medium text-muted-foreground">
-                              {t(UI_TEXT.apiDocsLiveResponseLabel)}
-                            </span>
-                            <Badge
-                              variant={result.status >= 200 && result.status < 300 ? "secondary" : "destructive"}
-                              className={
-                                result.status >= 200 && result.status < 300 ? STAT_TONE.healthy : undefined
-                              }
-                            >
-                              HTTP {result.status}
-                            </Badge>
-                          </div>
-                          <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 font-mono text-xs">
-                            {result.body}
-                          </pre>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                )
-              })}
-            </div>
-          </ScrollArea>
-        )}
+                            {ep.responses.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                <span className="font-medium text-muted-foreground">
+                                  {t(UI_TEXT.apiDocsResponsesLabel)}:
+                                </span>
+                                {ep.responses.map((r) => (
+                                  <Badge key={r.code} variant="secondary" className="font-mono">
+                                    {r.code} {r.description ? `· ${r.description}` : ""}
+                                  </Badge>
+                                ))}
+                              </div>
+                            )}
+
+                            {result && (
+                              <div className="flex flex-col gap-1.5">
+                                <div className="flex items-center gap-2 text-xs">
+                                  <span className="font-medium text-muted-foreground">
+                                    {t(UI_TEXT.apiDocsLiveResponseLabel)}
+                                  </span>
+                                  <Badge
+                                    variant={result.status >= 200 && result.status < 300 ? "secondary" : "destructive"}
+                                    className={
+                                      result.status >= 200 && result.status < 300 ? STAT_TONE.healthy : undefined
+                                    }
+                                  >
+                                    HTTP {result.status}
+                                  </Badge>
+                                </div>
+                                <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 font-mono text-xs">
+                                  {result.body}
+                                </pre>
+                              </div>
+                            )}
+                          </CardContent>
+                        </Card>
+                      )
+                    })}
+                  </div>
+                </section>
+              ))
+            )}
+          </div>
+        </div>
       </main>
     </div>
   )

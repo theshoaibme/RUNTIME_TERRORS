@@ -318,36 +318,36 @@ export const UI_TEXT = {
     en: "Menu",
   },
   navOverview: {
-    bn: "এক নজরে",
+    bn: "সারসংক্ষেপ",
     en: "Overview",
   },
   navSli: {
-    bn: "আসল ত্রুটি",
-    en: "True Errors",
+    bn: "এসএলআই",
+    en: "SLI",
   },
   navAttribution: {
-    bn: "মূল কারণ",
-    en: "Root Cause",
+    bn: "কারণ",
+    en: "Attribution",
   },
   navRecovery: {
     bn: "সমাধান",
     en: "Recovery",
   },
   navAgent: {
-    bn: "এআই নিয়ন্ত্রণ",
-    en: "AI Control",
+    bn: "এজেন্ট",
+    en: "Agent",
   },
   navWorkers: {
     bn: "ওয়ার্কার্স",
     en: "Workers",
   },
   navLogs: {
-    bn: "সিস্টেম লগস",
+    bn: "লগস",
     en: "Logs",
   },
   navAlerts: {
-    bn: "সতর্কতা ও ইতিহাস",
-    en: "Alerts & History",
+    bn: "সতর্কতা",
+    en: "Alerts",
   },
   navProfile: {
     bn: "প্রোফাইল",
@@ -1321,12 +1321,12 @@ export const UI_TEXT = {
     en: "No AI steps recorded yet. Click Run Agent above to execute bounded tools and guardrail checks.",
   },
   navObservability: {
-    bn: "প্ল্যাটফর্ম হেলথ",
+    bn: "পর্যবেক্ষণ",
     en: "Observability",
   },
   navPir: {
-    bn: "PIR ও লার্নিং",
-    en: "PIR & Learning",
+    bn: "পিআইআর",
+    en: "PIR",
   },
   obsPageTitle: {
     bn: "অবজারভেবিলিটি",
@@ -2151,6 +2151,198 @@ export const UI_TEXT = {
   apiDocsEmptyDesc: {
     bn: "সার্চ বা ক্যাটাগরি ফিল্টার পরিবর্তন করে আবার চেষ্টা করুন।",
     en: "Adjust your search query or tag filter.",
+  },
+  emulateIncidentButton: {
+    bn: "কাস্টম ঘটনা ইমুলেট করুন",
+    en: "Emulate Incident",
+  },
+  emulateDialogTitle: {
+    bn: "কাস্টম প্রোডাকশন ঘটনা ইমুলেশন",
+    en: "Custom Production Incident Emulation",
+  },
+  emulateServiceLabel: {
+    bn: "টার্গেট সার্ভিস",
+    en: "Target Service",
+  },
+  emulateErrorRateLabel: {
+    bn: "এরর রেট (%)",
+    en: "Error Rate (%)",
+  },
+  emulateLatencyLabel: {
+    bn: "পি-৯৯ ল্যাটেন্সি (ms)",
+    en: "P99 Latency (ms)",
+  },
+  emulateChangeObjectLabel: {
+    bn: "পরিবর্তন অবজেক্ট",
+    en: "Change Object",
+  },
+  emulateChangeFieldLabel: {
+    bn: "পরিবর্তন ফিল্ড",
+    en: "Change Field",
+  },
+  emulateSummaryLabel: {
+    bn: "ঘটনার বিবরণ (ঐচ্ছিক)",
+    en: "Summary (Optional)",
+  },
+  emulateSubmitButton: {
+    bn: "ইমুলেট ও বিশ্লেষণ শুরু করুন",
+    en: "Run Emulation",
+  },
+  emulateRunningButton: {
+    bn: "ইমুলেট হচ্ছে...",
+    en: "Emulating...",
+  },
+  toastEmulated: {
+    bn: "কাস্টম ঘটনা তৈরি ও বিশ্লেষণ সম্পন্ন হয়েছে।",
+    en: "Custom incident emulated and analyzed.",
+  },
+  strictLiveEmptyBadge: {
+    bn: "লাইভ মোড · ০ সক্রিয় ঘটনা",
+    en: "Strict Live Mode · 0 Active Incidents",
+  },
+  agentRunningLabel: {
+    bn: "এজেন্ট চলছে...",
+    en: "Running Agent...",
+  },
+  toastNetworkError: {
+    bn: "নেটওয়ার্ক বা টাইমআউট ত্রুটি হয়েছে। আবার চেষ্টা করুন।",
+    en: "Request timed out or failed due to network error.",
+  },
+  llmConfigureBtn: {
+    bn: "কনফিগার করুন",
+    en: "Configure",
+  },
+  llmConfiguredBtn: {
+    bn: "কনফিগার্ড",
+    en: "Configured",
+  },
+  clearKillSwitchBtn: {
+    bn: "এজেন্ট পুনরায় চালু করুন",
+    en: "Resume Agent",
+  },
+  toastKillSwitchCleared: {
+    bn: "কিল সুইচ বন্ধ করা হয়েছে — এজেন্ট সক্রিয় হয়েছে।",
+    en: "Kill switch cleared — agent resumed.",
+  },
+  agentKillSwitchActiveBadge: {
+    bn: "কিল সুইচ",
+    en: "Kill Switch",
+  },
+  agentTakeoverActiveBadge: {
+    bn: "মানব নিয়ন্ত্রণ সক্রিয়",
+    en: "Takeover Active",
+  },
+  agentSelectIncidentLabel: {
+    bn: "ইনসিডেন্স ও সার্ভিস নির্বাচন",
+    en: "Select Incident & Service",
+  },
+  agentAdapterStatusLabel: {
+    bn: "অ্যাডাপ্টার স্ট্যাটাস",
+    en: "Adapter Status",
+  },
+  runBtnShort: {
+    bn: "রান",
+    en: "Run",
+  },
+  pauseStopBtn: {
+    bn: "কিল",
+    en: "Kill",
+  },
+  takenOverBtn: {
+    bn: "নিয়ন্ত্রণে",
+    en: "In Control",
+  },
+  trajectoryFilterAll: {
+    bn: "সব",
+    en: "All",
+  },
+  trajectorySearchPlaceholder: {
+    bn: "টুল বা সারাংশ খুঁজুন...",
+    en: "Filter tool or summary...",
+  },
+  trajectoryLoadingMore: {
+    bn: "আরও ধাপ লোড হচ্ছে...",
+    en: "Loading steps...",
+  },
+  toolColLabel: {
+    bn: "টুল",
+    en: "Tool",
+  },
+  summaryColLabel: {
+    bn: "বিবরণ",
+    en: "Summary",
+  },
+  servicesCountLabel: {
+    bn: "সার্ভিস",
+    en: "services",
+  },
+  workerLiveShort: {
+    bn: "লাইভ",
+    en: "Live",
+  },
+  workerClearShort: {
+    bn: "মুছুন",
+    en: "Clear",
+  },
+  workerPollShort: {
+    bn: "পোল",
+    en: "Poll",
+  },
+  systemHealthTitle: {
+    bn: "সিস্টেম ও নেটওয়ার্ক স্ট্যাটাস",
+    en: "System & Network Status",
+  },
+  networkLatencyLabel: {
+    bn: "নেটওয়ার্ক ল্যাটেন্সি",
+    en: "Network Latency",
+  },
+  rustEngineLabel: {
+    bn: "রাস্ট ইঞ্জিন (FFI)",
+    en: "Rust Engine (FFI)",
+  },
+  instanceIdLabel: {
+    bn: "ইনস্ট্যান্স আইডি",
+    en: "Instance ID",
+  },
+  pingTestBtn: {
+    bn: "স্পিড টেস্ট",
+    en: "Run Speed Check",
+  },
+  speedFastLabel: {
+    bn: "দ্রুত",
+    en: "Fast",
+  },
+  speedModerateLabel: {
+    bn: "স্বাভাবিক",
+    en: "Normal",
+  },
+  speedSlowLabel: {
+    bn: "ধীর",
+    en: "Slow",
+  },
+  liveLatencyTrendLabel: {
+    bn: "লাইভ ল্যাটেন্সি প্রবণতা (বাম থেকে ডান)",
+    en: "Live Latency Trend (L → R)",
+  },
+  memoryUsageLabel: {
+    bn: "মেমরি ও আপটাইম",
+    en: "Memory & Uptime",
+  },
+  executionModeLabel: {
+    bn: "এক্সিকিউশন ও পোলিং",
+    en: "Execution & Poll",
+  },
+  databaseStatusLabel: {
+    bn: "ডাটাবেস",
+    en: "Database",
+  },
+  dbConnectedLabel: {
+    bn: "সংযুক্ত",
+    en: "Connected",
+  },
+  dbDisconnectedLabel: {
+    bn: "বিচ্ছিন্ন",
+    en: "Disconnected",
   },
 }
 

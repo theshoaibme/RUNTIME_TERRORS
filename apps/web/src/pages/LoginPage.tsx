@@ -1,10 +1,8 @@
 import { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { GitBranchIcon, LanguagesIcon, LogInIcon, MoonIcon, SunIcon } from "lucide-react"
+import { LanguagesIcon, LogInIcon, MoonIcon, SunIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { ROLE_LABELS, UI_TEXT } from "@/i18n/translations"
-import type { RoleId } from "@/types/ops"
-import type { GitProviderId } from "@/components/ops/GitHubConfigDialog"
 import { BrandLogo } from "@/components/ops/BrandLogo"
 import { useOps } from "@/context/OpsContext"
 import { useTheme } from "@/components/theme-provider"
@@ -21,31 +19,17 @@ import {
 } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 export function LoginPage() {
   const navigate = useNavigate()
   const { lang, setLang, t } = useLanguage()
   const { theme, setTheme } = useTheme()
-  const { users, loginWithCredentials, loginAsDemoUser, loginWithGitToken } = useOps()
+  const { users, loginWithCredentials, loginAsDemoUser } = useOps()
 
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
-
-  const [gitProvider, setGitProvider] = useState<GitProviderId>("github")
-  const [gitBaseUrl, setGitBaseUrl] = useState("")
-  const [gitToken, setGitToken] = useState("")
-  const [gitRole, setGitRole] = useState<RoleId>("platform")
-  const [gitLoading, setGitLoading] = useState(false)
 
   const isDark =
     theme === "dark" ||
@@ -62,24 +46,6 @@ export function LoginPage() {
     const ok = loginWithCredentials(email, password)
     setErrorMsg(ok ? null : t(UI_TEXT.loginInvalidCreds))
     if (ok) enterApp()
-  }
-
-  const handleGitLogin = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setGitLoading(true)
-    setErrorMsg(null)
-    const res = await loginWithGitToken({
-      provider: gitProvider,
-      baseUrl: gitBaseUrl.trim() || undefined,
-      token: gitToken,
-      role: gitRole,
-    })
-    setGitLoading(false)
-    if (!res.ok) {
-      setErrorMsg(res.message || t(UI_TEXT.loginInvalidCreds))
-      return
-    }
-    enterApp()
   }
 
   return (
@@ -113,7 +79,7 @@ export function LoginPage() {
         </div>
       </div>
 
-      <div className="mx-auto flex w-full max-w-md flex-col gap-6 py-8">
+      <div className="mx-auto flex w-full max-w-md flex-col gap-4 py-8">
         <Card>
           <CardHeader>
             <CardTitle className="text-xl">{t(UI_TEXT.loginTitle)}</CardTitle>
@@ -126,115 +92,36 @@ export function LoginPage() {
               </Alert>
             )}
 
-            <Tabs defaultValue="email" className="w-full">
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="email">{t(UI_TEXT.gitEmailTab)}</TabsTrigger>
-                <TabsTrigger value="git">{t(UI_TEXT.gitSignInTab)}</TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="email" className="pt-3">
-                <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-                  <FieldGroup>
-                    <Field data-invalid={Boolean(errorMsg) || undefined}>
-                      <FieldLabel htmlFor="login-email">{t(UI_TEXT.loginEmailLabel)}</FieldLabel>
-                      <Input
-                        id="login-email"
-                        type="email"
-                        placeholder="tanvir@kolapata.example"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        required
-                      />
-                    </Field>
-                    <Field data-invalid={Boolean(errorMsg) || undefined}>
-                      <FieldLabel htmlFor="login-password">{t(UI_TEXT.loginPasswordLabel)}</FieldLabel>
-                      <Input
-                        id="login-password"
-                        type="password"
-                        placeholder="demo1234"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        required
-                      />
-                    </Field>
-                  </FieldGroup>
-                  <Button type="submit" className="w-full">
-                    <LogInIcon data-icon="inline-start" />
-                    {t(UI_TEXT.loginSignInBtn)}
-                  </Button>
-                </form>
-              </TabsContent>
-
-              <TabsContent value="git" className="pt-3">
-                <form onSubmit={(e) => void handleGitLogin(e)} className="flex flex-col gap-3">
-                  <FieldGroup>
-                    <Field>
-                      <FieldLabel htmlFor="login-git-provider">{t(UI_TEXT.gitProviderLabel)}</FieldLabel>
-                      <Select
-                        value={gitProvider}
-                        onValueChange={(v) => setGitProvider((v as GitProviderId) || "github")}
-                      >
-                        <SelectTrigger id="login-git-provider">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="github">GitHub</SelectItem>
-                          <SelectItem value="gitlab">GitLab</SelectItem>
-                          <SelectItem value="gitea">Gitea / Forgejo</SelectItem>
-                          <SelectItem value="bitbucket">Bitbucket</SelectItem>
-                          <SelectItem value="custom">Custom Git API</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </Field>
-                    {gitProvider === "custom" && (
-                      <Field>
-                        <FieldLabel htmlFor="login-git-url">{t(UI_TEXT.gitBaseUrlLabel)}</FieldLabel>
-                        <Input
-                          id="login-git-url"
-                          placeholder="https://git.company.com/api/v1"
-                          value={gitBaseUrl}
-                          onChange={(e) => setGitBaseUrl(e.target.value)}
-                        />
-                      </Field>
-                    )}
-                    <Field>
-                      <FieldLabel htmlFor="login-git-token">{t(UI_TEXT.githubTokenLabel)}</FieldLabel>
-                      <Input
-                        id="login-git-token"
-                        type="password"
-                        autoComplete="off"
-                        placeholder="ghp_... / glpat-..."
-                        value={gitToken}
-                        onChange={(e) => setGitToken(e.target.value)}
-                        required
-                      />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="login-git-role">{t(UI_TEXT.roleLabel)}</FieldLabel>
-                      <Select
-                        value={gitRole}
-                        onValueChange={(v) => setGitRole((v as RoleId) || "platform")}
-                      >
-                        <SelectTrigger id="login-git-role">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {(Object.keys(ROLE_LABELS) as RoleId[]).map((r) => (
-                            <SelectItem key={r} value={r}>
-                              {t(ROLE_LABELS[r].label)}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </Field>
-                  </FieldGroup>
-                  <Button type="submit" className="w-full" disabled={gitLoading}>
-                    <GitBranchIcon data-icon="inline-start" />
-                    {t(UI_TEXT.gitSignInBtn)}
-                  </Button>
-                </form>
-              </TabsContent>
-            </Tabs>
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+              <FieldGroup>
+                <Field data-invalid={Boolean(errorMsg) || undefined}>
+                  <FieldLabel htmlFor="login-email">{t(UI_TEXT.loginEmailLabel)}</FieldLabel>
+                  <Input
+                    id="login-email"
+                    type="email"
+                    placeholder="tanvir@kolapata.example"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                </Field>
+                <Field data-invalid={Boolean(errorMsg) || undefined}>
+                  <FieldLabel htmlFor="login-password">{t(UI_TEXT.loginPasswordLabel)}</FieldLabel>
+                  <Input
+                    id="login-password"
+                    type="password"
+                    placeholder="demo1234"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                </Field>
+              </FieldGroup>
+              <Button type="submit" className="w-full">
+                <LogInIcon data-icon="inline-start" />
+                {t(UI_TEXT.loginSignInBtn)}
+              </Button>
+            </form>
 
             <Separator />
 

@@ -16,6 +16,7 @@ import { SelfTelemetryService } from '../application/self-telemetry';
 import { WorkerService } from '../application/worker-service';
 import type {
   AuditStore,
+  ChangeEvent,
   LogQuery,
   MetricsQuery,
   Reasoning,
@@ -134,18 +135,8 @@ export interface AppContainer {
     latencyMs: number;
     message: string;
   }>;
-  verifyGitUserToken: (params: {
-    provider?: GitProvider;
-    baseUrl?: string;
-    token?: string;
-  }) => Promise<{
-    ok: boolean;
-    provider: GitProvider;
-    username: string;
-    name: string;
-    email: string;
-    message: string;
-  }>;
+  telemetry: MetricsQuery & LogQuery & TraceQuery;
+  changes: ChangeEvent;
 }
 
 export function createContainer(
@@ -194,9 +185,10 @@ export function createContainer(
     fixtureTelemetry,
     2000,
     env.otelLokiEndpoint,
-    env.otelTempoEndpoint
+    env.otelTempoEndpoint,
+    env.strictLiveMode
   );
-  const changeEvents = new MultiSourceChangeEventAdapter(store, env.fixturesDir);
+  const changeEvents = new MultiSourceChangeEventAdapter(store, env.fixturesDir, env.strictLiveMode);
 
   const simulatedRemediation = new SimulatedClusterRemediationAdapter();
   const gitPrRemediation = new GitPrRemediationAdapter();
@@ -309,11 +301,24 @@ export function createContainer(
     incidentService,
     workerService,
     logStreamBus,
+    telemetry: dynamicTelemetry,
+    changes: changeEvents,
     async hydrateConfig() {
-      const [ghCfg, llmCfg] = await Promise.all([
+      const [ghCfg, llmCfg, adpRaw] = await Promise.all([
         store.getPersistedGitHubConfig?.() ?? Promise.resolve(null),
         store.getPersistedLlmConfig?.() ?? Promise.resolve(null),
+        store.getSystemFlag('platform:adapters').catch(() => null),
       ]);
+      if (adpRaw) {
+        try {
+          const parsed = JSON.parse(adpRaw) as Partial<typeof activeAdapters>;
+          if (parsed.metrics) activeAdapters.metrics = parsed.metrics;
+          if (parsed.remediation) activeAdapters.remediation = parsed.remediation;
+          if (parsed.reasoning) activeAdapters.reasoning = parsed.reasoning;
+        } catch {
+          // ignore malformed persisted adapters
+        }
+      }
       if (ghCfg) {
         gitPrRemediation.updateConfig(ghCfg);
       }
@@ -328,6 +333,7 @@ export function createContainer(
       if (next.metrics) activeAdapters.metrics = next.metrics;
       if (next.remediation) activeAdapters.remediation = next.remediation;
       if (next.reasoning) activeAdapters.reasoning = next.reasoning;
+      void store.setSystemFlag('platform:adapters', JSON.stringify(activeAdapters)).catch(() => {});
       return { ...activeAdapters };
     },
     getActiveAdapters() {
@@ -369,9 +375,6 @@ export function createContainer(
     },
     testGitHubConnection(override) {
       return gitPrRemediation.testConnection(override);
-    },
-    verifyGitUserToken(params) {
-      return gitPrRemediation.verifyUserToken(params);
     },
   };
 }

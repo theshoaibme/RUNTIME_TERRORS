@@ -9,7 +9,7 @@ await container.store.init?.();
 await container.hydrateConfig();
 
 const existingIncidents = await container.store.listIncidents();
-if (existingIncidents.length === 0) {
+if (existingIncidents.length === 0 && !env.strictLiveMode) {
   console.log('[cha-bagan/core] Empty store detected, auto-seeding baseline scenarios A–H...');
   for (const s of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']) {
     await container.incidentService.replayScenario(s);

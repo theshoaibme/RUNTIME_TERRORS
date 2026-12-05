@@ -17,8 +17,13 @@ import type { TelemetryBundle } from '../../domain/types/telemetry';
 function shouldUseSsl(connectionString: string): boolean {
   if (process.env.DATABASE_SSL === 'false') return false;
   if (process.env.DATABASE_SSL === 'true') return true;
+  if (connectionString.includes('sslmode=disable')) return false;
   if (connectionString.includes('sslmode=require')) return true;
-  return !connectionString.includes('localhost') && !connectionString.includes('127.0.0.1');
+  return (
+    !connectionString.includes('localhost') &&
+    !connectionString.includes('127.0.0.1') &&
+    !connectionString.includes('@postgres:')
+  );
 }
 
 export class PostgresAuditStore implements AuditStore {
@@ -557,6 +562,52 @@ export class PostgresAuditStore implements AuditStore {
       encryptedToken: cfg.token ? this.encryptSecret(cfg.token) : '',
     });
     await this.setSystemFlag('github_config_v1', payload);
+  }
+
+  async getPersistedAdapters(): Promise<{
+    metrics?: 'fixture' | 'live-otel';
+    remediation?: 'simulated' | 'git-pr';
+    reasoning?: 'rules' | 'llm' | 'fault';
+  } | null> {
+    const value = await this.getSystemFlag('active_adapters_v1');
+    if (!value) return null;
+    try {
+      return JSON.parse(value) as {
+        metrics?: 'fixture' | 'live-otel';
+        remediation?: 'simulated' | 'git-pr';
+        reasoning?: 'rules' | 'llm' | 'fault';
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async savePersistedAdapters(adapters: {
+    metrics: 'fixture' | 'live-otel';
+    remediation: 'simulated' | 'git-pr';
+    reasoning: 'rules' | 'llm' | 'fault';
+  }): Promise<void> {
+    await this.setSystemFlag('active_adapters_v1', JSON.stringify(adapters));
+  }
+
+  async publishNotification(channel: string, payload: string): Promise<void> {
+    try {
+      await this.sql.notify(channel, payload);
+    } catch {
+      // Non-fatal if PG is temporarily unavailable
+    }
+  }
+
+  async subscribeNotifications(
+    channel: string,
+    onMessage: (payload: string) => void
+  ): Promise<() => void> {
+    const sub = await this.sql.listen(channel, (payload) => {
+      onMessage(payload);
+    });
+    return () => {
+      void sub.unlisten();
+    };
   }
 
   async getVerification(incidentId: string): Promise<VerificationRecord | null> {
