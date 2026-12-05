@@ -1,4 +1,4 @@
-import type { LogsQueryParams, TracesQueryParams } from '../../domain/ports';
+ import type { LogsQueryParams, TracesQueryParams } from '../../domain/ports';
 import type { LogLine, TraceSpan } from '../../domain/types/telemetry';
 
 interface LokiResponse {
