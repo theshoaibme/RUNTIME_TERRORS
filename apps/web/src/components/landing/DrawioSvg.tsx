@@ -314,19 +314,17 @@ export const DrawioSvg = memo(function DrawioSvg({
   eager = false,
 }: DrawioSvgProps) {
   const hostRef = useRef<HTMLDivElement>(null)
-  const [visible, setVisible] = useState(eager)
+  const [inView, setInView] = useState(false)
+  const visible = eager || inView
 
   useEffect(() => {
-    if (eager) {
-      setVisible(true)
-      return
-    }
+    if (eager) return
     const el = hostRef.current
     if (!el) return
     const io = new IntersectionObserver(
       ([entry]) => {
         if (entry?.isIntersecting) {
-          setVisible(true)
+          setInView(true)
           io.disconnect()
         }
       },

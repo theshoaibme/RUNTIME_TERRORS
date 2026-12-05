@@ -8,6 +8,7 @@ import { AppError } from '../../application/incident-service';
 import type { LogStreamCategory, UnifiedLogRecord } from '../../application/log-stream-bus';
 import { computeCalibrationSummary } from '../../domain/agent/bounded-agent';
 import { exportOpenSloYaml, exportPrometheusRulesYaml } from '../../domain/slo/burn-rate';
+import { buildRequestCounterSeries } from '../../domain/slo/request-counters';
 import type { AutonomyLevel, OperatorRole, Severity, SloSystemConfig } from '../../domain/types/services';
 import type { AppContainer } from '../container';
 import { HotCache } from '../cache/hot-cache';
@@ -290,78 +291,21 @@ export function createHttpApp(container: AppContainer): Hono {
         ? bundle.requests
         : (await container.telemetry.queryRequests({ scenarioId })).requests;
 
-    const minuteMap = new Map<
-      string,
-      { total: number; failed: number; canary: number; canaryFailed: number; ratelimit: number; retry: number }
-    >();
-    for (const r of requestList) {
-      const min = `${r.timestamp.slice(0, 16)}:00Z`;
-      const b = minuteMap.get(min) ?? {
-        total: 0,
-        failed: 0,
-        canary: 0,
-        canaryFailed: 0,
-        ratelimit: 0,
-        retry: 0,
-      };
-      b.total++;
-      if (r.outcome !== '200') b.failed++;
-      if (r.is_canary) {
-        b.canary++;
-        if (r.outcome !== '200') b.canaryFailed++;
-      }
-      if (r.mesh_rejected || r.outcome === '429') b.ratelimit++;
-      if (r.attempt_number > 1) b.retry++;
-      minuteMap.set(min, b);
-    }
-
-    const sortedMins = Array.from(minuteMap.keys()).sort();
-    let cumTotal = 0;
-    let cumFailed = 0;
-    let cumCanary = 0;
-    let cumCanaryFailed = 0;
-    let cumRatelimit = 0;
-    let cumRetry = 0;
-    const totalPoints = [];
-    const failedPoints = [];
-    const canaryPoints = [];
-    const ratelimitPoints = [];
-    const retryPoints = [];
-
-    for (const min of sortedMins) {
-      const b = minuteMap.get(min)!;
-      cumTotal += b.total;
-      cumFailed += b.failed;
-      cumCanary += b.canary;
-      cumCanaryFailed += b.canaryFailed;
-      cumRatelimit += b.ratelimit;
-      cumRetry += b.retry;
-      totalPoints.push({ timestamp: min, value: cumTotal });
-      failedPoints.push({ timestamp: min, value: cumFailed });
-      canaryPoints.push({ timestamp: min, value: cumCanary });
-      ratelimitPoints.push({ timestamp: min, value: cumRatelimit });
-      retryPoints.push({ timestamp: min, value: cumRetry });
-    }
-
-    const svcTarget =
-      cfg.services.find((s) => s.id === serviceId)?.objective ?? cfg.services[0]?.objective ?? 0.999;
+    const { cumulative, ...counterSeries } = buildRequestCounterSeries(requestList);
+    const objective = (cfg.services.find((s) => s.id === serviceId) ?? cfg.services[0]).objective;
     const nativeMetrics = computeSliMetricsNative({
-      totalRaw: cumTotal,
-      rawFailed: cumFailed,
-      canaryTotal: cumCanary,
-      canaryFailed: cumCanaryFailed,
-      rateLimited: cumRatelimit,
-      retries: cumRetry,
-      objective: svcTarget,
+      totalRaw: cumulative.total,
+      rawFailed: cumulative.failed,
+      canaryTotal: cumulative.canary,
+      canaryFailed: cumulative.canaryFailed,
+      rateLimited: cumulative.ratelimit,
+      retries: cumulative.retry,
+      objective,
     });
     const report = container.incidentService.computeCounterWindowSli({
       serviceId,
-      totalPoints,
-      failedPoints,
-      canaryPoints,
-      ratelimitPoints,
-      retryPoints,
-      windowMinutes: Number.isFinite(windowMinutes) ? windowMinutes : 4320,
+      ...counterSeries,
+      windowMinutes: Number.isFinite(windowMinutes) ? windowMinutes : undefined,
     });
       return { counters: report, nativeMetrics, scenarioId };
     });

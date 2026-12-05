@@ -1,7 +1,122 @@
 import type { BurnRateEvaluation, ExclusionImpact, SliReport } from '../types/incident';
 import type { BurnRateTierConfig, ExclusionRuleConfig, ServiceDefinition, SloSystemConfig } from '../types/services';
 import type { MetricSeries, RequestObservation } from '../types/telemetry';
+import {
+  groupMetricsByWindow,
+  resolveMetricFamilies,
+  summarizeMetricPath,
+  type MetricFamilies,
+  type MetricPathCounts,
+} from './metric-path';
+import { EXCLUSION_CANARY, EXCLUSION_RATE_LIMIT, EXCLUSION_RETRY } from './exclusion-names';
+import { isMeshRateLimited, isSuccessOutcome } from './outcome';
 
+const SECONDS_PER_DAY = 86_400;
+const DEFAULT_EXPECTED_RPS = 100;
+const DEFAULT_PER_MERCHANT_MIN_REQUESTS = 5;
+const DEFAULT_PER_MERCHANT_BUDGET_MULTIPLIER = 10;
+const MAX_COUNTER_WINDOW_MINUTES = 4320; // 72 h of 1-minute counters (R8)
+const SCRAPE_INTERVAL_MS = 60_000;
+
+// ---------------------------------------------------------------------------
+// Shared arithmetic
+// ---------------------------------------------------------------------------
+
+function round(value: number, digits: number): number {
+  return Number(value.toFixed(digits));
+}
+
+function ratio(numerator: number, denominator: number, empty: number): number {
+  return denominator > 0 ? numerator / denominator : empty;
+}
+
+function enabledExclusionNames(config: SloSystemConfig): Set<string> {
+  return new Set(config.exclusions.filter((e) => e.enabled).map((e) => e.name));
+}
+
+/** Error budget over the service window (Appendix C): budget = expected requests × (1 − objective). */
+function computeErrorBudget(userVisibleFailed: number, service: ServiceDefinition, config: SloSystemConfig) {
+  const expectedRps = config.expectedRequestsPerSecond ?? DEFAULT_EXPECTED_RPS;
+  const expectedWindowRequests = expectedRps * SECONDS_PER_DAY * service.windowDays;
+  const errorBudgetTotalRequests = Math.max(1, Math.round(expectedWindowRequests * (1 - service.objective)));
+  const errorBudgetConsumedPercent = round((userVisibleFailed / errorBudgetTotalRequests) * 100, 2);
+  return {
+    errorBudgetTotalRequests,
+    errorBudgetConsumedPercent,
+    errorBudgetRemainingPercent: round(Math.max(0, 100 - errorBudgetConsumedPercent), 2),
+  };
+}
+
+/** A counterfactual: the SLI the platform would report had this one exclusion been disabled. */
+interface Counterfactual {
+  removedCount: number;
+  total: number;
+  failed: number;
+}
+
+function toExclusionImpact(rule: ExclusionRuleConfig, cf: Counterfactual): ExclusionImpact {
+  return {
+    ruleId: rule.id,
+    ruleName: rule.name,
+    descriptionKey: rule.descriptionKey,
+    removedCount: cf.removedCount,
+    sliWithoutExclusion: round(ratio(Math.max(0, cf.total - cf.failed), cf.total, 1), 6),
+  };
+}
+
+interface Totals {
+  userVisibleTotal: number;
+  userVisibleFailed: number;
+  internalTotal: number;
+  internalErrorCount: number;
+}
+
+/** Fields every SLI source path reports identically once the totals are known. */
+function buildCommonReport(
+  totals: Totals,
+  service: ServiceDefinition,
+  config: SloSystemConfig,
+  longWindowPriorErrorRate = 0
+) {
+  const userVisibleSuccess = Math.max(0, totals.userVisibleTotal - totals.userVisibleFailed);
+  const userVisibleErrorRate = ratio(totals.userVisibleFailed, totals.userVisibleTotal, 0);
+  const { singleWindow5m, tiers } = evaluateBurnRateTiers(
+    userVisibleErrorRate,
+    service.objective,
+    config.burnRateTiers,
+    longWindowPriorErrorRate
+  );
+  return {
+    serviceId: service.id,
+    objective: service.objective,
+    windowDays: service.windowDays,
+    userVisibleSuccess,
+    userVisibleTotal: totals.userVisibleTotal,
+    userVisibleSli: round(ratio(userVisibleSuccess, totals.userVisibleTotal, 1), 6),
+    userVisibleErrorRate: round(userVisibleErrorRate, 6),
+    internalTotal: totals.internalTotal,
+    internalErrorCount: totals.internalErrorCount,
+    internalErrorRate: round(ratio(totals.internalErrorCount, totals.internalTotal, 0), 6),
+    singleWindowBurnRate5m: singleWindow5m,
+    burnRateTiers: tiers,
+    ...computeErrorBudget(totals.userVisibleFailed, service, config),
+  };
+}
+
+function isBadTimeslice(total: number, failed: number, objective: number): boolean {
+  return total > 0 && failed / total > 1 - objective;
+}
+
+// ---------------------------------------------------------------------------
+// Burn rate (Appendix C, Part II errata #5 and #6)
+// ---------------------------------------------------------------------------
+
+/**
+ * burn rate = observed error rate / (1 − objective).
+ * A 5-minute fixture has no long window: the long window blends the observed
+ * rate with `longWindowPriorErrorRate` for the remaining minutes (errata #5).
+ * A tier fires only when the long AND short windows both exceed it (errata #6).
+ */
 export function evaluateBurnRateTiers(
   observedErrorRate: number,
   objective: number,
@@ -12,13 +127,9 @@ export function evaluateBurnRateTiers(
   const shortBurnRate = observedErrorRate / errorBudgetFraction;
 
   const evaluated = tiers.map((tier) => {
-    // If we only have a 5m fixture, blend with prior clean minutes (Part II errata #5)
     const longWeight5m = Math.min(1, 5 / tier.longWindowMinutes);
-    const blendedLongRate =
-      observedErrorRate * longWeight5m + longWindowPriorErrorRate * (1 - longWeight5m);
+    const blendedLongRate = observedErrorRate * longWeight5m + longWindowPriorErrorRate * (1 - longWeight5m);
     const longBurnRate = blendedLongRate / errorBudgetFraction;
-
-    // Both long and short windows must exceed threshold (Part II errata #6)
     const firing = shortBurnRate >= tier.burnRateThreshold && longBurnRate >= tier.burnRateThreshold;
 
     return {
@@ -26,49 +137,43 @@ export function evaluateBurnRateTiers(
       name: tier.name,
       longWindowMinutes: tier.longWindowMinutes,
       shortWindowMinutes: tier.shortWindowMinutes,
-      longBurnRate: Number(longBurnRate.toFixed(2)),
-      shortBurnRate: Number(shortBurnRate.toFixed(2)),
+      longBurnRate: round(longBurnRate, 2),
+      shortBurnRate: round(shortBurnRate, 2),
       threshold: tier.burnRateThreshold,
       firing,
       severity: tier.severity,
     };
   });
 
-  return {
-    singleWindow5m: Number(shortBurnRate.toFixed(2)),
-    tiers: evaluated,
-  };
+  return { singleWindow5m: round(shortBurnRate, 2), tiers: evaluated };
 }
 
-function isSuccessOutcome(outcome: string): boolean {
-  return outcome === '200';
-}
+// ---------------------------------------------------------------------------
+// Request path
+// ---------------------------------------------------------------------------
 
 function filterRequestsWithExclusions(
   requests: RequestObservation[],
   enabledExclusions: Set<string>
-): {
-  kept: RequestObservation[];
-  removedByRule: Record<string, number>;
-} {
+): { kept: RequestObservation[]; removedByRule: Record<string, number> } {
   const removedByRule: Record<string, number> = {
-    canary_route: 0,
-    mesh_local_ratelimit: 0,
-    retry_deduplication: 0,
+    [EXCLUSION_CANARY]: 0,
+    [EXCLUSION_RATE_LIMIT]: 0,
+    [EXCLUSION_RETRY]: 0,
   };
   const kept: RequestObservation[] = [];
 
   for (const req of requests) {
-    if (enabledExclusions.has('canary_route') && req.is_canary) {
-      removedByRule.canary_route++;
+    if (enabledExclusions.has(EXCLUSION_CANARY) && req.is_canary) {
+      removedByRule[EXCLUSION_CANARY]++;
       continue;
     }
-    if (enabledExclusions.has('mesh_local_ratelimit') && (req.mesh_rejected || req.outcome === '429')) {
-      removedByRule.mesh_local_ratelimit++;
+    if (enabledExclusions.has(EXCLUSION_RATE_LIMIT) && isMeshRateLimited(req)) {
+      removedByRule[EXCLUSION_RATE_LIMIT]++;
       continue;
     }
-    if (enabledExclusions.has('retry_deduplication') && req.attempt_number > 1) {
-      removedByRule.retry_deduplication++;
+    if (enabledExclusions.has(EXCLUSION_RETRY) && req.attempt_number > 1) {
+      removedByRule[EXCLUSION_RETRY]++;
       continue;
     }
     kept.push(req);
@@ -77,147 +182,108 @@ function filterRequestsWithExclusions(
   return { kept, removedByRule };
 }
 
+function countFailed(requests: RequestObservation[]): number {
+  return requests.reduce((acc, r) => acc + (isSuccessOutcome(r.outcome) ? 0 : 1), 0);
+}
+
+function computeLatencySliFromRequests(kept: RequestObservation[], service: ServiceDefinition) {
+  const latencies = kept.map((r) => r.latency_ms).sort((a, b) => a - b);
+  const p99Index = Math.max(0, Math.ceil(latencies.length * 0.99) - 1);
+  const p99Ms = latencies.length > 0 ? latencies[p99Index] : 0;
+  const slowRequests = kept.filter((r) => r.latency_ms > service.latencyThresholdMs);
+  const goodRatio = ratio(kept.length - slowRequests.length, kept.length, 1);
+  return {
+    thresholdMs: service.latencyThresholdMs,
+    p99Ms,
+    goodRatio: round(goodRatio, 4),
+    firing: p99Ms > service.latencyThresholdMs && goodRatio < service.objective,
+    affectedRoutes: Array.from(new Set(slowRequests.map((r) => r.route))),
+  };
+}
+
+type MerchantBuckets = Map<string, { total: number; failed: number }>;
+
+function evaluateMerchantBuckets(buckets: MerchantBuckets, service: ServiceDefinition, config: SloSystemConfig) {
+  const minRequests = config.perMerchantMinRequests ?? DEFAULT_PER_MERCHANT_MIN_REQUESTS;
+  const multiplier = config.perMerchantErrorBudgetMultiplier ?? DEFAULT_PER_MERCHANT_BUDGET_MULTIPLIER;
+  const report = Array.from(buckets.entries()).map(([merchantId, stats]) => {
+    const errorRate = ratio(stats.failed, stats.total, 0);
+    return {
+      merchantId,
+      total: stats.total,
+      failed: stats.failed,
+      errorRate: round(errorRate, 4),
+      firing: stats.total >= minRequests && errorRate > (1 - service.objective) * multiplier,
+    };
+  });
+  return report.length > 0 ? report : undefined;
+}
+
 export function computeSliFromRequests(
   requests: RequestObservation[],
   service: ServiceDefinition,
   config: SloSystemConfig,
   longWindowPriorErrorRate = 0
 ): SliReport {
-  const enabledNames = new Set(
-    config.exclusions.filter((e) => e.enabled).map((e) => e.name)
-  );
-
+  const enabledNames = enabledExclusionNames(config);
   const { kept, removedByRule } = filterRequestsWithExclusions(requests, enabledNames);
+  const userVisibleFailed = countFailed(kept);
 
-  const userVisibleTotal = kept.length;
-  const userVisibleSuccess = kept.filter((r) => isSuccessOutcome(r.outcome)).length;
-  const userVisibleFailed = userVisibleTotal - userVisibleSuccess;
-  const userVisibleSli = userVisibleTotal > 0 ? userVisibleSuccess / userVisibleTotal : 1;
-  const userVisibleErrorRate = userVisibleTotal > 0 ? userVisibleFailed / userVisibleTotal : 0;
+  const firstAttempts = requests.filter((r) => r.attempt_number === 1).length;
+  const retryAmplificationFactor = firstAttempts > 0 ? round(requests.length / firstAttempts, 3) : 1;
 
-  const internalTotal = requests.length;
-  const internalErrorCount = requests.filter((r) => !isSuccessOutcome(r.outcome)).length;
-  const internalErrorRate = internalTotal > 0 ? internalErrorCount / internalTotal : 0;
-
-  const nonRetryCount = requests.filter((r) => r.attempt_number === 1).length;
-  const retryAmplificationFactor =
-    nonRetryCount > 0 ? Number((internalTotal / nonRetryCount).toFixed(3)) : 1;
-
-  // Compute counterfactual SLI without each enabled exclusion
-  const exclusionsApplied: ExclusionImpact[] = config.exclusions
+  const exclusionsApplied = config.exclusions
     .filter((e) => e.enabled)
-    .map((rule: ExclusionRuleConfig) => {
-      const withoutThis = new Set(enabledNames);
-      withoutThis.delete(rule.name);
-      const cf = filterRequestsWithExclusions(requests, withoutThis);
-      const cfTotal = cf.kept.length;
-      const cfSuccess = cf.kept.filter((r) => isSuccessOutcome(r.outcome)).length;
-      const sliWithoutExclusion = cfTotal > 0 ? cfSuccess / cfTotal : 1;
-      return {
-        ruleId: rule.id,
-        ruleName: rule.name,
-        descriptionKey: rule.descriptionKey,
+    .map((rule) => {
+      const withoutRule = new Set(enabledNames);
+      withoutRule.delete(rule.name);
+      const cf = filterRequestsWithExclusions(requests, withoutRule).kept;
+      return toExclusionImpact(rule, {
         removedCount: removedByRule[rule.name] ?? 0,
-        sliWithoutExclusion: Number(sliWithoutExclusion.toFixed(6)),
-      };
+        total: cf.length,
+        failed: countFailed(cf),
+      });
     });
 
-  const { singleWindow5m, tiers } = evaluateBurnRateTiers(
-    userVisibleErrorRate,
-    service.objective,
-    config.burnRateTiers,
+  const merchantBuckets: MerchantBuckets = new Map();
+  const minuteBuckets = new Map<string, { total: number; failed: number }>();
+  for (const r of kept) {
+    const failed = isSuccessOutcome(r.outcome) ? 0 : 1;
+    const minute = minuteBuckets.get(r.timestamp.slice(0, 16)) ?? { total: 0, failed: 0 };
+    minute.total++;
+    minute.failed += failed;
+    minuteBuckets.set(r.timestamp.slice(0, 16), minute);
+    if (!r.merchant_id) continue;
+    const merchant = merchantBuckets.get(r.merchant_id) ?? { total: 0, failed: 0 };
+    merchant.total++;
+    merchant.failed += failed;
+    merchantBuckets.set(r.merchant_id, merchant);
+  }
+  const timeslicesBadMinutes = Array.from(minuteBuckets.values()).filter((b) =>
+    isBadTimeslice(b.total, b.failed, service.objective)
+  ).length;
+
+  const common = buildCommonReport(
+    {
+      userVisibleTotal: kept.length,
+      userVisibleFailed,
+      internalTotal: requests.length,
+      internalErrorCount: countFailed(requests),
+    },
+    service,
+    config,
     longWindowPriorErrorRate
   );
 
-  // 30-day error budget (configured req/s, scaled by windowDays)
-  const expectedRps = config.expectedRequestsPerSecond ?? 100;
-  const expected30dRequests = expectedRps * 86400 * service.windowDays;
-  const errorBudgetTotalRequests = Math.max(
-    1,
-    Math.round(expected30dRequests * (1 - service.objective))
-  );
-  const errorBudgetConsumedPercent = Number(
-    ((userVisibleFailed / errorBudgetTotalRequests) * 100).toFixed(2)
-  );
-  const errorBudgetRemainingPercent = Number(
-    Math.max(0, 100 - errorBudgetConsumedPercent).toFixed(2)
-  );
-
-  // Latency SLI (R8)
-  const latencies = kept.map((r) => r.latency_ms).sort((a, b) => a - b);
-  const p99Index = Math.max(0, Math.floor(latencies.length * 0.99) - 1);
-  const p99Ms = latencies.length > 0 ? latencies[p99Index] : 0;
-  const slowRequests = kept.filter((r) => r.latency_ms > service.latencyThresholdMs);
-  const latencyGoodRatio = userVisibleTotal > 0 ? (userVisibleTotal - slowRequests.length) / userVisibleTotal : 1;
-  const affectedRoutes = Array.from(new Set(slowRequests.map((r) => r.route)));
-
-  // Per-Merchant SLI (R8)
-  const merchantBuckets = new Map<string, { total: number; failed: number }>();
-  for (const r of kept) {
-    if (!r.merchant_id) continue;
-    const b = merchantBuckets.get(r.merchant_id) ?? { total: 0, failed: 0 };
-    b.total++;
-    if (!isSuccessOutcome(r.outcome)) b.failed++;
-    merchantBuckets.set(r.merchant_id, b);
-  }
-  const merchantMinRequests = config.perMerchantMinRequests ?? 5;
-  const merchantBudgetMultiplier = config.perMerchantErrorBudgetMultiplier ?? 10;
-  const perMerchantSli = Array.from(merchantBuckets.entries()).map(([merchantId, stats]) => {
-    const errorRate = stats.total > 0 ? stats.failed / stats.total : 0;
-    return {
-      merchantId,
-      total: stats.total,
-      failed: stats.failed,
-      errorRate: Number(errorRate.toFixed(4)),
-      firing: stats.total >= merchantMinRequests && errorRate > (1 - service.objective) * merchantBudgetMultiplier,
-    };
-  });
-
-  // Occurrences vs Timeslices (1-minute buckets)
-  const minuteBuckets = new Map<string, { total: number; failed: number }>();
-  for (const r of kept) {
-    const minKey = r.timestamp.slice(0, 16);
-    const b = minuteBuckets.get(minKey) ?? { total: 0, failed: 0 };
-    b.total++;
-    if (!isSuccessOutcome(r.outcome)) b.failed++;
-    minuteBuckets.set(minKey, b);
-  }
-  let timeslicesBadMinutes = 0;
-  for (const b of minuteBuckets.values()) {
-    if (b.total > 0 && b.failed / b.total > 1 - service.objective) {
-      timeslicesBadMinutes++;
-    }
-  }
-
   return {
-    serviceId: service.id,
-    objective: service.objective,
-    windowDays: service.windowDays,
-    userVisibleSuccess,
-    userVisibleTotal,
-    userVisibleSli: Number(userVisibleSli.toFixed(6)),
-    userVisibleErrorRate: Number(userVisibleErrorRate.toFixed(6)),
-    internalTotal,
-    internalErrorCount,
-    internalErrorRate: Number(internalErrorRate.toFixed(6)),
+    ...common,
     retryAmplificationFactor,
-    singleWindowBurnRate5m: singleWindow5m,
-    burnRateTiers: tiers,
     exclusionsApplied,
-    errorBudgetTotalRequests,
-    errorBudgetConsumedPercent,
-    errorBudgetRemainingPercent,
-    latencySli: {
-      thresholdMs: service.latencyThresholdMs,
-      p99Ms,
-      goodRatio: Number(latencyGoodRatio.toFixed(4)),
-      firing: p99Ms > service.latencyThresholdMs && latencyGoodRatio < service.objective,
-      affectedRoutes,
-    },
-    perMerchantSli: perMerchantSli.length > 0 ? perMerchantSli : undefined,
-    lowTrafficGuardTriggered: userVisibleTotal > 0 && userVisibleTotal < config.lowTrafficMinRequests,
+    latencySli: computeLatencySliFromRequests(kept, service),
+    perMerchantSli: evaluateMerchantBuckets(merchantBuckets, service, config),
+    lowTrafficGuardTriggered: kept.length > 0 && kept.length < config.lowTrafficMinRequests,
     occurrencesVsTimeslices: {
-      occurrencesErrorRate: Number(userVisibleErrorRate.toFixed(6)),
+      occurrencesErrorRate: common.userVisibleErrorRate,
       timeslicesBadMinutes,
       timeslicesTotalMinutes: Math.max(1, minuteBuckets.size),
     },
@@ -225,156 +291,144 @@ export function computeSliFromRequests(
   };
 }
 
-export function computeSliFromMetrics(
-  metrics: MetricSeries[],
-  service: ServiceDefinition,
-  config: SloSystemConfig
-): SliReport {
-  const totalSeries = metrics.find((m) => m.name === 'edge_requests_total' || m.name === 'upstream_rq_total');
-  const failedSeries = metrics.find(
-    (m) => m.name === 'edge_requests_failed' || m.name === 'upstream_rq_pending_overflow'
-  );
-  const canarySeries = metrics.find((m) => m.name === 'canary_requests_total');
-  const ratelimitSeries = metrics.find((m) => m.name === 'mesh_ratelimited_total');
-  const retrySeries = metrics.find((m) => m.name === 'upstream_rq_retry');
+// ---------------------------------------------------------------------------
+// Metric path (Appendix A.3: a second, independent route to the same answers)
+// ---------------------------------------------------------------------------
 
-  const noDataAlert = metrics.length === 0 || !totalSeries;
-  const internalTotal = totalSeries?.value ?? 0;
-  const enabledNames = new Set(config.exclusions.filter((e) => e.enabled).map((e) => e.name));
-  const canaryRemoved = enabledNames.has('canary_route') ? (canarySeries?.value ?? 0) : 0;
-  const ratelimitRemoved = enabledNames.has('mesh_local_ratelimit') ? (ratelimitSeries?.value ?? 0) : 0;
-  const retryRemoved = enabledNames.has('retry_deduplication') ? (retrySeries?.value ?? 0) : 0;
+interface MetricPathTotals extends Totals {
+  counts: MetricPathCounts;
+}
 
-  const userVisibleTotal = noDataAlert ? 0 : Math.max(0, internalTotal - canaryRemoved - ratelimitRemoved - retryRemoved);
-  const internalErrorCount = failedSeries?.value ?? 0;
-  const userVisibleFailed = noDataAlert ? 0 : Math.max(0, internalErrorCount - canaryRemoved - ratelimitRemoved);
-  const userVisibleSuccess = Math.max(0, userVisibleTotal - userVisibleFailed);
-  const userVisibleSli = userVisibleTotal > 0 ? userVisibleSuccess / userVisibleTotal : 1;
-  const userVisibleErrorRate = userVisibleTotal > 0 ? userVisibleFailed / userVisibleTotal : 0;
-  const internalErrorRate = internalTotal > 0 ? internalErrorCount / internalTotal : 0;
+/**
+ * Applies the enabled exclusions to metric counts. Edge counters count user
+ * requests, so retries never reach them; retry deduplication only matters for
+ * the internal (attempt) view.
+ */
+function applyMetricExclusions(counts: MetricPathCounts, enabled: Set<string>): MetricPathTotals {
+  const canary = enabled.has(EXCLUSION_CANARY);
+  const rateLimit = enabled.has(EXCLUSION_RATE_LIMIT);
+  const userVisibleTotal = Math.max(
+    0,
+    counts.edgeTotal - (canary ? counts.canaryTotal : 0) - (rateLimit ? counts.rateLimitedTotal : 0)
+  );
+  const userVisibleFailed = Math.min(
+    userVisibleTotal,
+    Math.max(0, counts.edgeErrors - (canary ? counts.canaryErrors : 0) - (rateLimit ? counts.rateLimitedErrors : 0))
+  );
+  const hasAttempts = counts.attemptsTotal > 0;
+  return {
+    counts,
+    userVisibleTotal,
+    userVisibleFailed,
+    internalTotal: hasAttempts ? counts.attemptsTotal : counts.edgeTotal,
+    internalErrorCount: hasAttempts && counts.attemptsFailed > 0 ? counts.attemptsFailed : counts.edgeErrors,
+  };
+}
 
-  const { singleWindow5m, tiers } = evaluateBurnRateTiers(
-    userVisibleErrorRate,
-    service.objective,
-    config.burnRateTiers
-  );
+function metricCounterfactual(rule: ExclusionRuleConfig, totals: MetricPathTotals): Counterfactual {
+  const { counts } = totals;
+  switch (rule.name) {
+    case EXCLUSION_CANARY:
+      return {
+        removedCount: counts.canaryTotal,
+        total: totals.userVisibleTotal + counts.canaryTotal,
+        failed: totals.userVisibleFailed + counts.canaryErrors,
+      };
+    case EXCLUSION_RATE_LIMIT:
+      return {
+        removedCount: counts.rateLimitedTotal,
+        total: totals.userVisibleTotal + counts.rateLimitedTotal,
+        failed: totals.userVisibleFailed + counts.rateLimitedErrors,
+      };
+    case EXCLUSION_RETRY: {
+      const failedRetries = Math.max(0, counts.attemptsFailed - counts.edgeErrors);
+      return {
+        removedCount: counts.attemptsRetried,
+        total: totals.userVisibleTotal + counts.attemptsRetried,
+        failed: totals.userVisibleFailed + failedRetries,
+      };
+    }
+    default:
+      return { removedCount: 0, total: totals.userVisibleTotal, failed: totals.userVisibleFailed };
+  }
+}
 
-  const expectedRps = config.expectedRequestsPerSecond ?? 100;
-  const expected30dRequests = expectedRps * 86400 * service.windowDays;
-  const errorBudgetTotalRequests = Math.max(
-    1,
-    Math.round(expected30dRequests * (1 - service.objective))
-  );
-  const errorBudgetConsumedPercent = Number(
-    ((userVisibleFailed / errorBudgetTotalRequests) * 100).toFixed(2)
-  );
+function computeLatencySliFromMetrics(metrics: MetricSeries[], service: ServiceDefinition) {
+  const latencyMetrics = metrics.filter((m) => m.name.includes('duration_ms_p99') || m.name === 'latency_p99_ms');
+  if (latencyMetrics.length === 0) return undefined;
+  const p99Ms = latencyMetrics.reduce((max, m) => Math.max(max, m.value), 0);
+  const affectedRoutes = latencyMetrics
+    .filter((m) => m.value > service.latencyThresholdMs && m.labels.route)
+    .map((m) => m.labels.route);
+  // A p99 gauge bounds the slow share but cannot give the good-event ratio, so it is omitted.
+  return {
+    thresholdMs: service.latencyThresholdMs,
+    p99Ms,
+    firing: p99Ms > service.latencyThresholdMs,
+    affectedRoutes: Array.from(new Set(affectedRoutes)),
+  };
+}
 
-  // Latency SLI from metric series (R8)
-  const latencyMetrics = metrics.filter(
-    (m) => m.name.includes('duration_ms_p99') || m.name === 'latency_p99_ms'
-  );
-  const maxP99 = latencyMetrics.reduce((max, m) => Math.max(max, m.value), 0);
-  const affectedRoutes = Array.from(
-    new Set(
-      latencyMetrics
-        .filter((m) => m.value > service.latencyThresholdMs && m.labels.route)
-        .map((m) => m.labels.route)
-    )
-  );
-  const latencySli =
-    latencyMetrics.length > 0
-      ? {
-          thresholdMs: service.latencyThresholdMs,
-          p99Ms: maxP99,
-          goodRatio: maxP99 > service.latencyThresholdMs ? Number((service.objective - 0.01).toFixed(4)) : 1,
-          firing: maxP99 > service.latencyThresholdMs,
-          affectedRoutes,
-        }
-      : undefined;
-
-  // Per-merchant SLI from metric series (R8)
-  const merchantMap = new Map<string, { total: number; failed: number }>();
+function computeMerchantSliFromMetrics(metrics: MetricSeries[], service: ServiceDefinition, config: SloSystemConfig) {
+  const buckets: MerchantBuckets = new Map();
   for (const m of metrics) {
     const merchantId = m.labels.merchant_id;
     if (!merchantId) continue;
-    const bucket = merchantMap.get(merchantId) ?? { total: 0, failed: 0 };
+    const bucket = buckets.get(merchantId) ?? { total: 0, failed: 0 };
     if (m.name.includes('failed') || m.name.includes('error')) {
       bucket.failed += m.value;
     } else if (m.name.includes('total') || m.name.includes('requests')) {
       bucket.total += m.value;
     }
-    merchantMap.set(merchantId, bucket);
+    buckets.set(merchantId, bucket);
   }
-  const merchantMinRequests = config.perMerchantMinRequests ?? 5;
-  const merchantBudgetMultiplier = config.perMerchantErrorBudgetMultiplier ?? 10;
-  const perMerchantSli = Array.from(merchantMap.entries()).map(([merchantId, stats]) => {
-    const total = Math.max(1, stats.total);
-    const errorRate = stats.failed / total;
-    return {
-      merchantId,
-      total: stats.total,
-      failed: stats.failed,
-      errorRate: Number(errorRate.toFixed(4)),
-      firing: stats.total >= merchantMinRequests && errorRate > (1 - service.objective) * merchantBudgetMultiplier,
-    };
-  });
+  return evaluateMerchantBuckets(buckets, service, config);
+}
 
+export function computeSliFromMetrics(
+  metrics: MetricSeries[],
+  service: ServiceDefinition,
+  config: SloSystemConfig
+): SliReport {
+  const families: MetricFamilies = resolveMetricFamilies(config.metricFamilies);
+  const enabled = enabledExclusionNames(config);
+  const counts = summarizeMetricPath(metrics, families);
+  const noDataAlert = !counts.hasEdgeSeries;
+  const totals = applyMetricExclusions(counts, enabled);
+
+  const timeslices = groupMetricsByWindow(metrics)
+    .map((bucket) => applyMetricExclusions(summarizeMetricPath(bucket, families), enabled))
+    .filter((t) => t.counts.hasEdgeSeries);
+  const retryAmplificationFactor =
+    counts.attemptsTotal > counts.attemptsRetried
+      ? round(counts.attemptsTotal / (counts.attemptsTotal - counts.attemptsRetried), 3)
+      : 1;
+
+  const common = buildCommonReport(totals, service, config);
   return {
-    serviceId: service.id,
-    objective: service.objective,
-    windowDays: service.windowDays,
-    userVisibleSuccess,
-    userVisibleTotal,
-    userVisibleSli: Number(userVisibleSli.toFixed(6)),
-    userVisibleErrorRate: Number(userVisibleErrorRate.toFixed(6)),
-    internalTotal,
-    internalErrorCount,
-    internalErrorRate: Number(internalErrorRate.toFixed(6)),
-    retryAmplificationFactor:
-      internalTotal - retryRemoved > 0
-        ? Number((internalTotal / (internalTotal - retryRemoved)).toFixed(3))
-        : 1,
-    singleWindowBurnRate5m: singleWindow5m,
-    burnRateTiers: tiers,
+    ...common,
+    retryAmplificationFactor,
     exclusionsApplied: config.exclusions
       .filter((e) => e.enabled)
-      .map((rule) => {
-        const removedCount =
-          rule.name === 'canary_route'
-            ? canaryRemoved
-            : rule.name === 'mesh_local_ratelimit'
-              ? ratelimitRemoved
-              : rule.name === 'retry_deduplication'
-                ? retryRemoved
-                : 0;
-        const cfTotal = userVisibleTotal + removedCount;
-        const cfFailed =
-          rule.name === 'retry_deduplication' ? userVisibleFailed : userVisibleFailed + removedCount;
-        const sliWithoutExclusion =
-          cfTotal > 0 ? Math.max(0, cfTotal - cfFailed) / cfTotal : 1;
-        return {
-          ruleId: rule.id,
-          ruleName: rule.name,
-          descriptionKey: rule.descriptionKey,
-          removedCount,
-          sliWithoutExclusion: Number(sliWithoutExclusion.toFixed(6)),
-        };
-      }),
-    errorBudgetTotalRequests,
-    errorBudgetConsumedPercent,
-    errorBudgetRemainingPercent: Number(Math.max(0, 100 - errorBudgetConsumedPercent).toFixed(2)),
-    latencySli,
-    perMerchantSli: perMerchantSli.length > 0 ? perMerchantSli : undefined,
-    lowTrafficGuardTriggered: noDataAlert || userVisibleTotal < config.lowTrafficMinRequests,
+      .map((rule) => toExclusionImpact(rule, metricCounterfactual(rule, totals))),
+    latencySli: computeLatencySliFromMetrics(metrics, service),
+    perMerchantSli: computeMerchantSliFromMetrics(metrics, service, config),
+    lowTrafficGuardTriggered: noDataAlert || totals.userVisibleTotal < config.lowTrafficMinRequests,
     noDataAlert,
     occurrencesVsTimeslices: {
-      occurrencesErrorRate: Number(userVisibleErrorRate.toFixed(6)),
-      timeslicesBadMinutes: userVisibleErrorRate > 1 - service.objective ? 5 : 0,
-      timeslicesTotalMinutes: 5,
+      occurrencesErrorRate: common.userVisibleErrorRate,
+      timeslicesBadMinutes: timeslices.filter((t) =>
+        isBadTimeslice(t.userVisibleTotal, t.userVisibleFailed, service.objective)
+      ).length,
+      timeslicesTotalMinutes: Math.max(1, timeslices.length),
     },
     sourcePath: 'metrics',
   };
 }
+
+// ---------------------------------------------------------------------------
+// 72 h counter path (R8)
+// ---------------------------------------------------------------------------
 
 export interface CounterPoint {
   timestamp: string;
@@ -390,81 +444,84 @@ export interface CounterRolloverResult {
 }
 
 /**
- * Evaluates monotonic 1-minute counter samples up to 72h (4320 minutes),
- * handling counter rollovers/resets (curr < prev => delta = curr)
- * and detecting missing-minute scrape gaps (delta_t > 60s).
+ * Evaluates monotonic 1-minute counter samples over up to 72 h (4320 minutes),
+ * handling counter resets (curr < prev ⇒ delta = curr) and detecting
+ * scrape gaps (Δt > 60 s).
  */
 export function evaluateCounterSeriesWithRollover(
   points: CounterPoint[],
-  maxWindowMinutes = 4320
+  maxWindowMinutes = MAX_COUNTER_WINDOW_MINUTES
 ): CounterRolloverResult {
-  if (points.length === 0) {
-    return { totalDelta: 0, resetsDetected: 0, scrapeGapsDetected: 0, missingMinutes: [], buckets: [] };
-  }
+  const empty: CounterRolloverResult = {
+    totalDelta: 0,
+    resetsDetected: 0,
+    scrapeGapsDetected: 0,
+    missingMinutes: [],
+    buckets: [],
+  };
+  if (points.length === 0) return empty;
 
   const sorted = [...points]
     .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
     .slice(-maxWindowMinutes);
 
-  const buckets: Array<{ minute: string; delta: number; resetOccurred: boolean; gapBefore?: boolean }> = [];
-  const missingMinutes: string[] = [];
-  let totalDelta = 0;
-  let resetsDetected = 0;
-  let scrapeGapsDetected = 0;
+  const result = { ...empty, missingMinutes: [] as string[], buckets: [] as CounterRolloverResult['buckets'] };
+  result.buckets.push({ minute: sorted[0].timestamp.slice(0, 16), delta: 0, resetOccurred: false });
 
-  for (let i = 0; i < sorted.length; i++) {
-    const curr = sorted[i];
-    if (i === 0) {
-      buckets.push({ minute: curr.timestamp.slice(0, 16), delta: 0, resetOccurred: false });
-      continue;
-    }
+  for (let i = 1; i < sorted.length; i++) {
     const prev = sorted[i - 1];
-    const prevMs = new Date(prev.timestamp).getTime();
-    const currMs = new Date(curr.timestamp).getTime();
-    const gapBefore = currMs - prevMs > 60_000;
+    const curr = sorted[i];
+    const gapBefore = new Date(curr.timestamp).getTime() - new Date(prev.timestamp).getTime() > SCRAPE_INTERVAL_MS;
     if (gapBefore) {
-      scrapeGapsDetected++;
-      missingMinutes.push(`${prev.timestamp.slice(0, 16)}..${curr.timestamp.slice(0, 16)}`);
+      result.scrapeGapsDetected++;
+      result.missingMinutes.push(`${prev.timestamp.slice(0, 16)}..${curr.timestamp.slice(0, 16)}`);
     }
-
     const resetOccurred = curr.value < prev.value;
     const delta = resetOccurred ? Math.max(0, curr.value) : curr.value - prev.value;
-    if (resetOccurred) {
-      resetsDetected++;
-    }
-    totalDelta += delta;
-    buckets.push({
-      minute: curr.timestamp.slice(0, 16),
-      delta,
-      resetOccurred,
-      gapBefore,
-    });
+    if (resetOccurred) result.resetsDetected++;
+    result.totalDelta += delta;
+    result.buckets.push({ minute: curr.timestamp.slice(0, 16), delta, resetOccurred, gapBefore });
   }
 
-  return { totalDelta, resetsDetected, scrapeGapsDetected, missingMinutes, buckets };
+  return result;
 }
 
-export function computeSliFromCounterWindow(params: {
+export interface CounterWindowParams {
   totalPoints: CounterPoint[];
   failedPoints: CounterPoint[];
   canaryPoints?: CounterPoint[];
+  /** Failed canary requests. When absent, every canary request is assumed failed. */
+  canaryFailedPoints?: CounterPoint[];
   ratelimitPoints?: CounterPoint[];
   retryPoints?: CounterPoint[];
+  /** Failed retry attempts. When absent, retries are assumed to carry no failures. */
+  retryFailedPoints?: CounterPoint[];
   service: ServiceDefinition;
   config: SloSystemConfig;
   windowMinutes?: number;
-}): SliReport & { resetsDetected: number; scrapeGapsDetected: number } {
-  const windowMinutes = params.windowMinutes ?? 4320;
-  const totalEval = evaluateCounterSeriesWithRollover(params.totalPoints, windowMinutes);
-  const failedEval = evaluateCounterSeriesWithRollover(params.failedPoints, windowMinutes);
-  const canaryEval = evaluateCounterSeriesWithRollover(params.canaryPoints ?? [], windowMinutes);
-  const ratelimitEval = evaluateCounterSeriesWithRollover(params.ratelimitPoints ?? [], windowMinutes);
-  const retryEval = evaluateCounterSeriesWithRollover(params.retryPoints ?? [], windowMinutes);
+}
 
-  const enabledNames = new Set(params.config.exclusions.filter((e) => e.enabled).map((e) => e.name));
-  const canaryRemoved = enabledNames.has('canary_route') ? canaryEval.totalDelta : 0;
-  const ratelimitRemoved = enabledNames.has('mesh_local_ratelimit') ? ratelimitEval.totalDelta : 0;
-  const retryRemoved = enabledNames.has('retry_deduplication') ? retryEval.totalDelta : 0;
+export function computeSliFromCounterWindow(
+  params: CounterWindowParams
+): SliReport & { resetsDetected: number; scrapeGapsDetected: number } {
+  const windowMinutes = params.windowMinutes ?? MAX_COUNTER_WINDOW_MINUTES;
+  const evaluate = (points?: CounterPoint[]) => evaluateCounterSeriesWithRollover(points ?? [], windowMinutes);
+  const totalEval = evaluate(params.totalPoints);
+  const failedEval = evaluate(params.failedPoints);
+  const canaryEval = evaluate(params.canaryPoints);
+  const ratelimitEval = evaluate(params.ratelimitPoints);
+  const retryEval = evaluate(params.retryPoints);
+
+  const enabled = enabledExclusionNames(params.config);
+  const canaryRemoved = enabled.has(EXCLUSION_CANARY) ? canaryEval.totalDelta : 0;
+  const canaryFailedRemoved = !enabled.has(EXCLUSION_CANARY)
+    ? 0
+    : params.canaryFailedPoints
+      ? evaluate(params.canaryFailedPoints).totalDelta
+      : canaryRemoved;
+  const ratelimitRemoved = enabled.has(EXCLUSION_RATE_LIMIT) ? ratelimitEval.totalDelta : 0;
+  const retryRemoved = enabled.has(EXCLUSION_RETRY) ? retryEval.totalDelta : 0;
+  const retryFailedRemoved = enabled.has(EXCLUSION_RETRY) ? evaluate(params.retryFailedPoints).totalDelta : 0;
 
   const internalTotal = totalEval.totalDelta;
   const internalErrorCount = failedEval.totalDelta;
@@ -474,89 +531,46 @@ export function computeSliFromCounterWindow(params: {
     : Math.max(1, internalTotal - canaryRemoved - ratelimitRemoved - retryRemoved);
   const userVisibleFailed = noDataAlert
     ? 0
-    : Math.min(userVisibleTotal, Math.max(0, internalErrorCount - canaryRemoved - ratelimitRemoved));
-  const userVisibleSuccess = Math.max(0, userVisibleTotal - userVisibleFailed);
-  const userVisibleSli = userVisibleTotal > 0 ? userVisibleSuccess / userVisibleTotal : 1;
-  const userVisibleErrorRate = userVisibleTotal > 0 ? userVisibleFailed / userVisibleTotal : 0;
-  const internalErrorRate = internalTotal > 0 ? internalErrorCount / internalTotal : 0;
+    : Math.min(
+        userVisibleTotal,
+        Math.max(0, internalErrorCount - canaryFailedRemoved - ratelimitRemoved - retryFailedRemoved)
+      );
 
-  const { singleWindow5m, tiers } = evaluateBurnRateTiers(
-    userVisibleErrorRate,
-    params.service.objective,
-    params.config.burnRateTiers
-  );
-
-  const expectedRps = params.config.expectedRequestsPerSecond ?? 100;
-  const expected30dRequests = expectedRps * 86400 * params.service.windowDays;
-  const errorBudgetTotalRequests = Math.max(
-    1,
-    Math.round(expected30dRequests * (1 - params.service.objective))
-  );
-  const errorBudgetConsumedPercent = Number(
-    ((userVisibleFailed / errorBudgetTotalRequests) * 100).toFixed(2)
-  );
-
-  const exclusionsApplied: ExclusionImpact[] = params.config.exclusions
-    .filter((e) => e.enabled)
-    .map((rule) => {
-      const removedCount =
-        rule.name === 'canary_route'
-          ? canaryRemoved
-          : rule.name === 'mesh_local_ratelimit'
-            ? ratelimitRemoved
-            : rule.name === 'retry_deduplication'
-              ? retryRemoved
-              : 0;
-      const cfTotal = userVisibleTotal + removedCount;
-      const cfFailed =
-        rule.name === 'retry_deduplication' ? userVisibleFailed : userVisibleFailed + removedCount;
-      const sliWithoutExclusion = cfTotal > 0 ? Math.max(0, cfTotal - cfFailed) / cfTotal : 1;
-      return {
-        ruleId: rule.id,
-        ruleName: rule.name,
-        descriptionKey: rule.descriptionKey,
-        removedCount,
-        sliWithoutExclusion: Number(sliWithoutExclusion.toFixed(6)),
-      };
-    });
-
-  let badMinutes = 0;
-  for (let i = 0; i < totalEval.buckets.length; i++) {
-    const tDelta = totalEval.buckets[i]?.delta ?? 0;
-    const fDelta = failedEval.buckets[i]?.delta ?? 0;
-    if (tDelta > 0 && fDelta / tDelta > 1 - params.service.objective) {
-      badMinutes++;
+  const removedFor = (rule: ExclusionRuleConfig): Counterfactual => {
+    if (rule.name === EXCLUSION_CANARY) {
+      return { removedCount: canaryRemoved, total: userVisibleTotal + canaryRemoved, failed: userVisibleFailed + canaryFailedRemoved };
     }
-  }
+    if (rule.name === EXCLUSION_RATE_LIMIT) {
+      return { removedCount: ratelimitRemoved, total: userVisibleTotal + ratelimitRemoved, failed: userVisibleFailed + ratelimitRemoved };
+    }
+    if (rule.name === EXCLUSION_RETRY) {
+      return { removedCount: retryRemoved, total: userVisibleTotal + retryRemoved, failed: userVisibleFailed + retryFailedRemoved };
+    }
+    return { removedCount: 0, total: userVisibleTotal, failed: userVisibleFailed };
+  };
 
-  const scrapeGapsDetected = totalEval.scrapeGapsDetected + failedEval.scrapeGapsDetected;
+  const badMinutes = totalEval.buckets.filter((bucket, i) =>
+    isBadTimeslice(bucket.delta, failedEval.buckets[i]?.delta ?? 0, params.service.objective)
+  ).length;
+
+  const common = buildCommonReport(
+    { userVisibleTotal, userVisibleFailed, internalTotal, internalErrorCount },
+    params.service,
+    params.config
+  );
 
   return {
-    serviceId: params.service.id,
-    objective: params.service.objective,
-    windowDays: params.service.windowDays,
-    userVisibleSuccess,
-    userVisibleTotal,
-    userVisibleSli: Number(userVisibleSli.toFixed(6)),
-    userVisibleErrorRate: Number(userVisibleErrorRate.toFixed(6)),
-    internalTotal,
-    internalErrorCount,
-    internalErrorRate: Number(internalErrorRate.toFixed(6)),
+    ...common,
     retryAmplificationFactor:
-      internalTotal - retryRemoved > 0
-        ? Number((internalTotal / (internalTotal - retryRemoved)).toFixed(3))
-        : 1,
-    singleWindowBurnRate5m: singleWindow5m,
-    burnRateTiers: tiers,
-    exclusionsApplied,
-    errorBudgetTotalRequests,
-    errorBudgetConsumedPercent,
-    errorBudgetRemainingPercent: Number(Math.max(0, 100 - errorBudgetConsumedPercent).toFixed(2)),
+      internalTotal - retryRemoved > 0 ? round(internalTotal / (internalTotal - retryRemoved), 3) : 1,
+    exclusionsApplied: params.config.exclusions
+      .filter((e) => e.enabled)
+      .map((rule) => toExclusionImpact(rule, removedFor(rule))),
     lowTrafficGuardTriggered: noDataAlert || userVisibleTotal < params.config.lowTrafficMinRequests,
     noDataAlert,
-    scrapeGapsDetected,
+    scrapeGapsDetected: totalEval.scrapeGapsDetected + failedEval.scrapeGapsDetected,
     occurrencesVsTimeslices: {
-      occurrencesErrorRate: Number(userVisibleErrorRate.toFixed(6)),
+      occurrencesErrorRate: common.userVisibleErrorRate,
       timeslicesBadMinutes: badMinutes,
       timeslicesTotalMinutes: Math.max(1, totalEval.buckets.length),
     },

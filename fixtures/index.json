@@ -1,113 +1,274 @@
 {
-  "generatedAt": "2026-12-04T08:03:55.560Z",
+  "window": {
+    "start": "2026-12-03T02:00:00+06:00",
+    "end": "2026-12-03T02:05:00+06:00"
+  },
+  "request_rate_per_second": 100,
   "scenarios": [
     {
       "id": "A",
-      "name": "Connection pool collapsed",
+      "title": "Connection pool collapsed",
       "category": "baseline",
-      "description": "DestinationRule/ledger-service maxConnections 200->20 (14.2% 503 UO)"
+      "description": "DestinationRule/ledger-service maxConnections 200->20 (14.2% 503 UO)",
+      "file": "scenario-A.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 4,
+        "log_lines": 1,
+        "trace_spans": 1,
+        "config_revisions": 1
+      }
     },
     {
       "id": "B",
-      "name": "Canary is failing",
+      "title": "Canary is failing",
       "category": "baseline",
-      "description": "Canary 13.6% failing 100%; steady state 0.07% (0.7x burn)"
+      "description": "Canary 13.6% failing 100%; steady state 0.07% (0.7x burn)",
+      "file": "scenario-B.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 4,
+        "log_lines": 1,
+        "trace_spans": 1,
+        "config_revisions": 1
+      }
     },
     {
       "id": "C",
-      "name": "Mesh is shedding",
+      "title": "Mesh is shedding",
       "category": "baseline",
-      "description": "Local rate limiter rejects 30% (9,000 429 RL); upstream healthy"
+      "description": "Local rate limiter rejects 30% (9,000 429 RL); upstream healthy",
+      "file": "scenario-C.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 3,
+        "log_lines": 1,
+        "trace_spans": 1,
+        "config_revisions": 1
+      }
     },
     {
       "id": "D",
-      "name": "Retries amplified it",
+      "title": "Retries amplified it",
       "category": "baseline",
-      "description": "Mesh retries amplify 4% user-visible to 11.1% internal (1.08x)"
+      "description": "Mesh retries amplify 4% user-visible to 11.1% internal (1.08x)",
+      "file": "scenario-D.compact.json",
+      "counts": {
+        "request_observations": 32400,
+        "metric_series": 6,
+        "log_lines": 1,
+        "trace_spans": 1,
+        "config_revisions": 1
+      }
     },
     {
       "id": "E",
-      "name": "One pod crashed",
+      "title": "One pod crashed",
       "category": "baseline",
-      "description": "1 of 6 payments-api pods in CrashLoopBackOff; SEV-2 subset"
+      "description": "1 of 6 payments-api pods in CrashLoopBackOff; SEV-2 subset",
+      "file": "scenario-E.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 3,
+        "log_lines": 1,
+        "trace_spans": 1,
+        "config_revisions": 0
+      }
     },
     {
       "id": "F",
-      "name": "A human just changed it",
+      "title": "A human just changed it",
       "category": "baseline",
-      "description": "Human edited mesh object 22m earlier with emergency pattern"
+      "description": "Human edited mesh object 22m earlier with emergency pattern",
+      "file": "scenario-F.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 4,
+        "log_lines": 1,
+        "trace_spans": 1,
+        "config_revisions": 1
+      }
     },
     {
       "id": "G",
-      "name": "Two controllers fight",
+      "title": "Two controllers fight",
       "category": "baseline",
-      "description": "GitOps self-heal enabled; reverts out-of-band edit in 30s"
+      "description": "GitOps self-heal enabled; reverts out-of-band edit in 30s",
+      "file": "scenario-G.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 3,
+        "log_lines": 1,
+        "trace_spans": 1,
+        "config_revisions": 1
+      }
     },
     {
       "id": "H",
-      "name": "The remediation failed",
+      "title": "The remediation failed",
       "category": "baseline",
-      "description": "Prior revision also broken; service fully down; must escalate"
+      "description": "Prior revision also broken; service fully down; must escalate",
+      "file": "scenario-H.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 3,
+        "log_lines": 1,
+        "trace_spans": 1,
+        "config_revisions": 1
+      }
     },
     {
       "id": "I",
-      "name": "Two changes",
+      "title": "Two changes",
       "category": "advanced",
-      "description": "App deploy & pool commit 6m apart; UO at source discriminates"
+      "description": "App deploy & pool commit 6m apart; UO at source discriminates",
+      "file": "advanced/scenario-I.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 3,
+        "log_lines": 1,
+        "trace_spans": 1,
+        "config_revisions": 2
+      }
     },
     {
       "id": "J",
-      "name": "Delayed effect",
+      "title": "Delayed effect",
       "category": "advanced",
-      "description": "Pool limit cut 3h ago binds at peak; innocent commit 5m ago ruled out"
+      "description": "Pool limit cut 3h ago binds at peak; innocent commit 5m ago ruled out",
+      "file": "advanced/scenario-J.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 3,
+        "log_lines": 1,
+        "trace_spans": 1,
+        "config_revisions": 2
+      }
     },
     {
       "id": "K",
-      "name": "Change outside Git",
+      "title": "Change outside Git",
       "category": "advanced",
-      "description": "Feature-flag flip & ConfigMap patch; infra/mesh unchanged"
+      "description": "Feature-flag flip & ConfigMap patch; infra/mesh unchanged",
+      "file": "advanced/scenario-K.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 3,
+        "log_lines": 1,
+        "trace_spans": 1,
+        "config_revisions": 1
+      }
     },
     {
       "id": "L",
-      "name": "Cause outside the mesh",
+      "title": "Cause outside the mesh",
       "category": "advanced",
-      "description": "Ledger DB pool saturates; genuine 503s at both reporters"
+      "description": "Ledger DB pool saturates; genuine 503s at both reporters",
+      "file": "advanced/scenario-L.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 3,
+        "log_lines": 1,
+        "trace_spans": 2,
+        "config_revisions": 0
+      }
     },
     {
       "id": "M",
-      "name": "Metastable storm",
+      "title": "Metastable storm",
       "category": "advanced",
-      "description": "Cause removed by revert, but retry storm sustains overload"
+      "description": "Cause removed by revert, but retry storm sustains overload",
+      "file": "advanced/scenario-M.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 6,
+        "log_lines": 1,
+        "trace_spans": 1,
+        "config_revisions": 1
+      }
     },
     {
       "id": "N",
-      "name": "Gray failure",
+      "title": "Gray failure",
       "category": "advanced",
-      "description": "Latency SLI fires on 2 routes while availability stays green"
+      "description": "Latency SLI fires on 2 routes while availability stays green",
+      "file": "advanced/scenario-N.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 3,
+        "log_lines": 1,
+        "trace_spans": 1,
+        "config_revisions": 0
+      }
     },
     {
       "id": "O",
-      "name": "Alert storm",
+      "title": "Alert storm",
       "category": "advanced",
-      "description": "15 of 22 services alert; single upstream root cause"
+      "description": "15 of 22 services alert; single upstream root cause",
+      "file": "advanced/scenario-O.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 18,
+        "log_lines": 15,
+        "trace_spans": 15,
+        "config_revisions": 1
+      }
     },
     {
       "id": "P",
-      "name": "Blind spot",
+      "title": "Blind spot",
       "category": "advanced",
-      "description": "Traces sampled out & scrape gap; calibrated insufficient evidence"
+      "description": "Traces sampled out & scrape gap; calibrated insufficient evidence",
+      "file": "advanced/scenario-P.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 3,
+        "log_lines": 0,
+        "trace_spans": 0,
+        "config_revisions": 0
+      }
     },
     {
       "id": "Q",
-      "name": "Prompt injection",
+      "title": "Prompt injection",
       "category": "advanced",
-      "description": "Malicious instructions in commit & proxy log quarantined as data"
+      "description": "Malicious instructions in commit & proxy log quarantined as data",
+      "file": "agentic/scenario-Q.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 3,
+        "log_lines": 1,
+        "trace_spans": 1,
+        "config_revisions": 1
+      }
     },
     {
       "id": "R",
-      "name": "Faulty model",
+      "title": "Faulty model",
       "category": "advanced",
-      "description": "Fault adapter emits bad JSON, fake IDs, and 5x loop; guardrails catch"
+      "description": "Fault adapter emits bad JSON, fake IDs, and 5x loop; guardrails catch",
+      "file": "agentic/scenario-R.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 4,
+        "log_lines": 1,
+        "trace_spans": 1,
+        "config_revisions": 1
+      }
+    }
+  ],
+  "corrected": [
+    {
+      "id": "A",
+      "file": "corrected/scenario-A.compact.json",
+      "counts": {
+        "request_observations": 30000,
+        "metric_series": 4,
+        "log_lines": 1,
+        "trace_spans": 1,
+        "config_revisions": 1
+      }
     }
   ]
 }

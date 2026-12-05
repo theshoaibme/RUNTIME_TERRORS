@@ -1,4 +1,8 @@
-export type RequestOutcome = '200' | '429' | '500' | '503' | '504';
+/**
+ * Request outcome. Appendix A fixtures carry the coarse `success` / `error` form;
+ * richer sources carry the HTTP status code. Both are accepted.
+ */
+export type RequestOutcome = 'success' | 'error' | '200' | '429' | '500' | '503' | '504';
 
 export type ResponseFlag = 'NONE' | 'UO' | 'UT' | 'UH' | 'URX' | 'RL' | 'UC';
 

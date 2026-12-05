@@ -245,9 +245,10 @@ describe('Backend Workstreams Verification (RBAC, SLO R8, Agent, Saga R11, OTel 
 
     const sli = computeSliFromMetrics(
       [
-        { id: 'm1', name: 'edge_requests_total', labels: { service: service.id }, window_start: now, window_end: now, value: 10000 },
-        { id: 'm2', name: 'edge_requests_failed', labels: { service: service.id }, window_start: now, window_end: now, value: 500 },
-        { id: 'm3', name: 'canary_requests_total', labels: { service: service.id }, window_start: now, window_end: now, value: 400 },
+        { id: 'm1', name: 'http_requests_total', labels: { service: service.id, rollout: 'stable' }, window_start: now, window_end: now, value: 9600 },
+        { id: 'm2', name: 'http_requests_errors_total', labels: { service: service.id, rollout: 'stable', status: '503' }, window_start: now, window_end: now, value: 100 },
+        { id: 'm3', name: 'http_requests_total', labels: { service: service.id, rollout: 'canary' }, window_start: now, window_end: now, value: 400 },
+        { id: 'm3b', name: 'http_requests_errors_total', labels: { service: service.id, rollout: 'canary', status: '503' }, window_start: now, window_end: now, value: 400 },
         { id: 'm4', name: 'http_request_duration_ms_p99', labels: { service: service.id, route: '/v1/pay' }, window_start: now, window_end: now, value: 900 },
         { id: 'm5', name: 'merchant_requests_total', labels: { service: service.id, merchant_id: 'm-123' }, window_start: now, window_end: now, value: 100 },
         { id: 'm6', name: 'merchant_requests_failed', labels: { service: service.id, merchant_id: 'm-123' }, window_start: now, window_end: now, value: 20 },

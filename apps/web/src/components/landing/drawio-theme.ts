@@ -33,7 +33,7 @@ function hue(hex: string): number {
   const min = Math.min(r, g, b)
   const d = max - min
   if (d === 0) return 0
-  let h = 0
+  let h: number
   if (max === r) h = ((g - b) / d) % 6
   else if (max === g) h = (b - r) / d + 2
   else h = (r - g) / d + 4
@@ -153,8 +153,8 @@ export function themePaint(input: {
   const fillSat = saturation(fillRaw!)
   const fillFamily = classifyHue(hue(fillRaw!))
 
-  let fill = "var(--diagram-surface)"
-  let stroke = "var(--diagram-line)"
+  let fill: string
+  let stroke: string
   const text = "var(--diagram-ink)"
 
   if (fillLum > 0.9 && fillSat < 0.12) {

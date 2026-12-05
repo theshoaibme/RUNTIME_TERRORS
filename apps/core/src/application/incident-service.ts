@@ -32,7 +32,7 @@ import {
   computeSliFromCounterWindow,
   computeSliFromMetrics,
   computeSliFromRequests,
-  type CounterPoint,
+  type CounterWindowParams,
 } from '../domain/slo/sli-calculator';
 import type {
   AgentTrajectoryStep,
@@ -2174,15 +2174,9 @@ export class IncidentService implements IncidentCommand {
     return incident;
   }
 
-  public computeCounterWindowSli(params: {
-    serviceId?: string;
-    totalPoints: CounterPoint[];
-    failedPoints: CounterPoint[];
-    canaryPoints?: CounterPoint[];
-    ratelimitPoints?: CounterPoint[];
-    retryPoints?: CounterPoint[];
-    windowMinutes?: number;
-  }) {
+  public computeCounterWindowSli(
+    params: Omit<CounterWindowParams, 'service' | 'config'> & { serviceId?: string }
+  ) {
     const svcId =
       params.serviceId ??
       this.deps.sloConfig.defaultServiceId ??
