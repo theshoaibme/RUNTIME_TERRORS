@@ -73,6 +73,16 @@ export function LlmConfigDialog({ disabled, onSaved }: LlmConfigDialogProps) {
   }, [open])
 
   const handleTest = async () => {
+    if (!apiKey.trim() && !hasApiKey) {
+      setTestResult({
+        ok: false,
+        status: 400,
+        model: model.trim(),
+        latencyMs: 0,
+        message: t(UI_TEXT.aiTestFail),
+      })
+      return
+    }
     setTesting(true)
     setTestResult(null)
     try {
@@ -105,6 +115,9 @@ export function LlmConfigDialog({ disabled, onSaved }: LlmConfigDialogProps) {
         apiKey: apiKey.trim() || undefined,
       })) as { llm: LlmPublicConfig }
       if (res?.llm) {
+        setEnabled(res.llm.enabled)
+        setBaseUrl(res.llm.baseUrl)
+        setModel(res.llm.model)
         setHasApiKey(res.llm.hasApiKey)
         setApiKeyMasked(res.llm.apiKeyMasked)
         setApiKey("")

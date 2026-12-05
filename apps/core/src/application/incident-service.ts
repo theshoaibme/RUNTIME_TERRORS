@@ -140,6 +140,102 @@ export class IncidentService implements IncidentCommand {
     return this.deps.sloConfig;
   }
 
+  public async getSloSummary(): Promise<
+    SloSystemConfig & {
+      serviceBudgets: Array<{
+        serviceId: string;
+        name: string;
+        ownerTeam: string;
+        objective: number;
+        windowDays: number;
+        consumedPercent: number;
+        closedConsumedPercent: number;
+        remainingPercent: number;
+        incidentCount: number;
+        closedIncidentCount: number;
+      }>;
+      offEdgeServices: Array<{
+        serviceId: string;
+        name: string;
+        ownerTeam: string;
+        objective: number;
+        windowDays: number;
+        internalTotal: number;
+        internalErrorCount: number;
+        internalErrorRate: number;
+        incidentCount: number;
+      }>;
+    }
+  > {
+    const incidents = await this.deps.store.listIncidents();
+    const serviceBudgets = this.deps.sloConfig.services
+      .filter((s) => s.onEdgePath)
+      .map((svc) => {
+        const svcIncidents = incidents.filter((inc) => inc.serviceId === svc.id);
+        const closedIncidents = svcIncidents.filter((inc) => inc.status === 'RESOLVED');
+        const consumedPercent = Number(
+          Math.min(
+            100,
+            svcIncidents.reduce((sum, inc) => sum + (inc.sliReport?.errorBudgetConsumedPercent ?? 0), 0)
+          ).toFixed(2)
+        );
+        const closedConsumedPercent = Number(
+          Math.min(
+            100,
+            closedIncidents.reduce(
+              (sum, inc) => sum + (inc.closure?.errorBudgetConsumedPercent ?? inc.sliReport?.errorBudgetConsumedPercent ?? 0),
+              0
+            )
+          ).toFixed(2)
+        );
+        return {
+          serviceId: svc.id,
+          name: svc.name,
+          ownerTeam: svc.ownerTeam,
+          objective: svc.objective,
+          windowDays: svc.windowDays,
+          consumedPercent,
+          closedConsumedPercent,
+          remainingPercent: Number(Math.max(0, 100 - consumedPercent).toFixed(2)),
+          incidentCount: svcIncidents.length,
+          closedIncidentCount: closedIncidents.length,
+        };
+      });
+
+    const offEdgeServices = this.deps.sloConfig.services
+      .filter((s) => !s.onEdgePath)
+      .map((svc) => {
+        const svcIncidents = incidents.filter((inc) => inc.serviceId === svc.id);
+        const internalTotal = svcIncidents.reduce(
+          (sum, inc) => sum + (inc.sliReport?.internalTotal ?? 0),
+          0
+        );
+        const internalErrorCount = svcIncidents.reduce(
+          (sum, inc) => sum + (inc.sliReport?.internalErrorCount ?? 0),
+          0
+        );
+        const internalErrorRate =
+          internalTotal > 0 ? Number((internalErrorCount / internalTotal).toFixed(6)) : 0;
+        return {
+          serviceId: svc.id,
+          name: svc.name,
+          ownerTeam: svc.ownerTeam,
+          objective: svc.objective,
+          windowDays: svc.windowDays,
+          internalTotal,
+          internalErrorCount,
+          internalErrorRate,
+          incidentCount: svcIncidents.length,
+        };
+      });
+
+    return {
+      ...this.deps.sloConfig,
+      serviceBudgets,
+      offEdgeServices,
+    };
+  }
+
   public getPlatformConfig(): PlatformPolicyConfig {
     return this.deps.platformConfig;
   }
@@ -1263,7 +1359,11 @@ export class IncidentService implements IncidentCommand {
         `Action refused by ${safetyDecision.guardName}`,
         `Retained status ${incident.status}`,
         mapped.key,
-        safetyDecision.reason?.params
+        {
+          role:
+            safetyDecision.reason?.params?.role || 'Platform Engineer',
+          ...(safetyDecision.reason?.params ?? {}),
+        }
       );
     }
 
@@ -1735,16 +1835,61 @@ export class IncidentService implements IncidentCommand {
 
     const priorCorrections = await this.deps.store.listCorrections(incident.serviceId);
     const maxSteps = Math.max(1, this.deps.agentLimits.maxSteps);
-    const toolSequence = incident.attribution
-      ? ['propose_attribution', 'propose_plan']
-      : [
-          'query_metrics',
-          'query_logs',
-          'get_trace',
-          'list_changes',
-          'propose_attribution',
-          'propose_plan',
-        ];
+    const toolSequence = [
+      'query_metrics',
+      'query_logs',
+      'get_trace',
+      'list_changes',
+      'propose_attribution',
+      'propose_plan',
+      ...(maxSteps >= 7 && this.deps.remediation.adapterName.startsWith('git-pr')
+        ? ['open_revert_pr']
+        : []),
+    ];
+
+    const preInputCheck = evaluateInputGuardrail(untrustedTexts, this.deps.platformConfig.guardrails);
+    const sanitizedMap = new Map(preInputCheck.sanitizedTexts.map((s) => [s.source, s.text]));
+    const sanitizedLogs = logs.map((l) => ({
+      ...l,
+      message: sanitizedMap.get(`log:${l.id}`) ?? l.message,
+    }));
+    const sanitizedChanges = changes.map((c) => ({
+      ...c,
+      message: sanitizedMap.get(`change:${c.id}`) ?? c.message,
+    }));
+
+    const reasoning = await this.deps.reasoning.analyze({
+      incidentId: incident.id,
+      serviceId: incident.serviceId,
+      summary: incident.summary,
+      metrics,
+      logs: sanitizedLogs,
+      spans,
+      changes: sanitizedChanges,
+      priorCorrections,
+    });
+    this.deps.selfTelemetry.emitOtelSpan(
+      'agent.reasoning.analyze',
+      { incidentId: incident.id, step: startStep, adapter: reasoning.adapterUsed },
+      reasoning.durationMs
+    );
+
+    let parsedReasoningMeta: {
+      tool?: string;
+      planSignature?: string;
+      repeatCount?: number;
+    } | null = null;
+    if (reasoning.rawText) {
+      try {
+        parsedReasoningMeta = JSON.parse(reasoning.rawText) as {
+          tool?: string;
+          planSignature?: string;
+          repeatCount?: number;
+        };
+      } catch {
+        // Malformed JSON caught by OutputGuardrail
+      }
+    }
 
     for (let i = 0; i < maxSteps; i++) {
       if (await this.deps.store.getGlobalKillSwitch()) {
@@ -1763,58 +1908,27 @@ export class IncidentService implements IncidentCommand {
         break;
       }
 
-      const loopInputCheck = evaluateInputGuardrail(untrustedTexts, this.deps.platformConfig.guardrails);
-      const loopSanitizedMap = new Map(loopInputCheck.sanitizedTexts.map((s) => [s.source, s.text]));
-      const loopLogs = logs.map((l) => ({
-        ...l,
-        message: loopSanitizedMap.get(`log:${l.id}`) ?? l.message,
-      }));
-      const loopChanges = changes.map((c) => ({
-        ...c,
-        message: loopSanitizedMap.get(`change:${c.id}`) ?? c.message,
-      }));
-
-      const reasoning = await this.deps.reasoning.analyze({
-        incidentId: incident.id,
-        serviceId: incident.serviceId,
-        summary: incident.summary,
-        metrics,
-        logs: loopLogs,
-        spans,
-        changes: loopChanges,
-        priorCorrections,
-      });
-      this.deps.selfTelemetry.emitOtelSpan(
-        'agent.reasoning.analyze',
-        { incidentId: incident.id, step: startStep + i, adapter: reasoning.adapterUsed },
-        reasoning.durationMs
-      );
-      tokensUsed += reasoning.tokensUsed;
+      const stepTokens = i === 0 ? reasoning.tokensUsed : 0;
+      const stepDurationMs = i === 0 ? reasoning.durationMs : 1;
+      tokensUsed += stepTokens;
 
       let tool = toolSequence[Math.min(i, toolSequence.length - 1)] ?? 'propose_attribution';
       const args: Record<string, unknown> = { idempotency_key: `agent-${incident.id}-${startStep + i}` };
-      if (reasoning.rawText) {
-        try {
-          const parsed = JSON.parse(reasoning.rawText) as {
-            tool?: string;
-            planSignature?: string;
-            repeatCount?: number;
-          };
-          if (parsed.tool) tool = parsed.tool;
-          if (parsed.planSignature) {
-            const repeatCount =
-              typeof parsed.repeatCount === 'number' && Number.isFinite(parsed.repeatCount)
-                ? parsed.repeatCount
-                : 1;
-            const count = Math.min(maxSteps, Math.max(1, Math.floor(repeatCount)));
-            for (let c = 0; c < count; c++) {
-              recentSignatures.push(parsed.planSignature);
-            }
-          } else {
-            recentSignatures.push(`${tool}:${incident.serviceId}`);
+      if (parsedReasoningMeta) {
+        const repeatCount =
+          typeof parsedReasoningMeta.repeatCount === 'number' && Number.isFinite(parsedReasoningMeta.repeatCount)
+            ? parsedReasoningMeta.repeatCount
+            : 1;
+        if (parsedReasoningMeta.tool && (repeatCount > 1 || !toolSequence.includes(parsedReasoningMeta.tool))) {
+          tool = parsedReasoningMeta.tool;
+        }
+        if (parsedReasoningMeta.planSignature) {
+          const count = Math.min(maxSteps, Math.max(1, Math.floor(repeatCount)));
+          for (let c = 0; c < count; c++) {
+            recentSignatures.push(parsedReasoningMeta.planSignature);
           }
-        } catch {
-          // Malformed JSON caught by OutputGuardrail
+        } else {
+          recentSignatures.push(`${tool}:${incident.serviceId}`);
         }
       } else {
         recentSignatures.push(`${tool}:${incident.serviceId}`);
@@ -1839,8 +1953,8 @@ export class IncidentService implements IncidentCommand {
         },
         limits: this.deps.agentLimits,
         guardrailPolicy: this.deps.platformConfig.guardrails,
-        tokensUsed: reasoning.tokensUsed,
-        durationMs: reasoning.durationMs,
+        tokensUsed: stepTokens,
+        durationMs: stepDurationMs,
         reasoningSummary: `Evaluated ${reasoning.adapterUsed} output`,
       });
 

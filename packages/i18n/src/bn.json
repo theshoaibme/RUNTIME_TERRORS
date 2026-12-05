@@ -237,6 +237,7 @@
   "attribution.classifier.canary": "ক্যানারি রোলআউট রুট ব্যর্থ হচ্ছে কিন্তু স্থিতিশীল ব্যবহারকারী-দৃশ্যমান SLO প্রভাবিত নয়",
   "attribution.classifier.latencyGray": "হেলথ প্রোব সবুজ থাকা সত্ত্বেও রুটের সাবসেটে টেইল-লেটেন্সি গ্রে ব্যর্থতা",
   "attribution.classifier.upstreamError": "সোর্স এবং ডেস্টিনেশন উভয় রিপোর্টারে প্রকৃত আপস্ট্রিম অ্যাপ্লিকেশন 503 পর্যবেক্ষিত",
+  "attribution.classifier.loadShedding": "ওভারলোডের কারণে আপস্ট্রিম অ্যাডাপ্টিভ লোড শেডিং ট্রিগার হয়েছে (503 / x-envoy-overloaded)",
   "attribution.classifier.unknown": "ব্যর্থতার ধরন নিশ্চিতভাবে শ্রেণীবদ্ধ করার জন্য অপর্যাপ্ত সংকেত",
 
   "attribution.correlator.scrapeGap": "পর্যবেক্ষণ উইন্ডোতে মেট্রিক স্ক্র্যাপ গ্যাপ সনাক্ত হয়েছে",

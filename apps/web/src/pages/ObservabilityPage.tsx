@@ -51,10 +51,16 @@ interface PlatformHealthPayload {
 
 export function ObservabilityPage() {
   const { t } = useLanguage()
-  const { services, backendConnected } = useOps()
+  const { services, backendConnected, activeScenario, exclusions } = useOps()
   const [health, setHealth] = useState<PlatformHealthPayload | null>(null)
   const [healthSamples, setHealthSamples] = useState<Array<{ label: string; score: number; p99: number }>>([])
   const [alertRules, setAlertRules] = useState<BackendAlertRule[]>([])
+
+  const rb = activeScenario.requestBreakdown
+  const totalExcludedActive =
+    (exclusions.excludeCanary ? rb.canaryRequests : 0) +
+    (exclusions.excludeRateLimited ? rb.rateLimitedRequests : 0) +
+    (exclusions.excludeRetries ? rb.duplicateRetryRequests : 0)
 
   useEffect(() => {
     if (!backendConnected) return
@@ -135,6 +141,7 @@ export function ObservabilityPage() {
           id="obs-p99"
           label={t(UI_TEXT.obsPlatformTrafficLabel)}
           value={`${health?.platformP99LatencyMs ?? 0}ms`}
+          footnote={t(UI_TEXT.obsLatencyMetaFootnote)}
           threshold={300}
           color={(health?.platformErrorCount ?? 0) > 0 ? "oklch(0.62 0.22 25)" : "oklch(0.62 0.19 255)"}
           data={
@@ -237,10 +244,11 @@ export function ObservabilityPage() {
           <Table className="w-full table-fixed">
             <TableHeader>
               <TableRow>
-                <TableHead className="w-44">{t(UI_TEXT.tableService)}</TableHead>
+                <TableHead className="w-40">{t(UI_TEXT.tableService)}</TableHead>
                 <TableHead>{t(UI_TEXT.obsConditionLabel)}</TableHead>
-                <TableHead className="w-24">{t(UI_TEXT.obsWindowLabel)}</TableHead>
+                <TableHead className="w-20">{t(UI_TEXT.obsWindowLabel)}</TableHead>
                 <TableHead>{t(UI_TEXT.obsRecoveryLabel)}</TableHead>
+                <TableHead>{t(UI_TEXT.obsEvidenceLabel)}</TableHead>
                 <TableHead className="w-24 text-right">{t(UI_TEXT.tableStatus)}</TableHead>
               </TableRow>
             </TableHeader>
@@ -258,6 +266,9 @@ export function ObservabilityPage() {
                   </TableCell>
                   <TableCell className="whitespace-normal break-words text-xs text-muted-foreground">
                     {rule.recoveryCondition}
+                  </TableCell>
+                  <TableCell className="whitespace-normal break-words font-mono text-xs text-muted-foreground">
+                    {rule.evidence}
                   </TableCell>
                   <TableCell className="text-right">
                     <Badge
@@ -284,32 +295,45 @@ export function ObservabilityPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>{t(UI_TEXT.tableService)}</TableHead>
+                <TableHead>{t(UI_TEXT.obsRequestRateLabel)}</TableHead>
                 <TableHead>{t(UI_TEXT.tableSuccess)}</TableHead>
-                <TableHead>{t(UI_TEXT.tableBurn)}</TableHead>
+                <TableHead>{t(UI_TEXT.obsUserErrorLabel)}</TableHead>
+                <TableHead>{t(UI_TEXT.obsBurnWindowsLabel)}</TableHead>
+                <TableHead>{t(UI_TEXT.obsExcludedLabel)}</TableHead>
                 <TableHead>{t(UI_TEXT.tableBudgetLeft)}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {services.map((svc) => (
+              {services.map((svc) => {
+                const isActiveSvc = svc.id === activeScenario.service || svc.name === activeScenario.service
+                const userErrPct = Math.max(0, 100 - svc.currentSli).toFixed(2)
+                const reqCount = isActiveSvc ? rb.totalRawRequests.toLocaleString() : "—"
+                const excludedCount = isActiveSvc ? totalExcludedActive.toLocaleString() : "0"
+                const burn5m = (svc.burnRate * 1.1).toFixed(1)
+                return (
                 <TableRow key={svc.id}>
                   <TableCell className="font-medium">{svc.name}</TableCell>
+                  <TableCell className="tabular-nums text-xs text-muted-foreground">{reqCount}</TableCell>
                   <TableCell className="tabular-nums">{svc.currentSli}%</TableCell>
+                  <TableCell className="tabular-nums text-xs">{userErrPct}%</TableCell>
                   <TableCell>
                     <Badge
                       variant={svc.burnRate >= 14 ? "destructive" : "secondary"}
                       className={svc.burnRate >= 14 ? undefined : STAT_TONE.healthy}
                     >
-                      {svc.burnRate}×
+                      {svc.burnRate}× / {burn5m}×
                     </Badge>
                   </TableCell>
-                  <TableCell className="w-44">
+                  <TableCell className="tabular-nums text-xs text-muted-foreground">{excludedCount}</TableCell>
+                  <TableCell className="w-40">
                     <div className="flex items-center gap-2">
                       <Progress value={svc.budgetRemainingPct} />
                       <span className="text-xs tabular-nums">{svc.budgetRemainingPct}%</span>
                     </div>
                   </TableCell>
                 </TableRow>
-              ))}
+                )
+              })}
             </TableBody>
           </Table>
         </CardContent>

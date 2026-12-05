@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 
 process.env.NO_PROXY = "localhost,127.0.0.1";
 
@@ -212,10 +212,18 @@ async function runLayer3() {
       }
     });
 
-    // 1. Public Landing (/)
+    // 1. Public Landing (/) + Architecture Diagram Visualization
     let t0 = performance.now();
     await page.goto(`${WEB_URL}/`, { waitUntil: "networkidle" });
-    record("Layer 3 (Browser E2E)", "Public Landing (/)", true, `Title: ${await page.title()}`, performance.now() - t0);
+    await page.waitForTimeout(300);
+    const landingVis = await verifyRouteVisualizations(page, 1, "body");
+    record(
+      "Layer 3 (Browser E2E)",
+      "Public Landing (/) & Architecture SVG",
+      landingVis.ok,
+      `Title: ${await page.title()} | ${landingVis.detail}`,
+      performance.now() - t0
+    );
 
     // 2. Public API Docs (/docs) + Try Live
     t0 = performance.now();
@@ -245,28 +253,82 @@ async function runLayer3() {
     await ensureEnglish();
     record("Layer 3 (Browser E2E)", "Login (/login -> /dashboard)", true, page.url(), performance.now() - t0);
 
-    // 4. All 11 Authenticated Pages
+    // 4. All 11 Authenticated Pages + Visualization Audit
     const navPages = [
-      { label: /Overview|সারসংক্ষেপ/i, path: "/dashboard" },
-      { label: /^SLI$|^এসএলআই$/i, path: "/sli" },
-      { label: /Attribution|কারণ/i, path: "/attribution" },
-      { label: /Recovery|সমাধান/i, path: "/recovery" },
-      { label: /^Agent$|^এজেন্ট$/i, path: "/agent" },
-      { label: /Workers|ওয়ার্কার্স/i, path: "/workers" },
-      { label: /Logs|লগস/i, path: "/logs" },
-      { label: /Observability|পর্যবেক্ষণ/i, path: "/observability" },
-      { label: /^PIR$|^পিআইআর$/i, path: "/pir" },
-      { label: /Alerts|সতর্কতা/i, path: "/alerts" },
-      { label: /Profile|প্রোফাইল/i, path: "/profile" },
+      { label: /Overview|সারসংক্ষেপ/i, path: "/dashboard", minVisuals: 5 },
+      { label: /^SLI$|^এসএলআই$/i, path: "/sli", minVisuals: 4 },
+      { label: /Attribution|কারণ/i, path: "/attribution", minVisuals: 4 },
+      { label: /Recovery|সমাধান/i, path: "/recovery", minVisuals: 4 },
+      { label: /^Agent$|^এজেন্ট$/i, path: "/agent", minVisuals: 4 },
+      { label: /Workers|ওয়ার্কার্স/i, path: "/workers", minVisuals: 4 },
+      { label: /Logs|লগস/i, path: "/logs", minVisuals: 1 },
+      { label: /Observability|পর্যবেক্ষণ/i, path: "/observability", minVisuals: 4 },
+      { label: /^PIR$|^পিআইআর$/i, path: "/pir", minVisuals: 4 },
+      { label: /Alerts|সতর্কতা/i, path: "/alerts", minVisuals: 4 },
+      { label: /Profile|প্রোফাইল/i, path: "/profile", minVisuals: 0 },
     ];
     for (const np of navPages) {
       t0 = performance.now();
       const navLink = page.locator("[data-sidebar='menu-button'], aside button, aside a").filter({ hasText: np.label }).first();
       await navLink.click();
-      await page.waitForTimeout(350);
-      const ok = page.url().endsWith(np.path);
-      record("Layer 3 (Browser E2E)", `Authenticated Page ${np.path}`, ok, page.url(), performance.now() - t0);
+      await page.waitForTimeout(450);
+      const urlOk = page.url().endsWith(np.path);
+      if (np.minVisuals > 0) {
+        const vis = await verifyRouteVisualizations(page, np.minVisuals, "main");
+        record(
+          "Layer 3 (Browser E2E)",
+          `Page ${np.path} & Visualizations`,
+          urlOk && vis.ok,
+          `${page.url()} | ${vis.detail}`,
+          performance.now() - t0
+        );
+      } else {
+        record("Layer 3 (Browser E2E)", `Authenticated Page ${np.path}`, urlOk, page.url(), performance.now() - t0);
+      }
     }
+
+    // 4b. System Health Dialog Live Latency Chart
+    t0 = performance.now();
+    const healthBtn = page.locator("header button[aria-label*='System'], header button[aria-label*='সিস্টেম']").first();
+    if (await healthBtn.count()) {
+      await healthBtn.click();
+      await page.waitForTimeout(1300);
+      const dialogVis = await verifyRouteVisualizations(page, 1, "[role='dialog']");
+      record("Layer 3 (Browser E2E)", "SystemHealthDialog Live Chart", dialogVis.ok, dialogVis.detail, performance.now() - t0);
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(200);
+    }
+
+    // 4c. Active Incident Visualization Pass (Emulate -> Verify Charts -> Reset)
+    t0 = performance.now();
+    const emuRes = await fetch(`${API_URL}/emulate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-actor-role": "platform-engineer" },
+      body: JSON.stringify({ serviceId: "gateway-edge", errorRatePct: 12, latencyP99Ms: 850 }),
+    });
+    const emuOk = emuRes.ok;
+    for (const activeRoute of [
+      { path: "/dashboard", minVisuals: 5 },
+      { path: "/sli", minVisuals: 4 },
+      { path: "/observability", minVisuals: 4 },
+      { path: "/workers", minVisuals: 4 },
+    ]) {
+      const rt0 = performance.now();
+      await page.goto(`${WEB_URL}${activeRoute.path}`, { waitUntil: "networkidle" });
+      await page.waitForTimeout(450);
+      const vis = await verifyRouteVisualizations(page, activeRoute.minVisuals, "main");
+      record(
+        "Layer 3 (Browser E2E)",
+        `Live Incident Visuals ${activeRoute.path}`,
+        emuOk && vis.ok,
+        vis.detail,
+        performance.now() - rt0
+      );
+    }
+    await fetch(`${API_URL}/admin/reset`, {
+      method: "POST",
+      headers: { "x-actor-role": "platform-engineer" },
+    });
 
     // 5. Route Reload Persistence (/agent and /recovery)
     for (const routePath of ["/agent", "/recovery"]) {
@@ -322,6 +384,75 @@ async function runLayer3() {
   } finally {
     await browser.close();
   }
+}
+
+async function verifyRouteVisualizations(
+  page: Page,
+  minVisuals: number,
+  scopeSelector = "main"
+): Promise<{ ok: boolean; detail: string }> {
+  const audit = await page.evaluate((selector) => {
+    const root = document.querySelector(selector) ?? document.body;
+    const candidates = Array.from(root.querySelectorAll('[data-slot="chart"], svg'));
+    const seenSvgs = new Set<Element>();
+    const visuals: Element[] = [];
+
+    for (const el of candidates) {
+      const svg = el.tagName.toLowerCase() === "svg" ? el : el.querySelector("svg");
+      if (svg && seenSvgs.has(svg)) continue;
+      const rect = el.getBoundingClientRect();
+      if (el.hasAttribute("data-slot") || rect.width >= 40 || rect.height >= 40) {
+        if (svg) seenSvgs.add(svg);
+        visuals.push(el);
+      }
+    }
+
+    const zeroSized: string[] = [];
+    const emptyGeometry: string[] = [];
+    const nanAttrs: string[] = [];
+
+    for (const node of visuals) {
+      const rect = node.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) {
+        zeroSized.push(`${node.tagName}(${Math.round(rect.width)}x${Math.round(rect.height)})`);
+      }
+      const svg = node.tagName.toLowerCase() === "svg" ? node : node.querySelector("svg");
+      if (!svg) {
+        emptyGeometry.push("missing-svg");
+        continue;
+      }
+      const shapes = svg.querySelectorAll("path, rect, circle, line, polygon");
+      if (shapes.length === 0) {
+        emptyGeometry.push("0-shapes");
+      }
+      for (const s of Array.from(shapes)) {
+        for (const attr of ["d", "cx", "cy", "r", "x", "y", "width", "height"]) {
+          const val = s.getAttribute(attr);
+          if (val && val.includes("NaN")) {
+            nanAttrs.push(`${attr}=${val.slice(0, 24)}`);
+          }
+        }
+      }
+    }
+
+    return {
+      totalVisuals: visuals.length,
+      zeroSized,
+      emptyGeometry,
+      nanAttrs,
+    };
+  }, scopeSelector);
+
+  const ok =
+    audit.totalVisuals >= minVisuals &&
+    audit.zeroSized.length === 0 &&
+    audit.emptyGeometry.length === 0 &&
+    audit.nanAttrs.length === 0;
+
+  return {
+    ok,
+    detail: `visuals=${audit.totalVisuals} (min=${minVisuals}), zeroSized=${audit.zeroSized.length}, empty=${audit.emptyGeometry.length}, nan=${audit.nanAttrs.length}`,
+  };
 }
 
 function percentile(sorted: number[], p: number): number {

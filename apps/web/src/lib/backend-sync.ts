@@ -465,8 +465,11 @@ function localizeAlert(a: BackendAlert): PlatformAlert {
 
 function localizeNotification(n: BackendNotification): NotificationItem {
   const titleMap: Record<string, { bn: string; en: string }> = {
+    "notif.approve": { bn: "সমাধান পরিকল্পনা অনুমোদিত", en: "Remediation Plan Approved" },
     "notif.approved": { bn: "সমাধান পরিকল্পনা অনুমোদিত", en: "Remediation Plan Approved" },
+    "notif.reject": { bn: "সমাধান পরিকল্পনা বাতিল", en: "Remediation Plan Rejected" },
     "notif.rejected": { bn: "সমাধান পরিকল্পনা বাতিল", en: "Remediation Plan Rejected" },
+    "notif.escalate": { bn: "ঘটনা এস্কেলেট করা হয়েছে", en: "Incident Escalated" },
     "notif.escalated": { bn: "ঘটনা এস্কেলেট করা হয়েছে", en: "Incident Escalated" },
     "notif.actionExecuted": { bn: "সমাধান পদক্ষেপ কার্যকর হয়েছে", en: "Remediation Action Executed" },
     "notif.incidentResolved": { bn: "ঘটনা সমাধান ও বন্ধ হয়েছে", en: "Incident Resolved & Closed" },
@@ -724,6 +727,7 @@ export async function fetchBackendState(activeIncidentId?: string): Promise<{
         : undefined,
       history: mappedHistory,
       verifiedRecovered: Boolean(incident.verification?.symptomResolved),
+      autonomyLevel: incident.autonomyLevel,
     }
   })
 

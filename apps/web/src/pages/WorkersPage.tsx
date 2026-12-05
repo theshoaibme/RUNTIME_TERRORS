@@ -95,6 +95,7 @@ export function WorkersPage() {
 
   const [outboxStatus, setOutboxStatus] = useState("ALL")
   const [outboxQuery, setOutboxQuery] = useState("")
+  const [agentTasksOnly, setAgentTasksOnly] = useState(false)
   const [inspected, setInspected] = useState<UnifiedLogItem | null>(null)
 
   const refreshStatus = useCallback(async () => {
@@ -202,6 +203,7 @@ export function WorkersPage() {
     const q = outboxQuery.trim().toLowerCase()
     return items.filter((item) => {
       if (outboxStatus !== "ALL" && item.status !== outboxStatus) return false
+      if (agentTasksOnly && !item.incidentId && !item.actionId) return false
       if (!q) return true
       return (
         item.id.toLowerCase().includes(q) ||
@@ -210,7 +212,7 @@ export function WorkersPage() {
         item.idempotencyKey.toLowerCase().includes(q)
       )
     })
-  }, [outboxQuery, outboxStatus, snapshot?.outbox])
+  }, [agentTasksOnly, outboxQuery, outboxStatus, snapshot?.outbox])
 
   const handleRunTick = async () => {
     if (!backendConnected || degradedMode || tickBusy) return
@@ -557,6 +559,14 @@ export function WorkersPage() {
                     value={outboxQuery}
                     onChange={(e) => setOutboxQuery(e.target.value)}
                   />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={agentTasksOnly ? "default" : "outline"}
+                    onClick={() => setAgentTasksOnly((prev) => !prev)}
+                  >
+                    {t(UI_TEXT.workerFilterAgentTasks)}
+                  </Button>
                   <Select value={outboxStatus} onValueChange={(v) => v && setOutboxStatus(v)}>
                     <SelectTrigger size="sm" className="w-36">
                       <SelectValue />
@@ -601,7 +611,14 @@ export function WorkersPage() {
                           {entry.id}
                         </TableCell>
                         <TableCell className="font-mono text-xs whitespace-nowrap">
-                          {entry.incidentId} / {entry.actionId}
+                          <div className="flex items-center gap-1.5">
+                            <span>{entry.incidentId} / {entry.actionId}</span>
+                            {entry.incidentId && (
+                              <Badge variant="secondary" className="text-[10px]">
+                                {t(UI_TEXT.workerAgentTaskBadge)}
+                              </Badge>
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell>
                           <Badge
