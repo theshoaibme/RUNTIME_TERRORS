@@ -144,7 +144,7 @@ export function HumanReviewPanel() {
                               ? t(UI_TEXT.actionApprovedLabel)
                               : action.status === "executed"
                                 ? t(UI_TEXT.actionExecutedLabel)
-                                : action.status === "rejected"
+                                : action.status === "refused"
                                   ? t(UI_TEXT.actionRejectedLabel)
                                   : t(UI_TEXT.actionPendingLabel)}
                           </Badge>
