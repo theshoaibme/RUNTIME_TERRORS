@@ -20,6 +20,6 @@ RUN bun run --cwd apps/web build
 FROM alpine:latest
 RUN apk add --no-cache nginx
 COPY --from=builder /app/apps/web/dist /usr/share/nginx/html
-RUN printf 'server {\n  listen 80;\n  root /usr/share/nginx/html;\n  index index.html;\n  location / {\n    try_files $uri $uri/ /index.html;\n  }\n}\n' > /etc/nginx/http.d/default.conf
+RUN printf 'server {\n  listen 80;\n  root /usr/share/nginx/html;\n  index index.html;\n  gzip on;\n  gzip_types text/plain text/css application/json application/javascript image/svg+xml;\n  location /assets/ {\n    expires 1y;\n    add_header Cache-Control "public, max-age=31536000, immutable";\n  }\n  location / {\n    add_header Cache-Control "no-cache";\n    try_files $uri $uri/ /index.html;\n  }\n}\n' > /etc/nginx/http.d/default.conf
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]

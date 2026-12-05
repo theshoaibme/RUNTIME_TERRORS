@@ -241,7 +241,6 @@ function DiagramSvg({ xml }: { xml: string }) {
     <svg
       viewBox={`0 0 ${graph.pageWidth} ${graph.pageHeight}`}
       width="100%"
-      height="auto"
       role="img"
       className="mx-auto block h-auto max-h-none w-full max-w-full"
       preserveAspectRatio="xMidYMid meet"

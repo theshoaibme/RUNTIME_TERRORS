@@ -75,6 +75,9 @@ emulate-once:
 test-apis:
 	./scripts/hit-all-apis.sh
 
+smoke:
+	bun run scripts/run-full-smoke.ts
+
 incidence:
 	./scripts/incidence.sh $(ARGS)
 
