@@ -1604,6 +1604,12 @@ export const UI_TEXT = {
     bn: "p99 • /api/* (GET/POST) • concurrency 1 • ৩সে পোল",
     en: "p99 • /api/* (GET/POST) • concurrency 1 • 3s poll",
   },
+  actionPendingLabel: { bn: "অপেক্ষমাণ", en: "Pending" },
+  actionApprovedLabel: { bn: "অনুমোদিত", en: "Approved" },
+  actionExecutedLabel: { bn: "কার্যকর হয়েছে", en: "Executed" },
+  actionRejectedLabel: { bn: "বাতিল", en: "Rejected" },
+  idempotentLabel: { bn: "আইডেমপোটেন্ট", en: "Idempotent" },
+  nonIdempotentLabel: { bn: "নন-আইডেমপোটেন্ট", en: "Non-idempotent" },
   pirPageTitle: {
     bn: "পোস্ট-ইনসিডেন্ট রিভিউ",
     en: "Post-Incident Review",
