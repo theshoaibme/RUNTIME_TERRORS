@@ -488,4 +488,4 @@ docs/             Statement, requirements, architecture, ADRs, C4, testing, demo
 > - **Fixtures are generated.** The repo fixtures come from `scripts/generate-fixtures.ts` in the Appendix A format, not from the organisers' original files. The loader accepts the original format.
 > - **The emergency guard over-matches**, as described in [Observed limitation](#observed-limitation).
 
-See [docs/SUBMISSION.md](docs/SUBMISSION.md) for the submission checklist and demo walkthrough.
+
