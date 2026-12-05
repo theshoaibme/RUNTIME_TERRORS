@@ -74,14 +74,15 @@ export class LlmReasoningAdapter implements Reasoning {
   }> {
     const baseUrl = (override?.baseUrl?.trim() || this.config.baseUrl).replace(/\/$/, '');
     const model = override?.model?.trim() || this.config.model;
-    const apiKey = override?.apiKey?.trim() || this.config.apiKey;
+    const rawKey = override?.apiKey?.trim() || this.config.apiKey?.trim() || '';
+    const apiKey = rawKey && rawKey !== 'placeholder-key' ? rawKey : '';
     if (!baseUrl || !model || !apiKey) {
       return {
         ok: false,
         status: 400,
         model: model || '',
         latencyMs: 0,
-        message: 'Base URL, model name, and API token are required.',
+        message: 'Base URL, model name, and a valid API token are required.',
       };
     }
     const start = Date.now();
@@ -141,8 +142,9 @@ export class LlmReasoningAdapter implements Reasoning {
   }
 
   async analyze(input: ReasoningInput): Promise<ReasoningOutput> {
+    const hasValidKey = Boolean(this.config.apiKey && this.config.apiKey !== 'placeholder-key');
     const isConfigured = Boolean(
-      this.config.enabled && this.config.baseUrl && this.config.model && this.config.apiKey
+      this.config.enabled && this.config.baseUrl && this.config.model && hasValidKey
     );
     if (!isConfigured || this.getCircuitState() === 'open') {
       const fb = await this.fallback.analyze(input);
