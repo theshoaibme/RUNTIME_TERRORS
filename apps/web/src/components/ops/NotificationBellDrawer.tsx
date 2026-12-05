@@ -43,6 +43,7 @@ export function NotificationBellDrawer() {
           <Button
             variant="outline"
             size="sm"
+            className={unreadNotificationCount > 0 ? "gap-1.5 pl-2.5 pr-1.5" : "px-2"}
             aria-label={t(UI_TEXT.alertsTitle)}
           />
         }

@@ -463,7 +463,7 @@ describe('Backend Workstreams Verification (RBAC, SLO R8, Agent, Saga R11, OTel 
       expect(ghGetBody.github.owner).toBe('kolapata');
       expect(ghGetBody.github.tokenMasked).toBe('ghp_se...wxyz');
 
-      // Multi-provider Git (GitLab) + SSRF validation on /config/git & /auth/git
+      // Multi-provider Git (GitLab) + SSRF validation on /config/git
       const gitSsrf = await app3.request('/config/git', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Actor-Role': 'platform-engineer' },
@@ -480,13 +480,6 @@ describe('Backend Workstreams Verification (RBAC, SLO R8, Agent, Saga R11, OTel 
       const glBody = (await glSave.json()) as { git: { provider: string; tokenMasked: string } };
       expect(glBody.git.provider).toBe('gitlab');
       expect(glBody.git.tokenMasked).toBe('glpat-...abcd');
-
-      const gitAuthBad = await app3.request('/auth/git', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: 'github', token: '' }),
-      });
-      expect(gitAuthBad.status).toBe(401);
     } finally {
       const { rmSync } = await import('node:fs');
       rmSync(dbPath, { force: true });

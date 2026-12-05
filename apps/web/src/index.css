@@ -283,3 +283,14 @@
     opacity: calc(var(--glow-base, 1) * 0.55);
   }
 }
+
+@keyframes flower-spoke-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

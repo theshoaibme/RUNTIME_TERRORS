@@ -66,8 +66,8 @@ export function KpiSparklineGrid() {
   ])
 
   const sliHealthy = computedSli.userVisibleErrorRatePct <= 1
-  const budgetHealthy = activeScenario.budgetRemainingPct >= 50
   const burnHealthy = !computedSli.isBurningAboveTarget
+  const budgetHealthy = activeScenario.budgetRemainingPct >= 50 && burnHealthy
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -102,6 +102,7 @@ export function KpiSparklineGrid() {
         id="overview-burn"
         label={t(UI_TEXT.kpiBurnRate)}
         value={`${computedSli.burnRate}×`}
+        footnote={`${t(UI_TEXT.statTargetLabel)}: ≤14.4×`}
         threshold={14.4}
         data={burnSeries}
         color={burnHealthy ? "oklch(0.646 0.222 142.495)" : "oklch(0.62 0.22 25)"}

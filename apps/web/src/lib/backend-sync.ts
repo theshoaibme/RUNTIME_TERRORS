@@ -666,8 +666,8 @@ export async function fetchBackendState(activeIncidentId?: string): Promise<{
       },
       isActuallyBurning: (sli.singleWindowBurnRate5m ?? 0) >= 14.4,
       isAutoFixSafe: mappedPlan.some((p) => !p.requiresApproval),
-      budgetRemainingPct: Number((sli.errorBudgetRemainingPercent ?? 100).toFixed(1)),
-      budgetConsumedPct: Number((sli.errorBudgetConsumedPercent ?? 0).toFixed(1)),
+      budgetRemainingPct: Number((sli.errorBudgetRemainingPercent ?? 100).toFixed(2)),
+      budgetConsumedPct: Number((sli.errorBudgetConsumedPercent ?? 0).toFixed(2)),
       retryAmplification: Number((sli.retryAmplificationFactor ?? 1).toFixed(2)),
       requestBreakdown: {
         totalRawRequests: totalRaw,

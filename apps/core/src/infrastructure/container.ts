@@ -135,18 +135,6 @@ export interface AppContainer {
     latencyMs: number;
     message: string;
   }>;
-  verifyGitUserToken: (params: {
-    provider?: GitProvider;
-    baseUrl?: string;
-    token?: string;
-  }) => Promise<{
-    ok: boolean;
-    provider: GitProvider;
-    username: string;
-    name: string;
-    email: string;
-    message: string;
-  }>;
   telemetry: MetricsQuery & LogQuery & TraceQuery;
   changes: ChangeEvent;
 }
@@ -387,9 +375,6 @@ export function createContainer(
     },
     testGitHubConnection(override) {
       return gitPrRemediation.testConnection(override);
-    },
-    verifyGitUserToken(params) {
-      return gitPrRemediation.verifyUserToken(params);
     },
   };
 }

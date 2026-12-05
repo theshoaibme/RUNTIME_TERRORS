@@ -1175,31 +1175,6 @@ export function createHttpApp(container: AppContainer): Hono {
   app.post('/config/github/test', handleGitConfigTest);
   app.post('/config/git/test', handleGitConfigTest);
 
-  app.post('/auth/git', async (c) => {
-    const body = (await c.req.json()) as {
-      provider?: 'github' | 'gitlab' | 'gitea' | 'bitbucket' | 'custom';
-      baseUrl?: string;
-      token?: string;
-      role?: OperatorRole;
-    };
-    assertSafeLlmBaseUrl(body.baseUrl);
-    const verified = await container.verifyGitUserToken(body);
-    if (!verified.ok) {
-      throw new AppError(401, 'UNAUTHORIZED', verified.message, 'Verify Git provider token', 'error.unauthorized');
-    }
-    return c.json({
-      authenticated: true,
-      user: {
-        id: `git-${verified.provider}-${verified.username}`,
-        name: verified.name,
-        email: verified.email,
-        username: verified.username,
-        provider: verified.provider,
-        role: body.role ?? container.platformConfig.defaultRole,
-      },
-    });
-  });
-
   app.post('/adapter-switch', async (c) => {
     const body = (await c.req.json()) as Partial<AppContainer['env']['adapters']>;
     const options = container.platformConfig.adapterOptions;

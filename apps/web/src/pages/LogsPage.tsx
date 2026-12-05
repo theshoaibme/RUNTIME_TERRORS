@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { RefreshCwIcon } from "lucide-react"
 import { useLanguage } from "@/i18n/context"
 import { SCENARIO_LABELS, UI_TEXT } from "@/i18n/translations"
 import { useOps } from "@/context/OpsContext"
@@ -352,11 +353,13 @@ export function LogsPage() {
           </Button>
           <Button
             type="button"
-            size="sm"
+            size="icon-sm"
             variant="outline"
+            aria-label={t(UI_TEXT.logsRefreshBtn)}
+            title={t(UI_TEXT.logsRefreshBtn)}
             onClick={() => void loadLogs()}
           >
-            {t(UI_TEXT.logsRefreshBtn)}
+            <RefreshCwIcon className="size-4" />
           </Button>
         </div>
       </div>

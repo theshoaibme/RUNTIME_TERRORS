@@ -245,7 +245,12 @@ export function SparklineDottedAreaCard({
           {badge && <ToneBadge {...badge} />}
         </div>
         <div className="flex items-baseline justify-between gap-2">
+          <div className="flex items-baseline justify-between gap-2">
           <span className="text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
+          {footnote && (
+            <span className="truncate text-xs text-muted-foreground tabular-nums">{footnote}</span>
+          )}
+        </div>
           <span className="truncate text-xs text-muted-foreground tabular-nums">{footnote}</span>
         </div>
       </CardHeader>
@@ -305,7 +310,12 @@ export function SparklineCapsuleBarsCard({
           {badge && <ToneBadge {...badge} />}
         </div>
         <div className="flex items-baseline justify-between gap-2">
+          <div className="flex items-baseline justify-between gap-2">
           <span className="text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
+          {footnote && (
+            <span className="truncate text-xs text-muted-foreground tabular-nums">{footnote}</span>
+          )}
+        </div>
           <span className="truncate text-xs text-muted-foreground tabular-nums">{footnote}</span>
         </div>
       </CardHeader>
@@ -343,6 +353,7 @@ export interface SparklineThresholdCardProps {
   id: string
   label: string
   value: string
+  footnote?: string
   threshold: number
   color: string
   data: SparkPoint[]
@@ -353,6 +364,7 @@ export function SparklineThresholdCard({
   id,
   label,
   value,
+  footnote,
   threshold,
   color,
   data,
@@ -369,7 +381,12 @@ export function SparklineThresholdCard({
           </CardTitle>
           {badge && <ToneBadge {...badge} />}
         </div>
-        <span className="text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
+          {footnote && (
+            <span className="truncate text-xs text-muted-foreground tabular-nums">{footnote}</span>
+          )}
+        </div>
       </CardHeader>
       <CardContent>
         <ChartContainer config={baseConfig} className="h-12 w-full">
