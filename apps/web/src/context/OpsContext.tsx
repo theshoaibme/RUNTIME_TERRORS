@@ -191,6 +191,10 @@ function loadInitialState(): OpsState {
           ...parsed,
           users: mergedUsers,
           currentUserId: validUserId,
+          scenarios: USE_FIXTURES && Array.isArray(parsed.scenarios) ? parsed.scenarios : [],
+          services: USE_FIXTURES && Array.isArray(parsed.services) ? parsed.services : [],
+          alerts: USE_FIXTURES && Array.isArray(parsed.alerts) ? parsed.alerts : [],
+          activeScenarioId: USE_FIXTURES ? parsed.activeScenarioId : "NONE",
           notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
         }
       }
@@ -204,13 +208,13 @@ function loadInitialState(): OpsState {
     users: INITIAL_USERS,
     autonomy: "L2",
     reasoningAdapter: "llm",
-    telemetryAdapter: "fixture",
+    telemetryAdapter: USE_FIXTURES ? "fixture" : "live",
     degradedMode: false,
-    activeScenarioId: INITIAL_SCENARIOS[0].id,
+    activeScenarioId: USE_FIXTURES ? INITIAL_SCENARIOS[0].id : "NONE",
     exclusions: DEFAULT_EXCLUSIONS,
-    scenarios: INITIAL_SCENARIOS,
-    services: INITIAL_SERVICES,
-    alerts: INITIAL_ALERTS,
+    scenarios: USE_FIXTURES ? INITIAL_SCENARIOS : [],
+    services: USE_FIXTURES ? INITIAL_SERVICES : [],
+    alerts: USE_FIXTURES ? INITIAL_ALERTS : [],
     notifications: [],
   }
 }
@@ -1321,13 +1325,13 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
       users: INITIAL_USERS,
       autonomy: "L2",
       reasoningAdapter: strictLiveMode ? "rules" : "llm",
-      telemetryAdapter: strictLiveMode ? "live" : "fixture",
+      telemetryAdapter: strictLiveMode || !USE_FIXTURES ? "live" : "fixture",
       degradedMode: false,
-      activeScenarioId: strictLiveMode ? "NONE" : INITIAL_SCENARIOS[0].id,
+      activeScenarioId: !USE_FIXTURES || strictLiveMode ? "NONE" : INITIAL_SCENARIOS[0].id,
       exclusions: DEFAULT_EXCLUSIONS,
-      scenarios: strictLiveMode ? [] : INITIAL_SCENARIOS,
-      services: strictLiveMode ? p.services : INITIAL_SERVICES,
-      alerts: strictLiveMode ? [] : INITIAL_ALERTS,
+      scenarios: !USE_FIXTURES || strictLiveMode ? [] : INITIAL_SCENARIOS,
+      services: !USE_FIXTURES || strictLiveMode ? p.services : INITIAL_SERVICES,
+      alerts: !USE_FIXTURES || strictLiveMode ? [] : INITIAL_ALERTS,
       notifications: [],
     }))
     notifyKey("toastDemoReset", "info")

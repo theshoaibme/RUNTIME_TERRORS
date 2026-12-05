@@ -21,8 +21,11 @@ const FORBIDDEN_IMPORT_PATTERNS = [
   /from\s+['"][^'"]*application/,
   /from\s+['"]hono/,
   /from\s+['"]bun:sqlite['"]/,
+  /from\s+['"]postgres['"]/,
   /from\s+['"]node:/,
   /from\s+['"]zod['"]/,
+  /from\s+['"]@kubernetes/,
+  /from\s+['"]octokit/,
 ];
 
 describe('Hexagonal Architecture Boundary (R19)', () => {

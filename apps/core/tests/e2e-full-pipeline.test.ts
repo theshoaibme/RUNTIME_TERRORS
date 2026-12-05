@@ -49,14 +49,22 @@ describe('End-to-End Production Pipeline & Rust FFI 100% Parity', () => {
     // Strict live mode needs a reachable metrics path; otherwise 14C correctly turns the platform read-only.
     const prometheus = Bun.serve({
       port: 0,
-      fetch: () =>
-        Response.json({
+      fetch: (req) => {
+        const url = new URL(req.url);
+        if (url.pathname.includes('/loki/')) {
+          return Response.json({ status: 'success', data: { resultType: 'streams', result: [] } });
+        }
+        if (url.pathname.includes('/api/search') || url.pathname.includes('/api/traces')) {
+          return Response.json({ traces: [], batches: [] });
+        }
+        return Response.json({
           status: 'success',
           data: {
             resultType: 'vector',
             result: [{ metric: { __name__: 'edge_requests_total', service: 'edge-gateway' }, value: [Date.now() / 1000, '1000'] }],
           },
-        }),
+        });
+      },
     });
     afterAll(() => prometheus.stop(true));
     const baseCfg = loadAppConfig();
@@ -78,6 +86,8 @@ describe('End-to-End Production Pipeline & Rust FFI 100% Parity', () => {
         remediationExecutionMode: 'async',
         strictLiveMode: true,
         otelPrometheusEndpoint: prometheus.url.origin,
+        otelLokiEndpoint: prometheus.url.origin,
+        otelTempoEndpoint: prometheus.url.origin,
         adapters: {
           metrics: 'live-otel',
           remediation: 'simulated',
