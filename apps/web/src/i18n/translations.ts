@@ -41,13 +41,73 @@ export const UI_TEXT = {
     bn: "পূর্ণ ভিউ",
     en: "Full view",
   },
-  landingVideoTitle: {
-    bn: "প্ল্যাটফর্ম ওভারভিউ",
-    en: "Platform overview",
+  landingShowcaseTitle: {
+    bn: "প্রোডাক্ট ট্যুর",
+    en: "Product tour",
   },
-  landingVideoSubtitle: {
-    bn: "চা-বাগান অপস এআই কীভাবে এসএলও, অ্যাট্রিবিউশন ও নিরাপদ রিমিডিয়েশন একসাথে কাজ করে — সংক্ষেপে।",
-    en: "A short walkthrough of how CHA-BAGAN OPS AI ties SLO truth, attribution, and safe remediation together.",
+  landingShowcasePrev: {
+    bn: "আগের স্ক্রিন",
+    en: "Previous screen",
+  },
+  landingShowcaseNext: {
+    bn: "পরের স্ক্রিন",
+    en: "Next screen",
+  },
+  landingSlideDashboardTitle: {
+    bn: "ওভারভিউ ড্যাশবোর্ড",
+    en: "Overview dashboard",
+  },
+  landingSlideDashboardDesc: {
+    bn: "লাইভ এসএলও স্বাস্থ্য, বাজেট ও ইনসিডেন্ট স্ট্যাটাস এক নজরে।",
+    en: "Live SLO health, error budget, and incident status at a glance.",
+  },
+  landingSlideSliTitle: {
+    bn: "এসএলআই ও বাজেট",
+    en: "SLI & budget",
+  },
+  landingSlideSliDesc: {
+    bn: "ইউজার-ভিজিবল ত্রুটি ও এক্সক্লুশন রুল — ড্যাশবোর্ড নয়, গ্রাহকের সত্য।",
+    en: "User-visible errors and exclusion rules — customer truth, not dashboard noise.",
+  },
+  landingSlideAttributionTitle: {
+    bn: "রুট-কজ অ্যাট্রিবিউশন",
+    en: "Root-cause attribution",
+  },
+  landingSlideAttributionDesc: {
+    bn: "মেট্রিক, লগ ও ট্রেস প্রমাণ দিয়ে কনফিগ পরিবর্তন চিহ্নিত করুন।",
+    en: "Pin the config change with metric, log, and trace evidence.",
+  },
+  landingSlideRecoveryTitle: {
+    bn: "নিরাপদ রিকভারি",
+    en: "Safe recovery",
+  },
+  landingSlideRecoveryDesc: {
+    bn: "সেফটি গেট ও ধাপে ধাপে রোলব্যাক — মানুষের নিয়ন্ত্রণে।",
+    en: "Safety gates and staged rollback under human control.",
+  },
+  landingSlideAgentTitle: {
+    bn: "এজেন্ট কন্ট্রোল",
+    en: "Agent control",
+  },
+  landingSlideAgentDesc: {
+    bn: "অটোনমি লেভেল, গার্ডরেল ও ট্র্যাজেক্টরি — বাউন্ডেড টুলিং।",
+    en: "Autonomy levels, guardrails, and trajectories — bounded tooling.",
+  },
+  landingSlideLogsTitle: {
+    bn: "সিস্টেম লগ",
+    en: "System logs",
+  },
+  landingSlideLogsDesc: {
+    bn: "লাইভ স্ট্রিম, ক্যাটাগরি ট্যাব ও রেডিয়াল ট্রাফিক ভিউ।",
+    en: "Live stream, category tabs, and radial traffic views.",
+  },
+  landingSlideObservabilityTitle: {
+    bn: "অবজারভেবিলিটি",
+    en: "Observability",
+  },
+  landingSlideObservabilityDesc: {
+    bn: "ওয়ার্কার হেলথ, অ্যাকশন পাস/ফেল ও সিস্টেম গেজ।",
+    en: "Worker health, action pass/fail, and system gauges.",
   },
   landingCloseView: {
     bn: "বন্ধ",
