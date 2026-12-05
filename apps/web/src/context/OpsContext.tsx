@@ -288,22 +288,13 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
 
   const syncFromBackend = async (preferScenarioCode?: string, targetIncidentId?: string) => {
     try {
-      let data = await fetchBackendState(targetIncidentId ?? activeScenarioIdRef.current)
+      const data = await fetchBackendState(targetIncidentId ?? activeScenarioIdRef.current)
       setStrictLiveMode(data.strictLiveMode)
       setKillSwitchActive(data.killSwitchActive)
       setServerDegraded(data.serverReadOnly)
       setDegradedReasons(data.degradedReasons)
-      if (data.incidents.length === 0 && !data.strictLiveMode) {
-        await postBackendAction("/scenarios/A/replay", "POST", {})
-        data = await fetchBackendState(targetIncidentId ?? activeScenarioIdRef.current)
-        setKillSwitchActive(data.killSwitchActive)
-      }
       setState((p) => {
-        const nextScenarios = data.strictLiveMode
-          ? data.incidents
-          : data.incidents.length > 0
-            ? data.incidents
-            : p.scenarios
+        const nextScenarios = data.incidents
         const preferred = preferScenarioCode
           ? nextScenarios.find((i) => i.code.toUpperCase() === preferScenarioCode.toUpperCase())
           : undefined
@@ -311,7 +302,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
           ? preferred.id
           : data.incidents.length > 0 && !data.incidents.some((i) => i.id === p.activeScenarioId)
             ? data.incidents[0].id
-            : data.strictLiveMode && nextScenarios.length === 0
+            : nextScenarios.length === 0
               ? "NONE"
               : p.activeScenarioId
         const active = nextScenarios.find((s) => s.id === nextId) ?? nextScenarios[0]

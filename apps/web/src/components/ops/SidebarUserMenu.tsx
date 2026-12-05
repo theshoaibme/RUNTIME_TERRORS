@@ -28,7 +28,7 @@ export function SidebarUserMenu({
   onShowBreadcrumbChange,
 }: SidebarUserMenuProps) {
   const { lang, setLang, t } = useLanguage()
-  const { currentUser, role, degradedMode, serverDegraded, setDegradedMode, resetDemo, logout } =
+  const { currentUser, role, degradedMode, setDegradedMode, resetDemo, logout } =
     useOps()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const canConfigureSystem =
