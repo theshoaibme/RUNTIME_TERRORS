@@ -135,7 +135,13 @@ interface OpsContextValue extends OpsState {
     reasoningAdapter?: ReasoningAdapter
     telemetryAdapter?: TelemetryAdapter
   }) => void
-  correctAttribution: (newObjectName: string, newField: string, note: string) => void
+  correctAttribution: (
+    newObjectName: string,
+    newField: string,
+    note: string,
+    extra?: { objectKind?: string; previousValue?: string; currentValue?: string }
+  ) => void
+  declineAttribution: (reason: string) => void
   answerClarification: (optionIndex: number) => void
   refreshFromBackend: () => Promise<void>
   resetDemo: () => void
@@ -1178,14 +1184,25 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
     )
   }
 
-  const correctAttribution = (newObjectName: string, newField: string, note: string) => {
+  const correctAttribution = (
+    newObjectName: string,
+    newField: string,
+    note: string,
+    extra?: { objectKind?: string; previousValue?: string; currentValue?: string }
+  ) => {
     if (blockIfReadOnly()) return
+    const nextKind = extra?.objectKind?.trim() || activeScenario.attribution.objectKind
+    const nextPrev = extra?.previousValue?.trim() || activeScenario.attribution.previousValue
+    const nextCurr = extra?.currentValue?.trim() || activeScenario.attribution.currentValue
     updateActiveScenario((s) => ({
       ...s,
       attribution: {
         ...s.attribution,
+        objectKind: nextKind,
         objectName: newObjectName,
         field: newField,
+        previousValue: nextPrev,
+        currentValue: nextCurr,
         plainReason: {
           bn: `মানব সংশোধন: ${note}`,
           en: `Human correction: ${note}`,
@@ -1197,22 +1214,61 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         role,
         "সার্ভিস মালিক",
         "Service Owner",
-        `এআই-এর কারণ সংশোধন করা হয়েছে: ${newObjectName} (${newField})`,
-        `Corrected AI attribution to ${newObjectName} (${newField}).`
+        `এআই-এর কারণ সংশোধন করা হয়েছে: ${nextKind}/${newObjectName} (${newField})`,
+        `Corrected AI attribution to ${nextKind}/${newObjectName} (${newField}).`
       ),
     }))
     notifyKey("toastCauseSaved", "success")
     runBackendSync(() =>
       postBackendAction(`/incidents/${activeScenario.id}/attribution`, "POST", {
-        object_kind: activeScenario.attribution.objectKind,
+        object_kind: nextKind,
         object_name: newObjectName,
         field: newField,
-        previous_value: activeScenario.attribution.previousValue,
-        current_value: activeScenario.attribution.currentValue,
+        previous_value: nextPrev,
+        current_value: nextCurr,
         change_event: activeScenario.attribution.commitSha,
         actor: currentUser?.email ?? role,
         role: toBackendRole(role),
         ruled_out: activeScenario.attribution.ruledOut.map((r) => t(r)),
+      })
+    )
+  }
+
+  const declineAttribution = (reason: string) => {
+    if (blockIfReadOnly()) return
+    const cleanReason = reason.trim()
+    if (!cleanReason) return
+    updateActiveScenario((s) => ({
+      ...s,
+      status: "NEEDS_REVIEW",
+      attribution: {
+        ...s.attribution,
+        hasCause: false,
+      },
+      history: appendHistory(
+        s,
+        "cause_declined",
+        role,
+        "সার্ভিস মালিক",
+        "Service Owner",
+        `কারণ প্রত্যাখ্যান করা হয়েছে: ${cleanReason}`,
+        `Declined attribution: ${cleanReason}`
+      ),
+    }))
+    notifyKey("toastCauseDeclined", "info")
+    runBackendSync(() =>
+      postBackendAction(`/incidents/${activeScenario.id}/attribution`, "POST", {
+        object_kind: activeScenario.attribution.objectKind || "-",
+        object_name: activeScenario.attribution.objectName || "-",
+        field: activeScenario.attribution.field || "-",
+        previous_value: activeScenario.attribution.previousValue || "-",
+        current_value: activeScenario.attribution.currentValue || "-",
+        change_event: activeScenario.attribution.commitSha || "NONE",
+        actor: currentUser?.email ?? role,
+        role: toBackendRole(role),
+        ruled_out: [],
+        decline: true,
+        decline_reason: cleanReason,
       })
     )
   }
@@ -1353,6 +1409,7 @@ export function OpsProvider({ children }: { children: React.ReactNode }) {
         selfRollback,
         setAdapters,
         correctAttribution,
+        declineAttribution,
         answerClarification,
         refreshFromBackend: () => syncFromBackend(),
         resetDemo,

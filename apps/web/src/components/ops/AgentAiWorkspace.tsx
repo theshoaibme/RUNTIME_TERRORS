@@ -140,7 +140,7 @@ export function AgentAiWorkspace() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-base">{t(UI_TEXT.agentWorkspaceTitle)}</CardTitle>
           <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="outline" className="font-mono text-xs">
+            <Badge variant="outline" className="text-xs">
               {reasoningAdapter}
             </Badge>
             {hasIncident && (
@@ -175,7 +175,7 @@ export function AgentAiWorkspace() {
               <MessageContent>
                 <Bubble align="end" variant="default">
                   <BubbleContent className="bg-primary text-primary-foreground">
-                    <span className="font-mono text-xs opacity-80">
+                    <span className="text-xs opacity-80">
                       [{activeScenario.code}] {activeScenario.service} · {activeScenario.severity}
                     </span>
                     <p className="mt-1 font-medium">{t(activeScenario.title)}</p>

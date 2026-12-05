@@ -708,6 +708,34 @@ export const UI_TEXT = {
     bn: "কারণ সংশোধন করুন",
     en: "Edit Cause",
   },
+  objectKindLabel: {
+    bn: "অবজেক্টের ধরন",
+    en: "Object Kind",
+  },
+  previousValueLabel: {
+    bn: "পূর্বের মান",
+    en: "Previous Value",
+  },
+  currentValueLabel: {
+    bn: "বর্তমান মান",
+    en: "Current Value",
+  },
+  declineCauseBtn: {
+    bn: "কারণ প্রত্যাখ্যান",
+    en: "Decline Attribution",
+  },
+  declineCauseDialogDesc: {
+    bn: "প্রমাণ অপর্যাপ্ত হলে কারণ প্রত্যাখ্যান করুন এবং ইনসিডেন্টটি মানব রিভিউতে পাঠান।",
+    en: "Decline this attribution when evidence is insufficient and move the incident to NEEDS_REVIEW.",
+  },
+  declineReasonLabel: {
+    bn: "প্রত্যাখ্যানের কারণ",
+    en: "Decline Reason",
+  },
+  toastCauseDeclined: {
+    bn: "কারণ প্রত্যাখ্যান করা হয়েছে এবং রিভিউতে পাঠানো হয়েছে",
+    en: "Attribution declined and moved to NEEDS_REVIEW",
+  },
   ruledOutTitle: {
     bn: "এগুলো কারণ নয়",
     en: "Not the Cause",
@@ -1610,6 +1638,7 @@ export const UI_TEXT = {
   actionRejectedLabel: { bn: "বাতিল", en: "Rejected" },
   idempotentLabel: { bn: "আইডেমপোটেন্ট", en: "Idempotent" },
   nonIdempotentLabel: { bn: "নন-আইডেমপোটেন্ট", en: "Non-idempotent" },
+  editPlanShortBtn: { bn: "প্ল্যান এডিট", en: "Edit Plan" },
   pirPageTitle: {
     bn: "পোস্ট-ইনসিডেন্ট রিভিউ",
     en: "Post-Incident Review",

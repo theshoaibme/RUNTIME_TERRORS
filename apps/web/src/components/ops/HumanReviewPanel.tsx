@@ -155,13 +155,14 @@ export function HumanReviewPanel() {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-2">
                       {action.status === "pending" && canApprove && (
                         <>
                           <Button
                             type="button"
                             size="sm"
                             variant="default"
+                            className="w-full justify-start"
                             disabled={agentBusy}
                             onClick={() => approveAction(action.id)}
                           >
@@ -172,6 +173,7 @@ export function HumanReviewPanel() {
                             type="button"
                             size="sm"
                             variant="outline"
+                            className="w-full justify-start"
                             disabled={agentBusy}
                             onClick={() => {
                               setEditingActionId(action.id)
@@ -180,12 +182,13 @@ export function HumanReviewPanel() {
                             }}
                           >
                             <PencilIcon data-icon="inline-start" />
-                            {t(UI_TEXT.editPlanTitle)}
+                            {t(UI_TEXT.editPlanShortBtn)}
                           </Button>
                           <Button
                             type="button"
                             size="sm"
                             variant="destructive"
+                            className="w-full justify-start"
                             disabled={agentBusy}
                             onClick={rejectToReview}
                           >
@@ -200,6 +203,7 @@ export function HumanReviewPanel() {
                           type="button"
                           size="sm"
                           variant="default"
+                          className="w-full justify-start"
                           disabled={agentBusy}
                           onClick={() => executeAction(action.id)}
                         >
@@ -212,6 +216,7 @@ export function HumanReviewPanel() {
                           type="button"
                           size="sm"
                           variant="outline"
+                          className="w-full justify-start"
                           disabled={agentBusy}
                           onClick={takeOverAgent}
                         >

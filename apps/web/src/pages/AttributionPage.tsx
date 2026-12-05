@@ -56,15 +56,20 @@ import { TourTarget } from "@/components/ui/tour"
 
 export function AttributionPage() {
   const { t } = useLanguage()
-  const { activeScenario, backendConnected, degradedMode, role, correctAttribution, setActiveNav } = useOps()
+  const { activeScenario, backendConnected, degradedMode, role, correctAttribution, declineAttribution, setActiveNav } = useOps()
   const canCorrect = !degradedMode && hasPermission(role, "incident:propose")
   const attr = activeScenario.attribution
 
   const [open, setOpen] = useState(false)
+  const [declineOpen, setDeclineOpen] = useState(false)
   const [prevScenarioId, setPrevScenarioId] = useState(activeScenario.id)
+  const [objKind, setObjKind] = useState(attr.objectKind)
   const [objName, setObjName] = useState(attr.objectName)
   const [field, setField] = useState(attr.field)
+  const [prevVal, setPrevVal] = useState(attr.previousValue)
+  const [currVal, setCurrVal] = useState(attr.currentValue)
   const [note, setNote] = useState("")
+  const [declineReason, setDeclineReason] = useState("")
   const [revisions, setRevisions] = useState<ChangeRevisionItem[]>([])
 
   useEffect(() => {
@@ -106,16 +111,31 @@ export function AttributionPage() {
 
   if (prevScenarioId !== activeScenario.id) {
     setPrevScenarioId(activeScenario.id)
+    setObjKind(attr.objectKind)
     setObjName(attr.objectName)
     setField(attr.field)
+    setPrevVal(attr.previousValue)
+    setCurrVal(attr.currentValue)
     setNote("")
+    setDeclineReason("")
   }
 
   const handleSave = () => {
     if (!objName.trim() || !field.trim()) return
-    correctAttribution(objName.trim(), field.trim(), note.trim() || attr.commitSha)
+    correctAttribution(objName.trim(), field.trim(), note.trim() || attr.commitSha, {
+      objectKind: objKind.trim(),
+      previousValue: prevVal.trim(),
+      currentValue: currVal.trim(),
+    })
     setOpen(false)
     setNote("")
+  }
+
+  const handleDecline = () => {
+    if (!declineReason.trim()) return
+    declineAttribution(declineReason.trim())
+    setDeclineOpen(false)
+    setDeclineReason("")
   }
 
   const diffRaw = `${attr.field}: ${attr.previousValue} -> ${attr.currentValue}`
@@ -133,6 +153,7 @@ export function AttributionPage() {
             {t(UI_TEXT.navRecovery)}
           </Button>
           {canCorrect && (
+          <>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger render={<Button variant="outline" size="sm" />}>
               {t(UI_TEXT.correctCauseBtn)}
@@ -143,6 +164,14 @@ export function AttributionPage() {
               <DialogDescription>{t(UI_TEXT.editCauseDialogDesc)}</DialogDescription>
             </DialogHeader>
             <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="corr-kind">{t(UI_TEXT.objectKindLabel)}</FieldLabel>
+                <Input
+                  id="corr-kind"
+                  value={objKind}
+                  onChange={(e) => setObjKind(e.target.value)}
+                />
+              </Field>
               <Field>
                 <FieldLabel htmlFor="corr-obj">{t(UI_TEXT.objectNameLabel)}</FieldLabel>
                 <Input
@@ -159,6 +188,24 @@ export function AttributionPage() {
                   onChange={(e) => setField(e.target.value)}
                 />
               </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field>
+                  <FieldLabel htmlFor="corr-prev">{t(UI_TEXT.previousValueLabel)}</FieldLabel>
+                  <Input
+                    id="corr-prev"
+                    value={prevVal}
+                    onChange={(e) => setPrevVal(e.target.value)}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="corr-curr">{t(UI_TEXT.currentValueLabel)}</FieldLabel>
+                  <Input
+                    id="corr-curr"
+                    value={currVal}
+                    onChange={(e) => setCurrVal(e.target.value)}
+                  />
+                </Field>
+              </div>
               <Field>
                 <FieldLabel htmlFor="corr-note">{t(UI_TEXT.noteLabel)}</FieldLabel>
                 <Textarea
@@ -176,6 +223,36 @@ export function AttributionPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+        <Dialog open={declineOpen} onOpenChange={setDeclineOpen}>
+          <DialogTrigger render={<Button variant="destructive" size="sm" />}>
+            {t(UI_TEXT.declineCauseBtn)}
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t(UI_TEXT.declineCauseBtn)}</DialogTitle>
+              <DialogDescription>{t(UI_TEXT.declineCauseDialogDesc)}</DialogDescription>
+            </DialogHeader>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="decline-reason">{t(UI_TEXT.declineReasonLabel)}</FieldLabel>
+                <Textarea
+                  id="decline-reason"
+                  value={declineReason}
+                  onChange={(e) => setDeclineReason(e.target.value)}
+                />
+              </Field>
+            </FieldGroup>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDeclineOpen(false)}>
+                {t(UI_TEXT.cancel)}
+              </Button>
+              <Button variant="destructive" onClick={handleDecline}>
+                {t(UI_TEXT.declineCauseBtn)}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        </>
         )}
         </div>
       </div>
