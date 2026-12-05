@@ -263,6 +263,7 @@ Both `SqliteAuditStore` (`DATABASE_PATH`) and `PostgresAuditStore` (`DATABASE_UR
 - **Core Tests (`apps/core/tests/`):** `architecture.test.ts`, `contracts.test.ts`, `safety-and-guardrails.test.ts`, `replay-and-scenarios.test.ts`, `chaos.test.ts`, `postgres-store.test.ts`, `workers-and-logs.test.ts`, `full-stack-workstreams.test.ts`, `workstreams-verification.test.ts`.
 - **Web & i18n Tests:** `apps/web/tests/web-ui.test.ts` (enforces `en`/`bn` parity, flat `shadcn/ui` styling rules, and RBAC route coverage) and `packages/i18n/tests/i18n-parity.test.ts`.
 - **Draw.io Visual Diagrams (`docs/architecture/`):**
+  - [system-architecture.drawio](./architecture/system-architecture.drawio) ([PNG](./architecture/png/system-architecture.png))
   - [01-system-overview.drawio](./architecture/01-system-overview.drawio)
   - [02-hexagonal-ports.drawio](./architecture/02-hexagonal-ports.drawio)
   - [03-incident-lifecycle.drawio](./architecture/03-incident-lifecycle.drawio)
