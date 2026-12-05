@@ -253,8 +253,12 @@ export function createHttpApp(container: AppContainer): Hono {
     return c.json({ services: container.incidentService.getSloConfig().services });
   });
 
-  app.get('/slo', (c) => {
-    return c.json(container.incidentService.getSloConfig());
+  app.get('/slo', async (c) => {
+    const { value, status } = await hotCache.getOrLoad('slo:summary', () =>
+      container.incidentService.getSloSummary()
+    );
+    c.header('X-Cache', status);
+    return c.json(value);
   });
 
   app.patch('/slo/config', async (c) => {

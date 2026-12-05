@@ -237,6 +237,7 @@
   "attribution.classifier.canary": "Canary rollout route failing without impacting stable user-visible SLO",
   "attribution.classifier.latencyGray": "Tail-latency gray failure on subset of routes while health probes remain green",
   "attribution.classifier.upstreamError": "Genuine upstream application 503 observed at both source and destination reporters",
+  "attribution.classifier.loadShedding": "Upstream adaptive load shedding triggered under overload (503 / x-envoy-overloaded)",
   "attribution.classifier.unknown": "Insufficient signal to classify failure mode definitively",
 
   "attribution.correlator.scrapeGap": "Metric scrape gap detected in observation window",

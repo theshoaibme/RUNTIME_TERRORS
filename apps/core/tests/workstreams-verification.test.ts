@@ -351,8 +351,8 @@ describe('Backend Workstreams Verification (RBAC, SLO R8, Agent, Saga R11, OTel 
     const { container } = makeTestApp({ otelExporterOtlpEndpoint: 'http://127.0.0.1:19999' });
     await container.incidentService.replayScenario('A');
     const agentRes = await container.incidentService.runAgentLoop('INC-A');
-    expect(agentRes.trajectory.length).toBeGreaterThan(0);
-    expect(agentRes.trajectory[0].resultSummary).toContain('confirmed attribution');
+    expect(agentRes.trajectory.length).toBeGreaterThanOrEqual(6);
+    expect(agentRes.trajectory.some((s) => s.resultSummary.includes('confirmed attribution'))).toBe(true);
 
     const snap = container.selfTelemetry.getMetricsSnapshot();
     expect(snap.otlpExportedSpans).toBeGreaterThan(0);

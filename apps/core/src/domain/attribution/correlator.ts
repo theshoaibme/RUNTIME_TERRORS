@@ -63,6 +63,15 @@ function mechanismScore(change: ChangeEventRecord, failureMode: MeshFailureMode,
     score += 60;
     mechanism = 'canary_rollout_fault';
   } else if (
+    failureMode === 'upstream_load_shedding' &&
+    (fieldLower.includes('shed') ||
+      fieldLower.includes('overload') ||
+      fieldLower.includes('concurrency') ||
+      fieldLower.includes('maxrequests'))
+  ) {
+    score += 60;
+    mechanism = 'upstream_load_shedding_threshold';
+  } else if (
     failureMode === 'genuine_upstream_error' &&
     (change.source === 'feature_flag' || change.source === 'k8s_audit' || change.object_kind === 'Deployment')
   ) {

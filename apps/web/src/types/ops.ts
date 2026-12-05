@@ -165,6 +165,7 @@ export interface ScenarioIncident {
   clarificationOptions?: LocalizedText[]
   history: HistoryEvent[]
   verifiedRecovered: boolean
+  autonomyLevel?: AutonomyLevel
 }
 
 export interface ServiceBudget {
